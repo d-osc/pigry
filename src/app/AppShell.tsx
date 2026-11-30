@@ -99,10 +99,28 @@ function useExternalLinks() {
   }, []);
 }
 
-function ErrorBanner() {
+function ErrorBanner({ screen, onNavigate }: { screen: NavId; onNavigate: (next: NavId) => void }) {
   const { error } = useRepository();
   if (!error) return null;
-  return <div className="error-banner" role="alert">{error}</div>;
+  // A fast-forward-only pull fails when the branch is both ahead and behind.
+  const diverged = /diverging branches|not possible to fast-forward/i.test(error);
+  return (
+    <div className="error-banner" role="alert">
+      {error}
+      {diverged && (
+        <p className="error-banner__hint">
+          Your branch and its upstream have diverged.{' '}
+          {screen === 'push-commits'
+            ? 'Rebase or merge the upstream below, or undo your local commits.'
+            : (
+              <button type="button" className="error-banner__link" onClick={() => onNavigate('push-commits')}>
+                Open Push Commits to rebase, merge or undo local commits
+              </button>
+            )}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** Shown when the external git CLI isn't installed/on PATH — local
@@ -810,7 +828,7 @@ function AppShellInner() {
                 )}
                 <main className="app-shell__workspace">
                   <RebaseBanner screen={screen} hasUnsavedFiles={hasUnsavedFiles} onNavigate={navigate} />
-                  <ErrorBanner />
+                  <ErrorBanner screen={screen} onNavigate={navigate} />
                   {[...new Set([...visitedAgentScreens, screen])].filter((id) => id !== 'app-settings').map((id) => (
                     <div
                       key={`${repository.repository?.localPath}:${repository.repository?.currentBranch}:${id}`}

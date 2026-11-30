@@ -313,6 +313,18 @@ fn run(root: &PathBuf, method: &str, params: &Value) -> Result<Value> {
                     )?)
                 }
                 "push_preview" => value(ops::push_preview(root)?),
+                "undo_unpushed_commits" => {
+                    let change = ops::undo_unpushed_commits(root, string!("headOid"), optional!("oid"))?;
+                    Ok(json!({ "change": value(change)?, "state": snapshot(root)? }))
+                }
+                "drop_unpushed_commit" => {
+                    let change = ops::drop_unpushed_commit(root, string!("headOid"), string!("oid"))?;
+                    Ok(json!({ "change": value(change)?, "state": snapshot(root)? }))
+                }
+                "redo_unpushed_change" => {
+                    let change = ops::redo_unpushed_change(root, string!("headOid"), string!("restore"))?;
+                    Ok(json!({ "change": value(change)?, "state": snapshot(root)? }))
+                }
                 "pull_preview" => value(ops::pull_preview(root)?),
                 "compare_branches" => value(ops::compare_branches(
                     root,

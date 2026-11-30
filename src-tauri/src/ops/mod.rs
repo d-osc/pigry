@@ -15,6 +15,8 @@ mod conflicts;
 mod pr_draft;
 pub use pr_draft::{pr_draft_context, PrDraftContext};
 mod pr_merge;
+mod unpushed;
+pub use unpushed::{drop_unpushed_commit, redo_unpushed_change, undo_unpushed_commits, UnpushedChange};
 pub use pr_merge::{pr_merge_conflicts, pr_merge_resolved, PrMergeConflicts};
 pub use conflicts::{conflict_abort, conflict_continue, conflict_resolve_file, conflict_state, conflict_versions, ConflictState, ConflictVersions};
 pub use commit_edit::{commit_edit_state, continue_commit_edit, start_commit_edit, CommitEditState};

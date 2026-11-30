@@ -53,6 +53,9 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
     features: [
       { title: "Push preview", text: "The list shows every unpushed commit with its author and time. Open one to see its files and diffs." },
       { title: "Search and sort", text: "Search by SHA, message or author, and sort newest first or oldest first." },
+      { title: "Undo a commit", text: "The undo button beside an unpushed commit removes it and every later commit from the branch but keeps their changes, staged in Working changes. Undo all does this for every unpushed commit." },
+      { title: "Drop a commit", text: "The drop button removes one unpushed commit and discards its changes, keeping the later commits. Pigry asks first, and refuses when a later commit or your working changes depend on it." },
+      { title: "Redo", text: "After an undo or drop, Redo puts the commits back as long as the branch has not moved since." },
       { title: "Publish a new branch", text: "For a branch without an upstream the push publishes it to the remote and links the two." },
       { title: "Agent checklist", text: "The push checklist agent reviews the commits for missing tests, stray debug code or secrets before you push." },
     ],
@@ -60,15 +63,18 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
       { title: "Open Push Commits", text: "The list shows what is ahead of the remote. If it is empty there is nothing to push." },
       { title: "Read the commits", text: "Click a commit to read its changes." },
       { title: "Ask for a check", text: "Type '@push-checklist is this safe to push?' in the AI Agent panel." },
+      { title: "Fix a commit before pushing", text: "Press undo on a commit (or right-click it) to take it back into Working changes, edit, and commit again." },
       { title: "Push", text: "Press the push button. The list empties when the push succeeds." },
     ],
     tips: [
       "Pull first (Pull commit) when the remote has new work, to avoid a rejected push.",
+      "When the branch has diverged (commits both here and only on the remote), Push Commits offers to rebase onto or merge the upstream.",
       "Check the branch name in the header: pushing the wrong branch is a common mistake.",
     ],
     cautions: [
       "Once pushed, other people may build on your commits. Avoid rewriting them afterwards (amend, rebase) without agreeing with the team.",
       "A push can be rejected if the remote moved on; pull or rebase, then push again.",
+      "Undo and drop only work on commits that are not on the remote yet; pushed commits are never changed.",
       "Pushing needs permission on the remote; a failure message tells you if authentication or protection rules blocked it.",
     ],
     agents: { default: "push-commits", base: "push-checklist" },

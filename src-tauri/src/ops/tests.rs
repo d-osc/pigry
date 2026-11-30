@@ -1576,3 +1576,164 @@ fn conflict_state_names_a_cherry_pick_and_finishes_it() {
     assert_eq!(repo.head().unwrap().peel_to_commit().unwrap().summary(), Some("Make it green"));
     fs::remove_dir_all(&dir).ok();
 }
+
+/// A clone of a bare remote with one pushed commit (`base`) and three local
+/// commits a/b/c on top, each adding its own file.
+fn unpushed_fixture(name: &str) -> (PathBuf, PathBuf) {
+    let root = std::env::temp_dir().join(format!("pigry-unpushed-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let remote = root.join("remote.git");
+    let dir = root.join("work");
+    fs::create_dir_all(&remote).unwrap();
+    fs::create_dir_all(&dir).unwrap();
+    git_cli(&remote, &["init", "--bare", "-b", "main"]);
+    git_cli(&dir, &["init", "-b", "main"]);
+    git_cli(&dir, &["config", "user.name", "Test User"]);
+    git_cli(&dir, &["config", "user.email", "test@pigry.dev"]);
+    git_cli(&dir, &["config", "core.autocrlf", "false"]);
+    git_cli(&dir, &["remote", "add", "origin", remote.to_string_lossy().as_ref()]);
+    fs::write(dir.join("base.txt"), "base\n").unwrap();
+    git_cli(&dir, &["add", "."]);
+    git_cli(&dir, &["commit", "-m", "base"]);
+    git_cli(&dir, &["push", "-u", "origin", "main"]);
+    for name in ["a", "b", "c"] {
+        fs::write(dir.join(format!("{name}.txt")), format!("{name}\n")).unwrap();
+        git_cli(&dir, &["add", "."]);
+        git_cli(&dir, &["commit", "-m", &format!("add {name}")]);
+    }
+    (root, dir)
+}
+
+fn rev(dir: &PathBuf, spec: &str) -> String {
+    let repo = Repository::open(dir).unwrap();
+    repo.revparse_single(spec).unwrap().peel_to_commit().unwrap().id().to_string()
+}
+
+fn staged_files(dir: &PathBuf) -> Vec<String> {
+    let out = std::process::Command::new("git")
+        .arg("-C").arg(dir)
+        .args(["diff", "--cached", "--name-only"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()
+}
+
+#[test]
+fn undo_newest_unpushed_commit_keeps_its_changes_staged_and_redo_restores_it() {
+    let (root, dir) = unpushed_fixture("newest");
+    let head = rev(&dir, "HEAD");
+    let parent = rev(&dir, "HEAD~1");
+    let change = super::undo_unpushed_commits(&dir, &head, Some(&head)).unwrap();
+    assert_eq!(change, super::UnpushedChange { old_head: head.clone(), new_head: parent.clone(), count: 1 });
+    assert_eq!(rev(&dir, "HEAD"), parent);
+    assert_eq!(staged_files(&dir), ["c.txt"]);
+    assert_eq!(fs::read_to_string(dir.join("c.txt")).unwrap(), "c\n");
+
+    // A stale HEAD is refused.
+    assert!(super::redo_unpushed_change(&dir, &head, &head).unwrap_err().contains("moved"));
+    let redo = super::redo_unpushed_change(&dir, &parent, &head).unwrap();
+    assert_eq!(redo.count, 1);
+    assert_eq!(rev(&dir, "HEAD"), head);
+    assert!(staged_files(&dir).is_empty(), "redo leaves nothing staged");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn undo_older_unpushed_commit_undoes_it_and_every_later_one() {
+    let (root, dir) = unpushed_fixture("older");
+    let head = rev(&dir, "HEAD");
+    let oldest = rev(&dir, "HEAD~2");
+    let base = rev(&dir, "origin/main");
+    let change = super::undo_unpushed_commits(&dir, &head, Some(&oldest)).unwrap();
+    assert_eq!(change.count, 3);
+    assert_eq!(rev(&dir, "HEAD"), base);
+    assert_eq!(staged_files(&dir), ["a.txt", "b.txt", "c.txt"]);
+
+    // Redo, then "undo all" goes back to the upstream fork point.
+    super::redo_unpushed_change(&dir, &base, &head).unwrap();
+    let all = super::undo_unpushed_commits(&dir, &head, None).unwrap();
+    assert_eq!((all.count, all.new_head.as_str()), (3, base.as_str()));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn drop_middle_unpushed_commit_keeps_later_ones_and_redo_brings_it_back() {
+    let (root, dir) = unpushed_fixture("drop");
+    let head = rev(&dir, "HEAD");
+    let middle = rev(&dir, "HEAD~1");
+    let first = rev(&dir, "HEAD~2");
+    // An unrelated working change survives the drop.
+    fs::write(dir.join("notes.txt"), "draft\n").unwrap();
+    let change = super::drop_unpushed_commit(&dir, &head, &middle).unwrap();
+    assert_eq!(change.count, 1);
+    assert_eq!(rev(&dir, "HEAD~1"), first, "c is replayed onto a");
+    assert!(!dir.join("b.txt").exists(), "b's changes are discarded");
+    assert!(dir.join("c.txt").exists());
+    assert_eq!(fs::read_to_string(dir.join("notes.txt")).unwrap(), "draft\n");
+    let repo = Repository::open(&dir).unwrap();
+    let tip = repo.head().unwrap().peel_to_commit().unwrap();
+    assert_eq!(tip.summary(), Some("add c"));
+    assert_eq!(tip.author().name(), Some("Test User"));
+
+    super::redo_unpushed_change(&dir, &change.new_head, &head).unwrap();
+    assert_eq!(rev(&dir, "HEAD"), head);
+    assert_eq!(fs::read_to_string(dir.join("b.txt")).unwrap(), "b\n");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn drop_refuses_conflicts_and_dirty_overlapping_files() {
+    let (root, dir) = unpushed_fixture("drop-conflict");
+    // d edits b.txt, so dropping b (which created b.txt) cannot replay d.
+    fs::write(dir.join("b.txt"), "b\nmore\n").unwrap();
+    git_cli(&dir, &["commit", "-am", "edit b"]);
+    let head = rev(&dir, "HEAD");
+    let b = rev(&dir, "HEAD~2");
+    let error = super::drop_unpushed_commit(&dir, &head, &b).unwrap_err();
+    assert!(error.contains("would conflict"), "{error}");
+    assert_eq!(rev(&dir, "HEAD"), head, "nothing changed");
+
+    // Dropping the newest commit while b.txt has local edits is refused.
+    fs::write(dir.join("b.txt"), "b\nmore\nlocal\n").unwrap();
+    let error = super::drop_unpushed_commit(&dir, &head, &head).unwrap_err();
+    assert!(error.contains("working changes"), "{error}");
+    assert_eq!(rev(&dir, "HEAD"), head);
+    assert_eq!(fs::read_to_string(dir.join("b.txt")).unwrap(), "b\nmore\nlocal\n");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn unpushed_actions_refuse_pushed_commits_stale_heads_and_rebases() {
+    let (root, dir) = unpushed_fixture("refuse");
+    let head = rev(&dir, "HEAD");
+    let pushed = rev(&dir, "origin/main");
+    let error = super::undo_unpushed_commits(&dir, &head, Some(&pushed)).unwrap_err();
+    assert!(error.contains("already on origin/main"), "{error}");
+    assert!(super::drop_unpushed_commit(&dir, &head, &pushed).unwrap_err().contains("already on"));
+    let stale = rev(&dir, "HEAD~1");
+    assert!(super::undo_unpushed_commits(&dir, &stale, Some(&stale)).unwrap_err().contains("moved"));
+
+    // Without an upstream, commits on any remote-tracking branch still count as pushed.
+    git_cli(&dir, &["branch", "--unset-upstream"]);
+    let error = super::undo_unpushed_commits(&dir, &head, Some(&pushed)).unwrap_err();
+    assert!(error.contains("already on the remote"), "{error}");
+    git_cli(&dir, &["branch", "--set-upstream-to=origin/main"]);
+
+    // A rebase stopped on a conflict blocks every action.
+    git_cli(&dir, &["checkout", "-b", "side", &pushed]);
+    fs::write(dir.join("a.txt"), "side\n").unwrap();
+    git_cli(&dir, &["add", "."]);
+    git_cli(&dir, &["commit", "-m", "side a"]);
+    git_cli(&dir, &["checkout", "main"]);
+    let out = std::process::Command::new("git")
+        .arg("-C").arg(&dir)
+        .args(["rebase", "side"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "rebase stops on the a.txt conflict");
+    let error = super::undo_unpushed_commits(&dir, &head, Some(&head)).unwrap_err();
+    assert!(error.contains("rebase"), "{error}");
+    assert!(super::drop_unpushed_commit(&dir, &head, &head).unwrap_err().contains("rebase"));
+    git_cli(&dir, &["rebase", "--abort"]);
+    fs::remove_dir_all(&root).unwrap();
+}

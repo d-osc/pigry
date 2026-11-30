@@ -389,7 +389,7 @@ pub(crate) fn route_ssh_workspace(invoke: tauri::ipc::Invoke<tauri::Wry>) -> Opt
     let method = invoke.message.command().to_owned();
     tauri::async_runtime::spawn_blocking(move || match connection.call(&method, params) {
         Ok(mut result) => {
-            if method == "commit" {
+            if matches!(method.as_str(), "commit" | "undo_unpushed_commits" | "drop_unpushed_commit" | "redo_unpushed_change") {
                 complete_ssh_payload(&mut result["state"], &connection, &recent);
             } else if result.get("repository").is_some() {
                 complete_ssh_payload(&mut result, &connection, &recent);
@@ -2230,6 +2230,60 @@ pub async fn push_preview(
         repo_path_str(&state)?.to_path_buf()
     };
     ops::push_preview(&repo_path)
+}
+
+/// Result of undoing, dropping or redoing unpushed commits, with fresh state.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnpushedOutcome {
+    pub change: ops::UnpushedChange,
+    pub state: AppStatePayload,
+}
+
+async fn run_unpushed(
+    state: &State<'_, Mutex<AppState>>,
+    action: impl FnOnce(&Path) -> Result<ops::UnpushedChange, String> + Send + 'static,
+) -> Result<UnpushedOutcome, String> {
+    let repo_path = {
+        let state = state.lock().map_err(|e| e.to_string())?;
+        repo_path_str(&state)?.to_path_buf()
+    };
+    let change = tauri::async_runtime::spawn_blocking(move || action(&repo_path))
+        .await
+        .map_err(|error| error.to_string())??;
+    let state = state.lock().map_err(|e| e.to_string())?;
+    Ok(UnpushedOutcome { change, state: build_payload(&state) })
+}
+
+/// Soft-resets to before `oid` (or to the upstream fork point when `oid` is
+/// None) — the undone commits' changes stay staged.
+#[tauri::command]
+pub async fn undo_unpushed_commits(
+    state: State<'_, Mutex<AppState>>,
+    head_oid: String,
+    oid: Option<String>,
+) -> Result<UnpushedOutcome, String> {
+    run_unpushed(&state, move |path| ops::undo_unpushed_commits(path, &head_oid, oid.as_deref())).await
+}
+
+/// Removes one unpushed commit, keeping the later ones.
+#[tauri::command]
+pub async fn drop_unpushed_commit(
+    state: State<'_, Mutex<AppState>>,
+    head_oid: String,
+    oid: String,
+) -> Result<UnpushedOutcome, String> {
+    run_unpushed(&state, move |path| ops::drop_unpushed_commit(path, &head_oid, &oid)).await
+}
+
+/// Restores the branch tip an undo or drop moved away from.
+#[tauri::command]
+pub async fn redo_unpushed_change(
+    state: State<'_, Mutex<AppState>>,
+    head_oid: String,
+    restore: String,
+) -> Result<UnpushedOutcome, String> {
+    run_unpushed(&state, move |path| ops::redo_unpushed_change(path, &head_oid, &restore)).await
 }
 
 #[tauri::command]

@@ -245,8 +245,14 @@ test('with no AI provider, Ctrl+I says so and keeps the code, and no completion 
 test('Explain in the editor context menu sends the selection to the AI Agent panel', async ({ page }) => {
   await setup(page);
   await selectReturnLine(page);
-  await editorText(page).locator('.view-line', { hasText: 'return' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'AI: Explain' }).click();
+  // right-click ON the selected text: a click past the end of the line would move the cursor and drop the selection
+  await editorText(page).locator('.view-line', { hasText: 'return' }).locator('span', { hasText: /^return$/ }).last().click({ button: 'right' });
+  // Monaco's context menu ignores a click that lands right after it opens (slow machines): click until it closes
+  const explain = page.getByRole('menuitem', { name: 'AI: Explain' });
+  await expect(async () => {
+    if (await explain.isVisible()) await explain.click({ timeout: 1000 });
+    await expect(explain).toBeHidden({ timeout: 700 });
+  }).toPass({ timeout: 10000 });
   const chat = page.locator('.explorer-ai__msg-selection').first();
   await expect(chat).toBeVisible();
   await expect(chat).toContainText('return a + b;');

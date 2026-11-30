@@ -95,6 +95,10 @@ export interface RepositoryContextValue {
   fetchRemote: () => Promise<boolean>;
   pullRemote: () => Promise<boolean>;
   pushRemote: () => Promise<boolean>;
+  /** Undo, drop or redo unpushed commits — resolves with what moved, or null on failure (already toasted). */
+  undoUnpushed: (headOid: string, oid: string | null) => Promise<client.UnpushedChange | null>;
+  dropUnpushed: (headOid: string, oid: string) => Promise<client.UnpushedChange | null>;
+  redoUnpushed: (headOid: string, restore: string) => Promise<client.UnpushedChange | null>;
 }
 
 const RepositoryContext = createContext<RepositoryContextValue | null>(null);
@@ -222,6 +226,18 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
     [notifyAndLog, stateGate],
   );
 
+  const runUnpushed = useCallback(
+    async (action: () => Promise<client.UnpushedOutcome>) => {
+      const box: { change: client.UnpushedChange | null } = { change: null };
+      const ok = await run(action, (outcome) => {
+        box.change = outcome.change;
+        return outcome.state;
+      });
+      return ok ? box.change : null;
+    },
+    [run],
+  );
+
   const value = useMemo<RepositoryContextValue>(
     () => ({
       mode,
@@ -320,8 +336,11 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
       fetchRemote: () => runNet(() => client.gitFetch()),
       pullRemote: () => runNet(() => client.gitPull()),
       pushRemote: () => runNet(() => client.gitPush()),
+      undoUnpushed: (headOid, oid) => runUnpushed(() => client.undoUnpushedCommits(headOid, oid)),
+      dropUnpushed: (headOid, oid) => runUnpushed(() => client.dropUnpushedCommit(headOid, oid)),
+      redoUnpushed: (headOid, restore) => runUnpushed(() => client.redoUnpushedChange(headOid, restore)),
     }),
-    [mode, state, busy, error, netSummary, toasts, run, runNet, notifyAndLog, notifications, clearNotifications],
+    [mode, state, busy, error, netSummary, toasts, run, runNet, runUnpushed, notifyAndLog, notifications, clearNotifications],
   );
 
   return <RepositoryContext.Provider value={value}>{children}</RepositoryContext.Provider>;

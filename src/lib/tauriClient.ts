@@ -1491,6 +1491,36 @@ export interface PushPreview {
   commits: PushPreviewCommit[];
 }
 
+/** What an undo, drop or redo of unpushed commits moved. */
+export interface UnpushedChange {
+  /** HEAD before the action — what Redo restores. */
+  oldHead: string;
+  /** HEAD after the action — what Redo expects to find. */
+  newHead: string;
+  count: number;
+}
+
+export interface UnpushedOutcome {
+  change: UnpushedChange;
+  state: AppStatePayload;
+}
+
+/** Soft-resets to before `oid` (all unpushed commits when `oid` is null);
+ * the undone changes stay staged in Working changes. */
+export async function undoUnpushedCommits(headOid: string, oid: string | null): Promise<UnpushedOutcome> {
+  return invoke('undo_unpushed_commits', { headOid, oid });
+}
+
+/** Removes one unpushed commit and its changes, keeping the later commits. */
+export async function dropUnpushedCommit(headOid: string, oid: string): Promise<UnpushedOutcome> {
+  return invoke('drop_unpushed_commit', { headOid, oid });
+}
+
+/** Restores the branch tip an undo or drop moved away from. */
+export async function redoUnpushedChange(headOid: string, restore: string): Promise<UnpushedOutcome> {
+  return invoke('redo_unpushed_change', { headOid, restore });
+}
+
 export async function pushPreview(): Promise<PushPreview> {
   if (!isTauri()) {
     throw new Error('Open the Pigry desktop app to preview and push commits from a local repository.');

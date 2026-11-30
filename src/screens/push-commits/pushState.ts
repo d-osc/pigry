@@ -14,3 +14,19 @@ export function pushErrorMessage(error: unknown): string {
   if (typeof error === 'string' && error.trim()) return error;
   return 'Unable to load push preview. Check the repository and try again.';
 }
+
+/** How many commits an undo back to before `oid` removes. `commits` is the
+ * push preview's list, oldest first, so it is that commit plus every later one. */
+export function undoCount(commits: readonly { oid: string }[], oid: string): number {
+  const index = commits.findIndex((commit) => commit.oid === oid);
+  return index < 0 ? 0 : commits.length - index;
+}
+
+export function commitCount(count: number): string {
+  return `${count} commit${count === 1 ? '' : 's'}`;
+}
+
+/** Ahead and behind at once — a fast-forward pull or a plain push both fail. */
+export function isDiverged(upstream: { ahead: number; behind: number } | null | undefined): boolean {
+  return !!upstream && upstream.ahead > 0 && upstream.behind > 0;
+}

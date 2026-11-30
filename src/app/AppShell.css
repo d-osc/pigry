@@ -28,6 +28,21 @@
   font-size: var(--fs-xs);
 }
 
+.error-banner__hint {
+  margin: 4px 0 0;
+  color: var(--text-primary);
+}
+
+.error-banner__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .rebase-banner {
   display: flex;
   align-items: center;

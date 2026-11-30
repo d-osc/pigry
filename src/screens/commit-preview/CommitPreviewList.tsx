@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { useRepository } from '../../hooks/useRepository';
 import { useRequestGate } from '../../hooks/useRequestGate';
 import { ChatAwareDiffEditor } from '../../lib/ChatAwareDiffEditor';
@@ -14,7 +14,16 @@ interface FileVersions {
   language: string;
 }
 
-export function CommitPreviewList({ commits, source }: { commits: PushPreviewCommit[]; source: string }) {
+interface CommitPreviewListProps {
+  commits: PushPreviewCommit[];
+  source: string;
+  /** Extra buttons shown beside each commit row. */
+  renderActions?: (commit: PushPreviewCommit) => ReactNode;
+  /** Right-click on a commit row. */
+  onRowContextMenu?: (commit: PushPreviewCommit, event: MouseEvent) => void;
+}
+
+export function CommitPreviewList({ commits, source, renderActions, onRowContextMenu }: CommitPreviewListProps) {
   const fileGate = useRequestGate();
   const { notify } = useRepository();
   const [compareError, setCompareError] = useState<string | null>(null);
@@ -69,24 +78,36 @@ export function CommitPreviewList({ commits, source }: { commits: PushPreviewCom
     <ul className="push__commits">
       {commits.map((commit) => {
         const open = expandedCommit === commit.oid;
+        const row = (
+          <button
+            type="button"
+            className={`push__commit-row${open ? ' is-open' : ''}`}
+            aria-expanded={open}
+            title="Show commit detail"
+            onContextMenu={onRowContextMenu ? (event) => {
+              event.preventDefault();
+              onRowContextMenu(commit, event);
+            } : undefined}
+            onClick={() => {
+              setExpandedCommit(open ? null : commit.oid);
+              if (!open) shareCommitWithChat({ oid: commit.oid, summary: commit.summary });
+            }}
+          >
+            <span className="push__commit-sha">{commit.shortOid}</span>
+            <span className="push__commit-summary">{commit.summary}</span>
+            <span className="push__commit-meta">
+              {commit.authorName} · {relativeTime(commit.timeSeconds)}
+            </span>
+          </button>
+        );
         return (
           <li key={commit.oid} className="push__commit">
-            <button
-              type="button"
-              className={`push__commit-row${open ? ' is-open' : ''}`}
-              aria-expanded={open}
-              title="Show commit detail"
-              onClick={() => {
-                setExpandedCommit(open ? null : commit.oid);
-                if (!open) shareCommitWithChat({ oid: commit.oid, summary: commit.summary });
-              }}
-            >
-              <span className="push__commit-sha">{commit.shortOid}</span>
-              <span className="push__commit-summary">{commit.summary}</span>
-              <span className="push__commit-meta">
-                {commit.authorName} · {relativeTime(commit.timeSeconds)}
-              </span>
-            </button>
+            {renderActions ? (
+              <div className="push__commit-head">
+                {row}
+                <span className="push__commit-actions">{renderActions(commit)}</span>
+              </div>
+            ) : row}
             {open && (
               <div className="push__commit-detail">
                 {commit.body !== commit.summary && (

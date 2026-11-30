@@ -1,7 +1,7 @@
 import { demoAppState, demoHistory, demoTree, demoFileContent, demoStats, demoCommitDetail } from '../../src/lib/demoWorkspace.ts';
 
 /** Test-only IPC boundary. No test hook or fake backend is shipped in the app. */
-export async function installBackend(page, { entries, incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false } = {}) {
+export async function installBackend(page, { entries, incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0 } = {}) {
   const state = structuredClone(demoAppState);
   state.activePath = '/fixtures/workspace';
   state.recent = [state.activePath];
@@ -11,14 +11,35 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
   }
   const changedFile = { id: 'fixture.txt:unstaged', path: 'fixture.txt', name: 'fixture.txt', directory: '', status: 'M', additions: 1, deletions: 1, staged: false, untracked: false };
   state.repository.files = clean ? [] : [changedFile];
+  // Unpushed commits (oldest first) for Push Commits; HEAD is the newest.
+  if (outgoing) {
+    state.repository.headOid = outgoing.at(-1)?.oid ?? state.repository.headOid;
+    state.repository.upstream = { name: 'origin/main', ahead: outgoing.length, behind };
+  }
   const detail = demoCommitDetail(demoHistory.commits[0].oid);
-  await page.addInitScript(({ state, history, tree, content, stats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile }) => {
+  await page.addInitScript(({ state, history, tree, content, stats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing }) => {
     let opened = false;
     let sshConnection = null;
     let sshPath = null;
     let workspace = null;
     let setupId = 271;
     let incomingCommits = [];
+    let outgoingCommits = outgoing ? [...outgoing] : null;
+    // Undo/drop snapshots keyed by the HEAD they produced, for Redo.
+    const undoSnapshots = new Map();
+    let rewriteSeq = 0;
+    const moveHead = (newHead, commits, staged) => {
+      const repo = state.repository;
+      if (repo.rebaseInProgress) throw 'Finish or abort the merge, rebase, cherry-pick or revert in progress before you undo commits.';
+      undoSnapshots.set(newHead, { oldHead: repo.headOid, commits: outgoingCommits, files: repo.files });
+      const oldHead = repo.headOid;
+      const count = outgoingCommits.length - commits.length;
+      outgoingCommits = commits;
+      repo.headOid = newHead;
+      repo.upstream.ahead = commits.length;
+      repo.files = [...repo.files, ...staged];
+      return { change: { oldHead, newHead, count }, state: structuredClone(state) };
+    };
     const callbacks = new Map();
     const eventHandlers = new Map();
     let callbackId = 0;
@@ -156,7 +177,48 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
           case 'gh_run_list': return { total: 1, runs: [{ id: 7, number: 7, title: 'Successful CI run', workflowName: 'CI', workflowId: 1, event: 'push', branch: 'main', sha: 'abc1234', status: 'completed', conclusion: 'success', actor: 'validation', createdAt: '2026-11-15T00:00:00Z', updatedAt: '2026-11-15T00:01:00Z', startedAt: '2026-11-15T00:00:00Z', url: '' }] };
           case 'gh_run_view': return { id: 7, number: 7, title: 'Successful CI run', workflowId: 1, workflowName: 'CI', event: 'push', branch: 'main', sha: 'abc1234', status: 'completed', conclusion: 'success', actor: 'validation', createdAt: '', updatedAt: '', startedAt: '', url: '', jobs: [] };
           case 'gh_run_logs': return 'CI completed successfully\n';
-          case 'push_preview': return { commits: [], total: 0, canPublish: true, hasUpstream: false, branch: 'main', remote: 'origin' };
+          case 'push_preview':
+            if (outgoingCommits) {
+              return { branch: state.repository.currentBranch, upstream: 'origin/main', ahead: outgoingCommits.length, commits: outgoingCommits };
+            }
+            return { commits: [], total: 0, canPublish: true, hasUpstream: false, branch: 'main', remote: 'origin' };
+          case 'undo_unpushed_commits': {
+            if (args.headOid !== state.repository.headOid) throw 'The branch moved since the list loaded. Refresh and try again.';
+            const index = args.oid ? outgoingCommits.findIndex(commit => commit.oid === args.oid) : 0;
+            if (index < 0) throw 'already on origin/main';
+            const kept = outgoingCommits.slice(0, index);
+            const staged = outgoingCommits.slice(index).flatMap(commit => commit.files.map(file => ({
+              id: `${file.path}:staged`, path: file.path, name: file.path, directory: '', status: file.status,
+              additions: file.additions, deletions: file.deletions, staged: true, untracked: false,
+            })));
+            return moveHead(kept.at(-1)?.oid ?? '0'.repeat(40), kept, staged);
+          }
+          case 'drop_unpushed_commit': {
+            if (args.headOid !== state.repository.headOid) throw 'The branch moved since the list loaded. Refresh and try again.';
+            const index = outgoingCommits.findIndex(commit => commit.oid === args.oid);
+            if (index < 0) throw 'already on origin/main';
+            // Later commits are rewritten, so they get new object ids.
+            const kept = outgoingCommits.slice(0, index).concat(outgoingCommits.slice(index + 1).map(commit => {
+              const oid = `${++rewriteSeq}`.padStart(40, 'f');
+              return { ...commit, oid, shortOid: oid.slice(0, 7) };
+            }));
+            return moveHead(kept.at(-1)?.oid ?? '0'.repeat(40), kept, []);
+          }
+          case 'redo_unpushed_change': {
+            // Undos in a row redo together, back to the first HEAD they moved from.
+            let snapshot = undoSnapshots.get(args.headOid);
+            while (snapshot && snapshot.oldHead !== args.restore) snapshot = undoSnapshots.get(snapshot.oldHead);
+            if (args.headOid !== state.repository.headOid || !snapshot) throw 'The branch moved after the undo, so Redo is no longer safe.';
+            const count = snapshot.commits.length - outgoingCommits.length;
+            outgoingCommits = snapshot.commits;
+            state.repository.headOid = args.restore;
+            state.repository.upstream.ahead = outgoingCommits.length;
+            state.repository.files = snapshot.files;
+            return { change: { oldHead: args.headOid, newHead: args.restore, count }, state: structuredClone(state) };
+          }
+          case 'rebase_onto':
+            state.repository.upstream.behind = 0;
+            return structuredClone(state);
           case 'pull_preview': return incomingCommits;
           case 'compare_branches': return branchComparison;
           case 'duplicate_commit_candidates':
@@ -221,7 +283,7 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
         }
       },
     };
-  }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile });
+  }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing });
 }
 
 export async function openFixture(page) {
