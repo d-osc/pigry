@@ -715,6 +715,8 @@ fn agent_shell_blocking(
     cmd.arg("--pty-bash");
     cmd.cwd(resolve_cwd(&cwd.to_string_lossy()));
     cmd.env("TERM_PROGRAM", "pigry");
+    cmd.env("PIGRY_PROJECT_DIR", crate::project_store::root(cwd)?);
+    cmd.env("PIGRY_WORKTREE", cwd.canonicalize().map_err(|error| error.to_string())?);
     let mut child = pair
         .slave
         .spawn_command(cmd)

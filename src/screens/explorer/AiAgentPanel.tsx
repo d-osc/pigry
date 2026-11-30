@@ -1637,7 +1637,8 @@ async function buildMessageContext({text, team, target, repositoryPath, activeSe
       context += `\n\n[Selected ${wording.what} — ${activeLayers.doc}]\nThe user has these ${wording.where}; "this", "it" or "the selection" refers to them. Edit them with ${wording.tool} using the ids.\n`
         + activeLayers.items.map((item) => item.outline).join('\n\n').slice(0, 6000);
     }
-    // Project knowledge lives in the repo (.pigry/) — ride along every send.
+    context += '\n\n.pigry/ is a virtual path for this project’s private storage. Use file tools for .pigry/ paths. When using a shell, use the PIGRY_PROJECT_DIR environment variable for its physical directory and keep repository commands in the workspace.';
+    // Project knowledge is scoped to the current workspace.
     // Memory is a vector database: pick the semantically relevant entries.
     let memoryText = '';
     try {
@@ -1906,6 +1907,7 @@ interface AgentTurnContext {
  ownerName: string; agentUsername: string; team: string;
  repository: ReturnType<typeof useRepository>['repository'];
  workspace: string;
+ readBranch: () => string;
  /** Ask mode: answer only — read-only tools, no changes. */
  ask?: boolean;
  setSending: React.Dispatch<React.SetStateAction<boolean>>;
@@ -1919,7 +1921,14 @@ interface AgentTurnContext {
  pause?: PauseGate;
 }
 
-function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, team, repository, workspace, ask = false, setSending, setActivity, setLiveSteps, setReplyingAs, setMessages, messageDepthRef, dmBubblesRef, signal, pause}: AgentTurnContext) {
+function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, team, repository, workspace, readBranch, ask = false, setSending, setActivity, setLiveSteps, setReplyingAs, setMessages, messageDepthRef, dmBubblesRef, signal, pause}: AgentTurnContext) {
+  const updateBranchContext = (messages: Array<Record<string, unknown>>, previous: string) => {
+    const current = readBranch();
+    if (current !== previous) {
+      messages.push({ role: 'user', content: `Workspace branch changed from ${previous} to ${current}. Continue in this project, but re-read affected files and verify the branch matches the requested task before making changes.` });
+    }
+    return current;
+  };
   const liveStart = (step: Omit<LiveStep, 'id' | 'time' | 'status'> & { status?: LiveStep['status'] }): number => {
     const id = ++liveStepSeq;
     setLiveSteps((steps) => [...steps.slice(-59), { status: 'done', ...step, id, time: Date.now() }]);
@@ -1933,6 +1942,7 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
     name: string,
     rawInput: Record<string, unknown>,
     agent?: string,
+    requestBranch?: string,
   ): Promise<string> => {
     // Editor tools keep files per agent (.pigry/<kind>/<agent>/…) — tell them who is calling.
     const input = withCaller(name, rawInput, agent);
@@ -1944,7 +1954,12 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
         onWait: (writer: string) => liveEnd(id, { detail: `waiting for @${writer} to finish — ${clip(rawInput, 300)}` }),
       };
       // Parallel agents: queue behind another agent changing the same file (or the repo), re-read when it changed.
-      const run = () => toolRequest(tool, name, input);
+      const run = () => {
+        if (requestBranch !== undefined && requestBranch !== readBranch() && !isReadOnlyCall(name, rawInput)) {
+          return Promise.resolve(`error: branch changed to ${readBranch()} before this action. Re-read affected files and verify the branch before writing.`);
+        }
+        return toolRequest(tool, name, input);
+      };
       const output = paths.length > 0
         ? await guardedChange(paths, agent, run, diskSnapshot, gateOptions)
         : REPO_WIDE_TOOLS.has(name) && !isReadOnlyCall(name, rawInput)
@@ -2132,8 +2147,9 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
     replyText: string,
     teamName: string,
   ): Promise<void> => {
-    const scope = { agent: username };
+    const scope = { agent: username, workspace };
     const sessions = await listSessions(scope);
+    signal?.throwIfAborted();
     let session = sessions.find((s) => s.id === activeSessionId(scope)) ?? sessions[0];
     if (!session) {
       session = { id: 'chat-' + Date.now().toString(36), title: '', createdAt: Date.now(), updatedAt: Date.now(), messages: [], team: teamName, agentUsername: username };
@@ -2421,7 +2437,10 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
       ...recentChatContext(history.slice(0, -1)),
       { role: 'user', content },
     ];
+    let branch = repository?.currentBranch ?? '';
     for (let iter = 0; iter < 8; iter++) {
+      const requestBranch = updateBranchContext(apiMessages, branch);
+      branch = requestBranch;
       setActivity({ kind: 'thinking', label: '' });
       const payload = isAnthropic
         ? { model: provider.model || 'claude-sonnet', ...tokenLimit, tools: anthropicTools, messages: apiMessages, ...effortFor(spec) }
@@ -2461,7 +2480,7 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
         // Read-only calls in one reply run at the same time; anything that changes something runs alone, in order.
         const outputs = await runInBatches(calls, (call) => isReadOnlyCall(String(call.name), call.input ?? {}), (call) => {
           setActivity(activityForTool(String(call.name)));
-          return loggedTool(tools.find((t) => t.name === call.name), String(call.name), call.input ?? {}, repliedAs);
+          return loggedTool(tools.find((t) => t.name === call.name), String(call.name), call.input ?? {}, repliedAs, requestBranch);
         });
         for (const [index, call] of calls.entries()) {
           const input = call.input ?? {};
@@ -2514,7 +2533,7 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
         });
         const outputs = await runInBatches(parsedCalls, (parsed) => isReadOnlyCall(parsed.name, parsed.input), (parsed) => {
           setActivity(activityForTool(parsed.name));
-          return loggedTool(tools.find((t) => t.name === parsed.name), parsed.name, parsed.input, repliedAs);
+          return loggedTool(tools.find((t) => t.name === parsed.name), parsed.name, parsed.input, repliedAs, requestBranch);
         });
         for (const [index, { call, name, input }] of parsedCalls.entries()) {
           const output = outputs[index];
@@ -2790,7 +2809,10 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
           return true;
         };
         const maxRounds = remediation || repliedAs === 'coder' || repliedAs === 'copilot-coder' ? 24 : 8;
+        let branch = repository?.currentBranch ?? '';
         for (let iter = 0; iter < maxRounds; iter++) {
+          const requestBranch = updateBranchContext(apiMessages, branch);
+          branch = requestBranch;
           setActivity({ kind: 'thinking', label: '' });
           const payload = isAnthropic
             ? { model: provider.model || 'claude-sonnet', ...tokenLimit, tools: anthropicTools, messages: apiMessages, ...effortFor(spec) }
@@ -2833,7 +2855,7 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
             // Read-only calls in one reply run at the same time; anything that changes something runs alone, in order.
             const outputs = await runInBatches(calls, (call) => isReadOnlyCall(String(call.name), call.input ?? {}), (call) => {
               setActivity(activityForTool(String(call.name)));
-              return loggedTool(tools.find((t) => t.name === call.name), String(call.name), call.input ?? {}, repliedAs);
+              return loggedTool(tools.find((t) => t.name === call.name), String(call.name), call.input ?? {}, repliedAs, requestBranch);
             });
             for (const [index, call] of calls.entries()) {
               const input = call.input ?? {};
@@ -2889,7 +2911,7 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
             });
             const outputs = await runInBatches(parsedCalls, (parsed) => isReadOnlyCall(parsed.name, parsed.input), (parsed) => {
               setActivity(activityForTool(parsed.name));
-              return loggedTool(tools.find((t) => t.name === parsed.name), parsed.name, parsed.input, repliedAs);
+              return loggedTool(tools.find((t) => t.name === parsed.name), parsed.name, parsed.input, repliedAs, requestBranch);
             });
             for (const [index, { call, name, input }] of parsedCalls.entries()) {
               const output = outputs[index];
@@ -3035,6 +3057,10 @@ async function summarizeAgentMemory(
 
 export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTeam, onOpenFile, historySelection, onStartProject, canvasSelection, editorPrompt, onEditorPromptSent }: AiAgentPanelProps) {
   const { repository, state, notify } = useRepository();
+  const branchRef = useRef(repository?.currentBranch ?? '');
+  useLayoutEffect(() => {
+    branchRef.current = repository?.currentBranch ?? '';
+  }, [repository?.currentBranch]);
   // Chats and memories live under this team's .pigry/teams/<team>/ store.
   const team = defaultTeam ?? 'Copilot';
   const [providers, setProviders] = useState<AiProviderEntry[]>([]);
@@ -3386,10 +3412,11 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
     return () => window.removeEventListener('focus', sync);
   }, []);
 
-  // Chat sessions (Copilot-style) stored IN the repo under .pigry/chat/:
+  // Chat sessions stored in this project's private .pigry/chat/:
   // migrate legacy localStorage sessions, restore the active one on mount,
   // and save the file on every change. Sessions with no messages are not kept.
-  const [sessionId, setSessionId] = useState(() => activeSessionId({ agent: scopeAgent }));
+  const workspace = state?.activePath ?? repository?.localPath ?? '';
+  const [sessionId, setSessionId] = useState(() => activeSessionId({ agent: scopeAgent, workspace }));
   const [sessionsOpen, setSessionsOpen] = useState(false);
   /** Context-usage dropdown beside the model pill (click the ctx ring). */
   const [ctxDropOpen, setCtxDropOpen] = useState(false);
@@ -3406,18 +3433,18 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
     let cancelled = false;
     (async () => {
       await migrateLocalSessions();
-      const sessions = await listSessions({ agent: scopeAgent });
+      const sessions = await listSessions({ agent: scopeAgent, workspace });
       if (cancelled) return;
-      let id = activeSessionId({ agent: scopeAgent });
+      let id = activeSessionId({ agent: scopeAgent, workspace });
       let restored: AiChatSession | undefined = sessions.find((s) => s.id === id);
       if (!restored && sessions.length > 0) {
         restored = sessions[0];
         id = restored.id;
-        setActiveSessionId(id, { agent: scopeAgent });
+        setActiveSessionId(id, { agent: scopeAgent, workspace });
       }
       if (!id) {
         id = `chat-${now().toString(36)}`;
-        setActiveSessionId(id, { agent: scopeAgent });
+        setActiveSessionId(id, { agent: scopeAgent, workspace });
       }
       setSessionId(id);
       if (restored) {
@@ -3522,7 +3549,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
     // Auto-summarize the ending session into the agent's own memory.
     void summarizeSessionToMemory(messages);
     const id = `chat-${now().toString(36)}`;
-    setActiveSessionId(id, { agent: scopeAgent });
+    setActiveSessionId(id, { agent: scopeAgent, workspace });
     setSessionId(id);
     createdAtRef.current = now();
     setGroupTitle({ name: '', custom: false });
@@ -3536,7 +3563,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
   const switchSession = (session: AiChatSession) => {
     activeTurn.current?.abort();
     composerHistory.current = null;
-    setActiveSessionId(session.id, { agent: scopeAgent });
+    setActiveSessionId(session.id, { agent: scopeAgent, workspace });
     setSessionId(session.id);
     createdAtRef.current = session.createdAt;
     setGroupTitle({ name: session.title, custom: session.titleCustom === true });
@@ -3794,7 +3821,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
    * at most once per chain so it always ends). Returns the updated history. */
   const messageDepthRef = useRef(0);
   const dmBubblesRef = useRef<Array<{ from: string; bubble: ChatMessage }>>([]);
-  const turnRunner = (signal?: AbortSignal, pause?: PauseGate) => createAgentTurnRunner({allProviders, active, ownerName, agentUsername, team, repository, workspace: state?.activePath ?? repository?.localPath ?? '', ask: chatMode === 'ask', setSending, setActivity, setLiveSteps, setReplyingAs, setMessages, messageDepthRef, dmBubblesRef, signal, pause});
+  const turnRunner = (signal?: AbortSignal, pause?: PauseGate) => createAgentTurnRunner({allProviders, active, ownerName, agentUsername, team, repository, workspace, readBranch: () => branchRef.current, ask: chatMode === 'ask', setSending, setActivity, setLiveSteps, setReplyingAs, setMessages, messageDepthRef, dmBubblesRef, signal, pause});
   const runForegroundTurn = async (run: (runner: ReturnType<typeof createAgentTurnRunner>) => Promise<unknown>) => {
     if (activeTurn.current) return;
     const controller = new AbortController();

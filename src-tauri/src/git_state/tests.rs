@@ -1683,6 +1683,7 @@ fn file_tree_reports_ignored_paths_without_walking_ignored_folders() {
     commit_all(&dir, "c1");
     write(&dir, "node_modules/pkg/index.js", "x\n");
     write(&dir, "node_modules/pkg/deep/more.js", "x\n");
+    write(&dir, "node_modules/.git", "private metadata\n");
     write(&dir, "debug.log", "noise\n");
 
     let tree = list_tree(&dir).unwrap();
@@ -1691,5 +1692,45 @@ fn file_tree_reports_ignored_paths_without_walking_ignored_folders() {
     assert!(!tree.ignored.iter().any(|p| p.starts_with("node_modules/") && p != "node_modules/"), "its contents are not walked");
     assert!(!tree.ignored.iter().any(|p| p == "src/a.ts"), "tracked files are not ignored");
     assert!(!tree.entries.iter().any(|p| p.starts_with("node_modules/") || p.ends_with(".log")), "entries stay free of ignored paths");
+    assert_eq!(list_worktree_directory(&dir, "node_modules").unwrap(), vec!["node_modules/pkg/"]);
+    assert_eq!(
+        list_worktree_directory(&dir, "node_modules/pkg").unwrap(),
+        vec!["node_modules/pkg/deep/", "node_modules/pkg/index.js"],
+    );
+    assert_eq!(read_worktree_file(&dir, "node_modules/pkg/index.js").unwrap().content, "x\n");
+    assert!(list_worktree_directory(&dir, ".git").is_err());
+    assert!(list_worktree_directory(&dir, "../").is_err());
+    assert!(list_tree(&dir).unwrap().changed.iter().all(|file| !file.path.starts_with("node_modules/")));
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn private_project_data_survives_checkout_and_is_separate_per_worktree() {
+    let dir = scratch_repo("private-project");
+    let other = scratch_repo("private-project-other");
+    let path = ".pigry/chat/session.json";
+    write(&dir, path, "legacy");
+    write(&dir, "readme.md", "main file");
+    commit_all(&dir, "with legacy project data");
+
+    assert_eq!(read_worktree_file(&dir, path).unwrap().content, "legacy");
+    write_worktree_file(&dir, path, "private chat").unwrap();
+    assert_eq!(fs::read_to_string(dir.join(path)).unwrap(), "legacy");
+    assert!(read_worktree_file(&other, path).is_err());
+    assert_ne!(crate::project_store::root(&dir).unwrap(), crate::project_store::root(&other).unwrap());
+
+    let repo = Repository::open(&dir).unwrap();
+    let commit = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.branch("other", &commit, false).unwrap();
+    repo.set_head("refs/heads/other").unwrap();
+    repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force())).unwrap();
+    fs::remove_file(dir.join(path)).unwrap();
+    assert_eq!(read_worktree_file(&dir, path).unwrap().content, "private chat");
+    assert!(list_tree(&dir).unwrap().entries.contains(&path.to_string()));
+    assert!(search_worktree_code(&dir, "private chat", 10).unwrap().iter().any(|hit| hit.path == path));
+    assert!(list_tree(&dir).unwrap().changed.iter().all(|file| file.path != path));
+    assert!(crate::project_store::resolve(&dir, ".pigry/../outside").is_err());
+    assert!(crate::project_store::resolve(&dir, ".pigry/.git/config").is_err());
+    fs::remove_dir_all(dir).unwrap();
+    fs::remove_dir_all(other).unwrap();
 }

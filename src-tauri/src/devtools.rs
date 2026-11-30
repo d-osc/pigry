@@ -374,7 +374,6 @@ pub async fn devtools_open(repo_path: &Path, url: &str, wait_ms: u64) -> Result<
     if !url.starts_with("http://") && !url.starts_with("https://") && url != "about:blank" {
         return Err("url must start with http:// or https://".to_string());
     }
-    let _ = std::fs::create_dir_all(repo_path.join(".pigry").join("devtools"));
 
     if let Some(result) = crate::bidi::reuse(&url, wait_ms).await {
         return result;
@@ -551,7 +550,7 @@ fn evidence_path(repo_path: &Path, save_as: &str, ext: &str) -> Result<std::path
             "save_as must be a workspace-relative .{ext} path under .pigry/ (e.g. .pigry/reports/qa/evidence/TC-01-login.{ext})"
         ));
     }
-    Ok(repo_path.join(rel))
+    crate::project_store::resolve(repo_path, &rel)
 }
 
 /// Index into the network log where the next export starts — each export
@@ -851,7 +850,7 @@ pub async fn devtools_screenshot(repo_path: &Path, save_as: Option<&str>, opts: 
             path
         }
         None => {
-            let dir = repo_path.join(".pigry").join("devtools");
+            let dir = crate::project_store::resolve(repo_path, ".pigry/devtools")?;
             let _ = std::fs::create_dir_all(&dir);
             dir.join(format!("shot-{}.png", now_ms()))
         }
@@ -1465,11 +1464,11 @@ pub async fn cdp_network_idle(_url_prefix: &str, _idle_ms: u64, _timeout_ms: u64
 #[cfg(test)]
 mod evidence_path_tests {
     use super::evidence_path;
-    use std::path::Path;
 
     #[test]
     fn accepts_png_under_pigry_only() {
-        let repo = Path::new("repo");
+        let workspace = tempfile::tempdir().unwrap();
+        let repo = workspace.path();
         assert!(evidence_path(repo, ".pigry/reports/qa/evidence/TC-01-login.png", "png").is_ok());
         assert!(evidence_path(repo, r".pigry\reports\qa\a.PNG", "png").is_ok());
         assert!(evidence_path(repo, ".pigry/reports/qa/evidence/TC-01-network.json", "json").is_ok());
@@ -1550,8 +1549,8 @@ mod real_browser_tests {
         // clip and full-page screenshots
         devtools_screenshot(dir.path(), Some(".pigry/reports/t/clip.png"), Some(r#"{"clip":{"x":90,"y":90,"w":120,"h":70}}"#)).await.unwrap();
         devtools_screenshot(dir.path(), Some(".pigry/reports/t/full.png"), Some(r#"{"fullPage":true}"#)).await.unwrap();
-        assert!(std::fs::metadata(dir.path().join(".pigry/reports/t/clip.png")).unwrap().len() > 100);
-        assert!(std::fs::metadata(dir.path().join(".pigry/reports/t/full.png")).unwrap().len() > 100);
+        assert!(std::fs::metadata(crate::project_store::resolve(dir.path(), ".pigry/reports/t/clip.png").unwrap()).unwrap().len() > 100);
+        assert!(std::fs::metadata(crate::project_store::resolve(dir.path(), ".pigry/reports/t/full.png").unwrap()).unwrap().len() > 100);
         devtools_close().await.unwrap();
     }
 }

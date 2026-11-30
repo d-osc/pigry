@@ -1372,6 +1372,32 @@ pub async fn get_file_tree(
 }
 
 #[tauri::command]
+pub async fn worktree_absolute_path(
+    state: State<'_, Mutex<AppState>>,
+    path: String,
+) -> Result<String, String> {
+    let repo_path = {
+        let state = state.lock().map_err(|error| error.to_string())?;
+        repo_path_str(&state)?.to_path_buf()
+    };
+    git_state::worktree_absolute_path(&repo_path, &path)
+}
+
+#[tauri::command]
+pub async fn list_worktree_directory(
+    state: State<'_, Mutex<AppState>>,
+    path: String,
+) -> Result<Vec<String>, String> {
+    let repo_path = {
+        let state = state.lock().map_err(|e| e.to_string())?;
+        repo_path_str(&state)?.to_path_buf()
+    };
+    tauri::async_runtime::spawn_blocking(move || git_state::list_worktree_directory(&repo_path, &path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn read_worktree_file(
     state: State<'_, Mutex<AppState>>,
     path: String,

@@ -192,7 +192,7 @@ function TreeRow({
       <span className="tree-row__twisty" aria-hidden="true">
         {isFolder && (isOpen
           ? <ChevronDown size={10} strokeWidth={1.75} />
-          : <ChevronRight size={10} strokeWidth={1.75} style={ignored && node.children.length === 0 ? { visibility: 'hidden' } : undefined} />)}
+          : <ChevronRight size={10} strokeWidth={1.75} />)}
       </span>
       <img className="tree-row__fileicon" src={iconSrc} alt="" draggable={false} />
     </>
@@ -376,7 +376,7 @@ export function FileTree({
     return (tree?.entries ?? []).filter((entry) => entry.toLowerCase().includes(filter));
   }, [tree, filter]);
 
-  // Git-ignored files and folders are listed too (faded). An ignored folder comes without its contents.
+  // Ignored folders are expanded on demand, and loaded descendants remain faded.
   const { ignoredFiles, ignoredDirs, ignoredSet } = useMemo(() => {
     const all = (tree?.ignored ?? []).filter((p) => !filter || p.toLowerCase().includes(filter));
     const dirs = all.filter((p) => p.endsWith('/')).map((p) => p.slice(0, -1));
@@ -443,10 +443,10 @@ export function FileTree({
           )}
         </div>
       )}
-      {(!tree || tree.entries.length === 0) && (
+      {rows.length === 0 && !filter && (
         <div className="file-tree__empty">Empty repository</div>
       )}
-      {tree && tree.entries.length > 0 && visibleEntries.length === 0 && (
+      {rows.length === 0 && filter && (
         <div className="file-tree__empty">No files match this filter</div>
       )}
       {virtual ? (
@@ -461,7 +461,7 @@ export function FileTree({
             </div>
           ))}
         </div>
-      ) : visibleEntries.length > 0 &&
+      ) :
         nodes.map((node) => (
           <TreeRow
             key={node.path}

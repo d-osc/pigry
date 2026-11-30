@@ -152,7 +152,19 @@ async function loadRunner() {
 /* ------------------------------------------------------------------ the Playwright driver */
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
-const abs = (p) => path.resolve(root, p);
+const projectData = (() => {
+  const { PIGRY_PROJECT_DIR, PIGRY_WORKTREE } = process.env;
+  if (!PIGRY_PROJECT_DIR || !PIGRY_WORKTREE) return null;
+  try {
+    return fs.realpathSync(root) === fs.realpathSync(PIGRY_WORKTREE) ? PIGRY_PROJECT_DIR : null;
+  } catch {
+    return null;
+  }
+})();
+const abs = (p) => {
+  const relative = typeof p === 'string' && p.startsWith('.pigry/') ? p.slice('.pigry/'.length) : null;
+  return projectData && relative ? path.resolve(projectData, relative) : path.resolve(root, p);
+};
 const ensureDir = (file) => fs.mkdirSync(path.dirname(file), { recursive: true });
 
 async function createDriver(pw, opts, cfg, specKey) {

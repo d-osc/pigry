@@ -1,8 +1,5 @@
-/** Copilot-style chat sessions — stored IN the working repo, scoped per
- * team (and per agent) under `.pigry/teams/...` so conversations are
- * versionable alongside the code. The active-session pointer stays in
- * localStorage (per-machine UI preference); sessions themselves travel
- * with the repo.
+/** Chat sessions live in the project's private Pigry storage.
+ * The active-session pointer is scoped by project and agent.
  */
 
 import { deleteWorktreeFile, getFileTree, readWorktreeFile, writeWorktreeFile } from './tauriClient';
@@ -60,6 +57,7 @@ const MAX_MESSAGES = 100;
  * the acting agent — the same agent continues one conversation across every
  * workspace menu. `team` alone keeps the legacy per-menu filtering. */
 export interface ChatScope {
+  workspace?: string;
   /** Team name — legacy per-menu scoping (used when no agent is given). */
   team?: string;
   /** Acting agent username — primary session identity. */
@@ -73,9 +71,10 @@ function chatDir(): string {
 function activeKeyFor(scope?: ChatScope): string {
   // Agent identity wins: the same acting agent shares one active session
   // across every workspace menu; without an agent the team scopes the key.
-  if (scope?.agent) return `${ACTIVE_KEY}:${scope.agent}`;
+  const key = scope?.workspace ? `${ACTIVE_KEY}:project:${encodeURIComponent(scope.workspace)}` : ACTIVE_KEY;
+  if (scope?.agent) return `${key}:${scope.agent}`;
   const suffix = scope?.team ? `:${scope.team}` : '';
-  return `${ACTIVE_KEY}${suffix}`;
+  return `${key}${suffix}`;
 }
 
 /** Lists sessions in .pigry/chat/, newest first. When an agent scope is

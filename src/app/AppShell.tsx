@@ -831,7 +831,7 @@ function AppShellInner() {
                   <ErrorBanner screen={screen} onNavigate={navigate} />
                   {[...new Set([...visitedAgentScreens, screen])].filter((id) => id !== 'app-settings').map((id) => (
                     <div
-                      key={`${repository.repository?.localPath}:${repository.repository?.currentBranch}:${id}`}
+                      key={`${repository.state?.activePath ?? repository.repository?.localPath}:${visitedAgentScreens.includes(id) ? '' : repository.repository?.currentBranch}:${id}`}
                       style={{ display: id === screen ? 'contents' : 'none' }}
                     >
                       <ErrorBoundary>
@@ -855,6 +855,7 @@ function AppShellInner() {
                 {AI_RAIL_SCREENS.has(screen) &&
                   (railOpen ? (
                     <AiAgentPanel
+                      key={`${repository.state?.activePath ?? repository.repository?.localPath}:${screen}`}
                       width={railWidth}
                       fileName={repository.repository?.name ?? 'pigry'}
                       defaultTeam={teamForScreen(screen)}

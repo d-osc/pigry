@@ -1286,8 +1286,8 @@ mod real_firefox_tests {
 
         devtools_screenshot(dir.path(), Some(".pigry/reports/t/clip.png"), Some(r#"{"clip":{"x":90,"y":90,"w":120,"h":70}}"#)).await.unwrap();
         devtools_screenshot(dir.path(), Some(".pigry/reports/t/full.png"), Some(r#"{"fullPage":true}"#)).await.unwrap();
-        assert!(std::fs::metadata(dir.path().join(".pigry/reports/t/clip.png")).unwrap().len() > 100);
-        assert!(std::fs::metadata(dir.path().join(".pigry/reports/t/full.png")).unwrap().len() > 100);
+        assert!(std::fs::metadata(crate::project_store::resolve(dir.path(), ".pigry/reports/t/clip.png").unwrap()).unwrap().len() > 100);
+        assert!(std::fs::metadata(crate::project_store::resolve(dir.path(), ".pigry/reports/t/full.png").unwrap()).unwrap().len() > 100);
 
         devtools_eval("console.warn('careful', 3); 1").await.unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -1297,7 +1297,7 @@ mod real_firefox_tests {
         devtools_eval(&format!("fetch('{base}/api').then(r => r.json())")).await.unwrap();
         let summary = devtools_network_export(dir.path(), ".pigry/reports/t/net.json", true).await.unwrap();
         assert!(summary.contains("[200] GET") && summary.contains("/api"), "{summary}");
-        let saved = std::fs::read_to_string(dir.path().join(".pigry/reports/t/net.json")).unwrap();
+        let saved = std::fs::read_to_string(crate::project_store::resolve(dir.path(), ".pigry/reports/t/net.json").unwrap()).unwrap();
         assert!(!saved.contains("\"secret\""), "the token is redacted");
 
         assert!(devtools_record_start(dir.path(), ".pigry/reports/t/v.webm").await.unwrap_err().contains("Chromium"));

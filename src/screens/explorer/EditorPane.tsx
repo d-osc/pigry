@@ -194,7 +194,7 @@ export function EditorPane({
   // Gutter reload key — derived from the repository's change fingerprint so
   // gutter decorations recompute after saves, commits and staging.
   const gutterReloadKey = useMemo(
-    () => repository?.files.map((file) => file.path).join('|') ?? '',
+    () => `${repository?.currentBranch ?? ''}:${repository?.headOid ?? ''}:${repository?.files.map((file) => file.path).join('|') ?? ''}`,
     [repository],
   );
   const { changes: lineChangesData } = useLineChanges(path, gutterReloadKey);

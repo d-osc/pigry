@@ -158,6 +158,14 @@ export async function getFileTree(): Promise<FileTree> {
   return invoke('get_file_tree');
 }
 
+export async function listWorktreeDirectory(path: string): Promise<string[]> {
+  return invoke('list_worktree_directory', { path });
+}
+
+export function worktreeAbsolutePath(path: string): Promise<string> {
+  return invoke('worktree_absolute_path', { path });
+}
+
 export async function ghPrList(): Promise<GhPullRequest[]> {
   if (!isTauri()) return [];
   return invoke('gh_pr_list');
@@ -839,7 +847,10 @@ export async function readWorktreeFile(path: string): Promise<WorktreeFileConten
 
 export async function writeWorktreeFile(path: string, content: string): Promise<void> {
   if (!isTauri()) return;
-  return invoke('write_worktree_file', { path, content });
+  await invoke('write_worktree_file', { path, content });
+  if (path.startsWith('.pigry/') && !path.startsWith('.pigry/chat/')) {
+    window.dispatchEvent(new Event('pigry:project-files-changed'));
+  }
 }
 
 /** Writes an image/video (base64) — the backend only accepts paths under .pigry/. */

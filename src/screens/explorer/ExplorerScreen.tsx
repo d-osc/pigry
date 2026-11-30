@@ -13,9 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
+import { useIgnoredDirectoryEntries } from '../../hooks/useIgnoredDirectoryEntries';
 import { ResizeHandle } from '../../app/ResizeHandle';
 import {
   getFileTree,
+  worktreeAbsolutePath,
   readWorktreeFile,
   writeWorktreeFile,
   deleteWorktreeFile,
@@ -208,6 +210,9 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
     }
     return set;
   }, [defaultExpanded, treeOverrides, filter, tree]);
+  const { ignored, errors: ignoredDirectoryErrors } = useIgnoredDirectoryEntries(tree, expandedFolders);
+  const explorerTree = useMemo(() => tree ? { ...tree, ignored } : null, [tree, ignored]);
+  const treeEntries = useMemo(() => [...(tree?.entries ?? []), ...ignored], [tree, ignored]);
 
   const handleToggleFolder = useCallback(
     (path: string) => {
@@ -229,7 +234,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
   );
 
   const handleCollapseAll = useCallback(() => {
-    const removed = new Set<string>();
+    const removed = new Set(expandedFolders);
     for (const entry of tree?.entries ?? []) {
       const parts = entry.split('/');
       let prefix = '';
@@ -239,7 +244,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
       }
     }
     setTreeOverrides({ added: new Set(), removed });
-  }, [tree]);
+  }, [tree, expandedFolders]);
 
   /** Opens every folder above `path` so the row is visible. */
   const revealInTree = useCallback((path: string) => {
@@ -263,7 +268,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
   // Load the tree; reload when the working-copy summary changes so status
   // dots stay fresh after commits, saves and staging.
   const changeFingerprint = useMemo(
-    () => repository?.files.map((file) => file.path).join('|') ?? '',
+    () => `${repository?.currentBranch ?? ''}:${repository?.headOid ?? ''}:${repository?.files.map((file) => file.path).join('|') ?? ''}`,
     [repository],
   );
 
@@ -280,6 +285,19 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
       cancelled = true;
     };
   }, [changeFingerprint, treeAttempt]);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setTreeAttempt(value => value + 1), 200);
+    };
+    window.addEventListener('pigry:project-files-changed', refresh);
+    return () => {
+      window.removeEventListener('pigry:project-files-changed', refresh);
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   // The first file is auto-opened as an implicit tab, but once the user closes
   // every tab the Explorer stays empty until a file is picked again.
@@ -726,7 +744,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
       const newPath = targetFolder ? `${targetFolder}/${base}` : base;
       if (newPath === sourcePath) return;
       // A file is listed under its own name, so only entries below the path make it a folder.
-      const isFolder = isFolderPath(tree?.entries ?? [], sourcePath);
+      const isFolder = isFolderPath(treeEntries, sourcePath);
       try {
         if (isFolder) {
           await renameWorktreeFolder(sourcePath, newPath);
@@ -752,7 +770,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
         notify(error instanceof Error ? error.message : String(error), 'error');
       }
     },
-    [tree, notify],
+    [treeEntries, notify],
   );
 
   // Remember the FILES panel fold state.
@@ -857,8 +875,18 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
   );
 
   // ---- VS Code-style file operations: open to the side, cut / copy / paste, reveal, terminal, find in folder ----
-  const treeEntries = useMemo(() => tree?.entries ?? [], [tree]);
   const knownPaths = useMemo(() => allPaths(treeEntries), [treeEntries]);
+
+  const copyAbsolutePath = async (path: string) => {
+    try {
+      const physical = path === '.pigry' || path.startsWith('.pigry/')
+        ? await worktreeAbsolutePath(path)
+        : absolutePath(repository?.localPath ?? '', path);
+      copyText(physical, 'the path');
+    } catch (error) {
+      notify(String(error), 'error');
+    }
+  };
 
   const copyText = useCallback(
     (text: string, what: string) => {
@@ -967,8 +995,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
     const { kind, path } = target;
     const isRoot = kind === 'folder' && path === '';
     const folder = kind === 'folder' ? path : parentDir(path);
-    const root = repository?.localPath ?? '';
-    const entry = kind === 'file' ? repository?.files.find((file) => file.path === path) : undefined;
+    const entry = kind === 'file' && !path.startsWith('.pigry/') ? repository?.files.find((file) => file.path === path) : undefined;
     const separator: CanvasMenuEntry = { separator: true };
     const list: CanvasMenuEntry[] = [];
 
@@ -998,7 +1025,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
       );
     }
     list.push({ label: 'Paste', shortcut: `${MOD}+V`, disabled: !clipboard, onSelect: () => void handlePaste(folder) }, separator);
-    list.push({ label: 'Copy Path', shortcut: 'Shift+Alt+C', onSelect: () => copyText(absolutePath(root, path), 'the path') });
+    list.push({ label: 'Copy Path', shortcut: 'Shift+Alt+C', onSelect: () => void copyAbsolutePath(path) });
     if (!isRoot) list.push({ label: 'Copy Relative Path', onSelect: () => copyText(path, 'the relative path') });
     if (entry) {
       list.push(separator, { label: entry.staged ? 'Unstage Changes' : 'Stage Changes', onSelect: () => void (entry.staged ? unstage([path]) : stage([path])) });
@@ -1039,7 +1066,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
     else if (mod && !event.shiftKey && !event.altKey && key === 'v') { handled(); void handlePaste(kind === 'folder' ? path : parentDir(path)); }
     else if (mod && event.key === 'Enter' && kind === 'file') { handled(); handleOpenToSide(path); }
     else if (event.shiftKey && event.altKey && key === 'r') { handled(); revealInFileManager(path); }
-    else if (event.shiftKey && event.altKey && key === 'c') { handled(); copyText(absolutePath(repository?.localPath ?? '', path), 'the path'); }
+    else if (event.shiftKey && event.altKey && key === 'c') { handled(); void copyAbsolutePath(path); }
     else if (event.shiftKey && event.altKey && key === 'f' && kind === 'folder') { handled(); findInFolder(path); }
   };
 
@@ -1318,8 +1345,9 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
           ) : (
           <>
           {treeError && <div className="code-results__error" role="alert">{treeError}<button className="outline-button" onClick={() => setTreeAttempt((n) => n + 1)}>Try again</button></div>}
+          {ignoredDirectoryErrors.map(error => <div className="code-results__error" role="alert" key={error}>{error}<button className="outline-button" onClick={() => setTreeAttempt((n) => n + 1)}>Try again</button></div>)}
           <FileTree
-            tree={tree}
+            tree={explorerTree}
             selectedPath={activePath}
             onSelect={handleSelectFile}
             filter={filter.trim().toLowerCase()}
@@ -1330,7 +1358,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
             onItemContextMenu={openContextMenu}
             renamingPath={renamingPath}
             onRenameSubmit={(path, name) => {
-              const isFolder = isFolderPath(tree?.entries ?? [], path);
+              const isFolder = isFolderPath(treeEntries, path);
               const renamedTo = name && name !== baseName(path) ? joinPath(parentDir(path), name) : path;
               void handleRename(path, name, isFolder ? 'folder' : 'file').then(() => {
                 if (openAfterRename.current === path) {
@@ -1525,7 +1553,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
                         onSelectionChange={setEditorSelection}
                         onHistorySelect={setHistorySelection}
                         onStatusChange={focused ? handleEditorStatus : undefined}
-                        ignoredPaths={tree?.ignored}
+                        ignoredPaths={ignored}
                         onAskAgent={handleAskAgent}
                       />
                     ) : (

@@ -492,15 +492,15 @@ mod real_browser_tests {
         devtools_eval(&format!("fetch('{base}/api').then(r => r.json())")).await.unwrap();
         let summary = devtools_network_export(dir.path(), ".pigry/t/net.json", true).await.unwrap();
         assert!(summary.contains("/api"), "{summary}");
-        assert!(!std::fs::read_to_string(dir.path().join(".pigry/t/net.json")).unwrap().contains("\"secret\""));
+        assert!(!std::fs::read_to_string(crate::project_store::resolve(dir.path(), ".pigry/t/net.json").unwrap()).unwrap().contains("\"secret\""));
         devtools_screenshot(dir.path(), Some(".pigry/t/shot.png"), Some(r#"{"fullPage":true}"#)).await.unwrap();
-        assert!(std::fs::metadata(dir.path().join(".pigry/t/shot.png")).unwrap().len() > 100);
+        assert!(std::fs::metadata(crate::project_store::resolve(dir.path(), ".pigry/t/shot.png").unwrap()).unwrap().len() > 100);
         devtools_record_start(dir.path(), ".pigry/t/v.webm").await.unwrap();
         devtools_eval("document.body.style.background = 'red'").await.unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(400)).await;
         let saved = devtools_record_stop().await.unwrap();
         assert!(saved.contains("video saved to .pigry/t/v.webm"), "{saved}");
-        assert!(std::fs::metadata(dir.path().join(".pigry/t/v.webm")).unwrap().len() > 1000);
+        assert!(std::fs::metadata(crate::project_store::resolve(dir.path(), ".pigry/t/v.webm").unwrap()).unwrap().len() > 1000);
         devtools_close().await.unwrap();
         assert!(!super::active().await);
         set_browser("");

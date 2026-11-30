@@ -89,7 +89,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   diagram: {
     summary: "Draw flowcharts, ER diagrams, use cases and architecture diagrams, and let agents draw them from a description or from your code.",
     overview: [
-      "Diagram is a visual editor. Every diagram is saved as a plain file in the repository, .pigry/diagrams/<owner>/<name>.diagram.json, where the owner is you or the agent that drew it. That means diagrams are versioned with git like the rest of your code.",
+      "Diagram is a visual editor. Every diagram is saved in private project storage at .pigry/diagrams/<owner>/<name>.diagram.json, where the owner is you or the agent that drew it. Diagrams remain available across branch checkouts.",
       "You can build a diagram by hand with shapes and connectors, pick a template, or ask the Diagram agent to draw one from a text description or from the structure of the code. Anything an agent draws appears live in the editor.",
     ],
     features: [
@@ -125,7 +125,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   design: {
     summary: "Design screens and components with frames, auto layout and colour tokens, then preview, review and export them for developers.",
     overview: [
-      "Design is a lightweight design editor. A design is a file in the repository (.pigry/designs/<owner>/<name>.design.json) made of frames, shapes, text and images. Because it is a file, designs are reviewed and versioned like code.",
+      "Design is a lightweight design editor. A design is a file in private project storage (.pigry/designs/<owner>/<name>.design.json) made of frames, shapes, text and images. Designs remain available across branch checkouts.",
       "The UX/UI Designer agent can create and edit designs with the same tools you use: it adds frames, sets colour tokens, runs a design check, renders a preview and exports HTML/CSS for hand-off.",
     ],
     features: [
@@ -161,7 +161,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   drawing: {
     summary: "Paint pictures with layers, brushes, selections and filters, in the style of Krita, and let the Illustrator agent paint on the same canvas.",
     overview: [
-      "Drawing is a raster painting program built into Pigry. A drawing is a canvas with a stack of pixel layers, saved as a file in the repository (.pigry/drawings/<owner>/<name>.drawing.json), so illustrations, icons, textures and concept sketches live next to the code and are versioned with it.",
+      "Drawing is a raster painting program built into Pigry. A drawing is a canvas with a stack of pixel layers, saved as a file in private project storage (.pigry/drawings/<owner>/<name>.drawing.json), so illustrations, icons, textures and concept sketches remain available across branch checkouts.",
       "The layout follows Krita: a menu bar (File, Edit, Image, Layer, Select, Filter, View), a toolbox on the left, tool options on top, and dockers on the right for colour, palette, brushes, layers and history. The Illustrator agent paints on the same canvas with brush strokes, shapes, gradients, text and filters, always on its own layers, and previews its own work before it reports back.",
     ],
     features: [
@@ -205,7 +205,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   model3d: {
     summary: "Model 3D scenes in a Blender-style editor built on three.js: add shapes, lights and cameras, move, rotate and scale them, set materials, and render or export the result.",
     overview: [
-      "3D Model is an object-mode 3D editor. A scene is a list of objects — primitives (cube, sphere, cylinder, cone, torus, plane, circle, capsule), lights and cameras — saved as a file in the repository (.pigry/models/<owner>/<name>.model.json), so 3D assets live next to the code and are versioned with it. Units are metres and +Y is up.",
+      "3D Model is an object-mode 3D editor. A scene is a list of objects — primitives (cube, sphere, cylinder, cone, torus, plane, circle, capsule), lights and cameras — saved as a file in private project storage (.pigry/models/<owner>/<name>.model.json), so 3D assets remain available across branch checkouts. Units are metres and +Y is up.",
       "The layout follows Blender: a menu bar (File, Edit, Add, Object, View, Render), a toolbox with Select, Move, Rotate and Scale, a 3D viewport with shading modes, an Outliner on the right and a Properties editor with Object, Shape, Material, Modifiers and World tabs. The 3D Artist agent builds on the same scene with the model_* tools, previews its own work and exports GLB, OBJ or STL.",
     ],
     features: [
@@ -250,7 +250,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   gameengine: {
     summary: "Build games the Godot way — scenes of nodes, TypeScript or JavaScript scripts, physics, input and UI on three.js — play them in the editor and export them as one HTML file.",
     overview: [
-      "Game Engine follows Godot's design. A game is a project of scenes (trees of nodes such as Node3D, MeshInstance3D, CharacterBody3D, Camera3D, Sprite2D, Area2D, Label), scripts that are classes extending a node type, and project settings with an input map. Scenes can instance other scenes, nodes talk with signals and groups, and everything is saved as one file in the repository (.pigry/games/<owner>/<name>.game.json).",
+      "Game Engine follows Godot's design. A game is a project of scenes (trees of nodes such as Node3D, MeshInstance3D, CharacterBody3D, Camera3D, Sprite2D, Area2D, Label), scripts that are classes extending a node type, and project settings with an input map. Scenes can instance other scenes, nodes talk with signals and groups, and everything is saved as one file in private project storage (.pigry/games/<owner>/<name>.game.json).",
       "The editor has the Godot layout: Scene and FileSystem docks on the left, a 2D and a 3D viewport with move, rotate and scale gizmos, a Script workspace with a TypeScript editor, a Game workspace that runs the game, an Inspector and a Node dock on the right, and an Output panel. The game runs inside a sandboxed iframe, so scripts cannot reach your files. The Game Developer agent builds on the same project, runs it headlessly to test it and looks at screenshots.",
     ],
     features: [
@@ -297,7 +297,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   videoeditor: {
     summary: "Edit videos the CapCut way — a multi-track timeline with clips, text and captions, stickers, filters, effects, transitions, keyframes and music — and export them as WebM.",
     overview: [
-      "Video Editor follows CapCut's layout. A project is a stack of tracks (video tracks for footage, images, text, shapes and stickers; audio tracks for music and sound) with clips you move, trim and split on a timeline. Everything is saved as one file in the repository (.pigry/videos/<owner>/<name>.video.json); imported media is copied to .pigry/videos/media, so the project and the AI agent can use it.",
+      "Video Editor follows CapCut's layout. A project is a stack of tracks (video tracks for footage, images, text, shapes and stickers; audio tracks for music and sound) with clips you move, trim and split on a timeline. Everything is saved as one file in private project storage (.pigry/videos/<owner>/<name>.video.json); imported media is copied to .pigry/videos/media, so the project and the AI agent can use it.",
       "The screen has the media library on the left (Media, Audio, Text, Stickers, Effects, Transitions, Filters, Captions), the player in the middle with playback controls and a canvas ratio picker (9:16, 16:9, 1:1, 4:5, 4:3, 21:9), the properties panel on the right, and the timeline along the bottom. Nothing needs footage: gradient backgrounds, stickers, shapes, animated text and generated music are built in. The Video Producer agent builds on the same project, checks it with a review list and contact sheets of frames, and can export it.",
     ],
     features: [
@@ -334,7 +334,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
       "This is a compact editor inspired by CapCut, not CapCut: no chroma key or masks, speed curves, reverse, auto-captions from speech, AI effects or stock library.",
       "Playback and export run in the browser: very large or long footage may stutter in the preview, and export is real time (a 30 second video takes about 30 seconds) in WebM; convert to MP4 with ffmpeg if you need it.",
       "Generated music is a synthesised sketch, not a finished track; import real audio for production work.",
-      "Imported media is copied into .pigry/videos/media in the repository and counts toward its size; large files are best kept out of Git.",
+      "Imported media is copied into .pigry/videos/media in private project storage and uses local disk space.",
       "When the agent changes the video you have open, the editor reloads it from the file and your undo history starts again.",
     ],
     agents: { default: "videoeditor", base: "filmmaker" },
@@ -344,7 +344,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   audioeditor: {
     summary: "Record, import and edit sound the Audacity way — multi-track clips, cut and fade, EQ, compression, noise and hum removal, reverb, loudness measurement — and export WAV.",
     overview: [
-      "Audio Editor follows Audacity's layout. A project is a stack of mono or stereo tracks holding clips (regions of an imported or recorded file, or of generated sound). You select a part of a track and apply an edit or an effect to it. Everything is saved as one small file in the repository (.pigry/audio/<owner>/<name>.audio.json); the sound files you import or record are copied to .pigry/audio/media.",
+      "Audio Editor follows Audacity's layout. A project is a stack of mono or stereo tracks holding clips (regions of an imported or recorded file, or of generated sound). You select a part of a track and apply an edit or an effect to it. Everything is saved as one small file in private project storage (.pigry/audio/<owner>/<name>.audio.json); the sound files you import or record are copied to .pigry/audio/media.",
       "The screen has the menu bar (File, Edit, Select, View, Transport, Generate, Effect, Analyze), the transport, tools, edit and zoom toolbars with a level meter and the cursor time, a selection bar (start, end, length, project rate), the track panel with a control block per track (name, Mute, Solo, gain, pan, lock, waveform or spectrogram view), a labels track under the tracks, and the AI Agent panel on the right. Effects are kept on the clip as an editable chain instead of being burned into the samples, so Undo and the History list always work.",
     ],
     features: [
@@ -381,7 +381,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
       "Normalize and loudness normalize act on each clip separately; to level a whole mix use a master Loudness normalize or Limiter.",
       "MP3 and FLAC can be imported but not exported (the browser has no encoder); WebM/Opus is exported in real time, and WAV is exact. Convert with ffmpeg if you need MP3.",
       "Time stretching and pitch shifting use simple overlap-add: fine for speech and small changes, noticeably processed on music with large changes. The loudness meter follows ITU-R BS.1770 but is an estimate, not a certified meter.",
-      "Imported and recorded sound is copied into .pigry/audio/media in the repository and counts toward its size; large files are best kept out of Git. Files up to 500 MB can be imported (they are copied in 6 MB pieces). Editing keeps the audio in memory as 32-bit floats, so the practical limit is about 1.6 GB: roughly 2.5 hours of mono or 1.2 hours of stereo at 44.1 kHz; a longer WAV is refused with a clear message. Projects are limited to 2 hours and 400 clips, and a range longer than 5 minutes plays in 5-minute pieces with a short pause between them.",
+      "Imported and recorded sound is copied into .pigry/audio/media in private project storage and uses local disk space. Files up to 500 MB can be imported (they are copied in 6 MB pieces). Editing keeps the audio in memory as 32-bit floats, so the practical limit is about 1.6 GB: roughly 2.5 hours of mono or 1.2 hours of stereo at 44.1 kHz; a longer WAV is refused with a clear message. Projects are limited to 2 hours and 400 clips, and a range longer than 5 minutes plays in 5-minute pieces with a short pause between them.",
     ],
     agents: { default: "audioeditor", base: "sound-engineer" },
     shots: [{ file: "audioeditor.jpg", caption: "The Audio Editor: menus and toolbars, tracks with waveform and spectrogram, the selection bar and the AI Agent panel." }],
@@ -389,7 +389,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   sheet: {
     summary: "Spreadsheets the Google Sheets way — formulas with more than 200 functions, cross-sheet references, number formats, dropdowns and checkboxes, conditional formatting, filters, pivot tables, charts, and CSV / Excel import and export.",
     overview: [
-      "Sheet follows Google Sheets' layout. A spreadsheet (workbook) has several sheets shown as tabs at the bottom; each sheet is a grid of cells that hold a value or a formula plus its format. Everything is saved as one file in the repository (.pigry/sheets/<owner>/<name>.sheet.json), so the history of a sheet lives in Git and the AI agents can read and edit it with their own tools.",
+      "Sheet follows Google Sheets' layout. A spreadsheet (workbook) has several sheets shown as tabs at the bottom; each sheet is a grid of cells that hold a value or a formula plus its format. Everything is saved as one file in private project storage (.pigry/sheets/<owner>/<name>.sheet.json), and the AI agents can read and edit it with their own tools.",
       "The screen has the title, the menu bar (File, Edit, View, Insert, Format, Data, Tools), the toolbar (undo, print, paint format, zoom, currency, percent, decimals, number formats, font, size, bold, italic, strikethrough, underline, text and fill colour, borders, merge, alignment, wrap, link, note, chart, filter, functions), the formula bar with the name box, the grid, the sheet tabs with a status bar that shows Sum, Average, Count, Min and Max of the selection, and the AI Agent panel on the right. The grid draws only the visible cells, so sheets with thousands of rows scroll smoothly.",
     ],
     features: [
@@ -434,7 +434,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   docs: {
     summary: "Documents the Google Docs way — paper-style pages, styles and headings with an outline, lists and checklists, tables, images, footnotes, equations, comments and suggested edits, and Word, Markdown, HTML and text export.",
     overview: [
-      "Docs follows Google Docs' layout. A document is a column of paragraphs, tables, lines and page breaks laid out on pages of the size and margins you choose. Everything is saved as one file in the repository (.pigry/docs/<owner>/<name>.doc.json, with large images as side files next to it), so the history of a document lives in Git and the AI agents can read and edit it with their own tools.",
+      "Docs follows Google Docs' layout. A document is a column of paragraphs, tables, lines and page breaks laid out on pages of the size and margins you choose. Everything is saved as one file in private project storage (.pigry/docs/<owner>/<name>.doc.json, with large images as side files next to it), and the AI agents can read and edit it with their own tools.",
       "The screen has the title and the Editing / Suggesting switch, the menu bar (File, Edit, View, Insert, Format, Tools), the toolbar (undo, redo, print, paint format, zoom, styles, font, size, bold, italic, underline, strikethrough, text and highlight colour, link, comment, image, table, alignment, line spacing, checklist, bullets, numbering, indent, clear formatting), the outline on the left, the ruler and the pages in the middle, comments and suggestions on the right, a status line with the page and word count, and the AI Agent panel.",
     ],
     features: [
@@ -479,7 +479,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   slides: {
     summary: "Presentations the Google Slides way — themes and layouts, text, shapes, images, tables, charts and icons on a canvas with smart guides, transitions and animations, speaker notes, comments, a full-screen present mode with presenter view, and PowerPoint, PDF, PNG and HTML export.",
     overview: [
-      "Slides follows Google Slides' layout. A presentation is a deck of slides of one size (16:9, 4:3, 16:10 or A4), styled by a theme — nine colours and a title and body font that every slide uses. Everything is saved as one file in the repository (.pigry/slides/<owner>/<name>.slides.json, with large images as side files next to it), so the history of a deck lives in Git and the AI agents can read and edit it with their own tools.",
+      "Slides follows Google Slides' layout. A presentation is a deck of slides of one size (16:9, 4:3, 16:10 or A4), styled by a theme — nine colours and a title and body font that every slide uses. Everything is saved as one file in private project storage (.pigry/slides/<owner>/<name>.slides.json, with large images as side files next to it), and the AI agents can read and edit it with their own tools.",
       "The screen has the title and the Present button, the menu bar (File, Edit, View, Insert, Format, Slide, Arrange, Tools), the toolbar (new slide, undo, redo, paint format, zoom, select, text box, image, shapes, lines, table, chart, icon, comment, then text formatting when text is selected or Background, Layout, Theme and Transition when nothing is), the filmstrip of slides on the left, the slide canvas with the speaker notes under it, side panels for themes, motion, format options and comments, a status line, and the AI Agent panel.",
     ],
     features: [
@@ -525,7 +525,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   notes: {
     summary: "Notes and lists the Google Keep way — a board of colourful cards with checklists, labels, images, reminders, pinned, archived and trashed notes, search and filters, and drag to reorder.",
     overview: [
-      "Notes follows Google Keep's layout. A notebook is a board of note cards in a masonry grid (or a single list): each note is a text note or a checklist with a title, a colour, a background, labels, pictures and an optional reminder. Everything is saved as one file in the repository (.pigry/notes/<owner>/<name>.notes.json, with large images as side files next to it) — your own notes are user/notes — so the history lives in Git and the AI agents can read and add notes with their own tools.",
+      "Notes follows Google Keep's layout. A notebook is a board of note cards in a masonry grid (or a single list): each note is a text note or a checklist with a title, a colour, a background, labels, pictures and an optional reminder. Everything is saved as one file in private project storage (.pigry/notes/<owner>/<name>.notes.json, with large images as side files next to it) — your own notes are user/notes — and the AI agents can read and add notes with their own tools.",
       "The screen has the main menu button, the search box with type, label and colour filters and the grid / list switch on top; the side menu (Notes, Reminders, your labels, Edit labels, Archive, Trash) on the left; the \"Take a note…\" box, the Pinned and Others sections of cards in the middle; and the AI Agent panel on the right.",
     ],
     features: [
@@ -567,7 +567,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   api: {
     summary: "Send HTTP requests and test APIs the Postman way — collections, request tabs, environments and {{variables}}, auth, bodies, scripts with pm.test, a response viewer and a collection runner, saved in the repository.",
     overview: [
-      "RESTful API is an HTTP API client inspired by Postman. A collection is one file in the repository (.pigry/apis/<owner>/<name>.api.json) with folders and saved requests; environments are .env.json files next to it and the global variables are user/globals.env.json. So the API's requests and tests are reviewed and versioned with the code. Secret values, the history of sent requests and the cookie jar stay on this computer in .pigry/cache, which git ignores.",
+      "RESTful API is an HTTP API client inspired by Postman. A collection is one file in private project storage (.pigry/apis/<owner>/<name>.api.json) with folders and saved requests; environments are .env.json files next to it and the global variables are user/globals.env.json. Secret values, the history of sent requests and the cookie jar stay on this computer in private project storage at .pigry/cache.",
       "Requests are sent from Pigry's backend, not from the page, so CORS never blocks them. The screen has the side bar (Collections, Environments, History) on the left, the open request tabs with the URL bar, the request sections and the response in the middle, the environment picker at the top right and the AI Agent panel on the right edge.",
     ],
     features: [
@@ -613,7 +613,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   board: {
     summary: "Run workshops on a digital whiteboard: sections, sticky notes, votes, connectors, and live embeds of diagrams, designs and code.",
     overview: [
-      "Board is a whiteboard for thinking together: brainstorms, retros, journey maps, prioritisation matrices. Each board is a file in the repository (.pigry/boards/<owner>/<name>.board.json), so the result of a workshop lives next to the code.",
+      "Board is a whiteboard for thinking together: brainstorms, retros, journey maps, prioritisation matrices. Each board is a file in private project storage (.pigry/boards/<owner>/<name>.board.json), so the result of a workshop lives next to the code.",
       "The Board facilitator agent can set up a template, add sections and sticky notes, cluster ideas, vote, and write a summary. Notes can also embed a diagram, a design, a range of code lines, a branch comparison or a commit, and those embeds stay in sync with the source.",
     ],
     features: [
@@ -649,7 +649,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   e2e: {
     summary: "Write, run and debug Cypress-style end-to-end tests from inside Pigry, with a live command log, time travel, screenshots and reports.",
     overview: [
-      "E2E Testing keeps your end-to-end specs in the repository (.pigry/e2e/specs/<owner>/<name>.cy.js or .ts) and runs them in an external test browser. While a spec runs you see every command as it happens, and after it ends you can step back through the DOM snapshots (time travel).",
+      "E2E Testing keeps your end-to-end specs in private project storage (.pigry/e2e/specs/<owner>/<name>.cy.js or .ts) and runs them in an external test browser. While a spec runs you see every command as it happens, and after it ends you can step back through the DOM snapshots (time travel).",
       "The E2E QA agent writes and runs specs with the same tools: it can create a spec, run it, read the results and statistics, add fixtures and selectors, and save a Markdown report with screenshots into the Reports menu.",
     ],
     features: [
@@ -678,7 +678,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
     ],
     cautions: [
       "Specs drive a real browser against a real app. Do not point them at a production system with real accounts or payments.",
-      "Videos and screenshots are saved under .pigry/e2e/evidence/; they can be large, so do not commit them blindly.",
+      "Videos and screenshots are saved under .pigry/e2e/evidence/ in private project storage.",
       "Only one run happens at a time. Stop the current run before starting another.",
       "Tests that depend on each other or on leftover data become flaky; make each test set up its own state.",
     ],
@@ -689,7 +689,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
   reports: {
     summary: "Read the reports your agents saved: security reviews, test cases, bug reports and hand-off documents, grouped by agent.",
     overview: [
-      "Agents save their written results as Markdown files under .pigry/reports/<agent>/ in the repository. The Reports menu finds them all in one place, groups them by the agent that wrote them, and shows each one rendered, with an outline of its headings.",
+      "Agents save their written results as Markdown files under .pigry/reports/<agent>/ in private project storage. The Reports menu finds them all in one place, groups them by the agent that wrote them, and shows each one rendered, with an outline of its headings.",
       "Because reports are ordinary files, they can be reviewed in a pull request, kept in git history, and linked to from other menus. The list refreshes when you open the menu, when the window regains focus, and when you press Refresh.",
     ],
     features: [

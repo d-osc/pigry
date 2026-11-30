@@ -8,7 +8,7 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::{git_state, insights, net, ops, protocol::Request, settings};
+use crate::{git_state, insights, memory_vector, net, ops, protocol::Request, settings};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -194,6 +194,20 @@ fn run(root: &PathBuf, method: &str, params: &Value) -> Result<Value> {
         _ => {
             return match method {
                 "get_file_tree" => value(git_state::list_tree(root)?),
+                "memory_list" => value(memory_vector::memory_list(root, arg::<Option<String>>(params, "scope")?.as_deref())?),
+                "memory_add" => value(memory_vector::memory_add(root, arg::<Option<String>>(params, "scope")?.as_deref(), string!("text"))?),
+                "memory_remove" => {
+                    memory_vector::memory_remove(root, arg::<Option<String>>(params, "scope")?.as_deref(), string!("id"))?;
+                    Ok(Value::Null)
+                }
+                "memory_search" => value(memory_vector::memory_search(
+                    root,
+                    arg::<Option<String>>(params, "scope")?.as_deref(),
+                    string!("query"),
+                    arg::<Option<usize>>(params, "limit")?.unwrap_or(5),
+                )?),
+                "list_worktree_directory" => value(git_state::list_worktree_directory(root, string!("path"))?),
+                "worktree_absolute_path" => value(git_state::worktree_absolute_path(root, string!("path"))?),
                 "read_worktree_file" => {
                     value(git_state::read_worktree_file(root, string!("path"))?)
                 }

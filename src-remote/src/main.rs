@@ -40,6 +40,10 @@ pub use command_no_window::CommandNoWindow;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/git_state.rs"]
 mod git_state;
+#[path = "../../src-tauri/src/project_store.rs"]
+mod project_store;
+#[path = "../../src-tauri/src/memory_vector.rs"]
+mod memory_vector;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/gitcli.rs"]
 mod gitcli;

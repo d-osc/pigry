@@ -54,7 +54,8 @@ export function buildTree(paths: string[], emptyFolders: string[] = []): TreeNod
   }
 
   sortTree(root);
-  return root.children.map((child) => compactChains(child));
+  const expandableFolders = new Set(emptyFolders);
+  return root.children.map((child) => compactChains(child, expandableFolders));
 }
 
 export function flattenVisibleTree(nodes: TreeNode[], expanded: Set<string>): { node: TreeNode; depth: number }[] {
@@ -73,13 +74,13 @@ export function flattenVisibleTree(nodes: TreeNode[], expanded: Set<string>): { 
  * VS Code "compact folders": folders that contain only a single child folder
  * are merged into one row (a/b/c). The node keeps the deepest folder's path.
  */
-function compactChains(node: TreeNode): TreeNode {
+function compactChains(node: TreeNode, expandableFolders: ReadonlySet<string>): TreeNode {
   let name = node.name;
   let path = node.path;
   let children = node.children;
   if (node.kind === 'folder') {
     let chain = 0;
-    while (children.length === 1 && children[0].kind === 'folder') {
+    while (!expandableFolders.has(path) && children.length === 1 && children[0].kind === 'folder') {
       const child = children[0];
       name += `/${child.name}`;
       path = child.path;
@@ -92,7 +93,7 @@ function compactChains(node: TreeNode): TreeNode {
     name,
     path,
     kind: node.kind,
-    children: children.map((child) => compactChains(child)),
+    children: children.map((child) => compactChains(child, expandableFolders)),
   };
 }
 

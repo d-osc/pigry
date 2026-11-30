@@ -1276,8 +1276,7 @@ pub struct FileTree {
     /// Paths touched by commits that have not been pushed yet
     /// (only when the branch has an upstream).
     pub unpushed_paths: Vec<String>,
-    /// Git-ignored files and folders for the faded rows of the tree. An ignored folder is listed once with a trailing `/`
-    /// (its contents are not walked: node_modules would be huge), so the tree shows it dimmed and unexpanded, like VS Code.
+    /// Top-level Git-ignored paths for Explorer decorations. Folders end in `/` and are loaded on expansion.
     pub ignored: Vec<String>,
 }
 
@@ -1415,7 +1414,50 @@ pub fn list_tree(repo_path: &Path) -> Result<FileTree> {
     }
     }
 
-    Ok(FileTree { entries: paths, changed, unpushed_paths, ignored: list_ignored(&repo) })
+    if let Some(worktree) = repo.workdir() {
+        paths.retain(|path| !crate::project_store::is_project_path(path));
+        paths.extend(crate::project_store::files(worktree)?);
+        paths.sort();
+        changed.retain(|file| !crate::project_store::is_project_path(&file.path));
+        unpushed_paths.retain(|path| !crate::project_store::is_project_path(path));
+    }
+    let ignored = list_ignored(&repo).into_iter()
+        .filter(|path| !crate::project_store::is_project_path(path)).collect();
+    Ok(FileTree { entries: paths, changed, unpushed_paths, ignored })
+}
+
+/// Lists only the immediate children of an Explorer folder.
+pub fn list_worktree_directory(repo_path: &Path, path: &str) -> Result<Vec<String>> {
+    let repo = Repository::discover(repo_path).map_err(err)?;
+    if path.split(['/', '\\']).any(|part| part.eq_ignore_ascii_case(".git")) {
+        return Err("Git metadata is outside the Explorer tree.".into());
+    }
+    let folder = safe_worktree_path(&repo, path, true)?;
+    let worktree = repo.workdir().ok_or("bare repository")?;
+    let root = if crate::project_store::is_project_path(path) {
+        crate::project_store::root(worktree)?
+    } else {
+        worktree.canonicalize().map_err(err)?
+    };
+    let resolved = folder.canonicalize().map_err(err)?;
+    if resolved.strip_prefix(root).map_err(err)?.components()
+        .any(|part| part.as_os_str().eq_ignore_ascii_case(".git"))
+    {
+        return Err("Git metadata is outside the Explorer tree.".into());
+    }
+    let mut children = Vec::new();
+    for entry in std::fs::read_dir(resolved).map_err(err)? {
+        let entry = entry.map_err(err)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.eq_ignore_ascii_case(".git") { continue; }
+        let kind = entry.file_type().map_err(err)?;
+        if kind.is_dir() || kind.is_file() || kind.is_symlink() {
+            children.push(format!("{path}/{name}{}", if kind.is_dir() { "/" } else { "" }));
+        }
+    }
+    children.sort();
+    Ok(children)
 }
 
 #[derive(Serialize)]
@@ -1509,6 +1551,9 @@ fn safe_worktree_path(repo: &Repository, path: &str, must_exist: bool) -> Result
         return Err(format!("invalid file path: {path}"));
     }
     let workdir = repo.workdir().ok_or("bare repository")?;
+    if crate::project_store::is_project_path(path) {
+        return crate::project_store::resolve(workdir, path);
+    }
     let joined = workdir.join(path);
     let root = workdir.canonicalize().map_err(err)?;
     let target = if must_exist {
@@ -1761,6 +1806,16 @@ pub fn reveal_worktree_path(repo_path: &Path, path: &str) -> Result<()> {
         std::process::Command::new("xdg-open").arg(folder).spawn()
     };
     spawned.map(|_| ()).map_err(|e| format!("failed to show {path} in the file manager: {e}"))
+}
+
+pub fn worktree_absolute_path(repo_path: &Path, path: &str) -> Result<String> {
+    let repo = Repository::discover(repo_path).map_err(err)?;
+    let path = safe_worktree_path(&repo, path, false)?;
+    let path = path.to_string_lossy();
+    if let Some(path) = path.strip_prefix(r"\\?\UNC\") {
+        return Ok(format!(r"\\{path}"));
+    }
+    Ok(path.trim_start_matches(r"\\?\").to_string())
 }
 
 /// Move a worktree file to a new path inside the repository.
@@ -3496,6 +3551,7 @@ pub fn search_worktree_code(
         let repo = Repository::discover(repo_path).map_err(err)?;
         repo.workdir().ok_or("bare repository")?.to_path_buf()
     };
+    let project_data = crate::project_store::root(&workdir)?;
 
     let mut hits = Vec::new();
     const MAX_FILE_BYTES: u64 = 1_000_000;
@@ -3504,7 +3560,10 @@ pub fn search_worktree_code(
         if hits.len() >= max_hits {
             break;
         }
-        let full = workdir.join(path);
+        let full = match path.strip_prefix(".pigry/") {
+            Some(relative) => project_data.join(relative),
+            None => workdir.join(path),
+        };
         let Ok(meta) = std::fs::metadata(&full) else { continue };
         if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
             continue;

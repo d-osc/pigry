@@ -50,6 +50,7 @@ mod busybox_extra;
 mod commands;
 mod config;
 mod memory_vector;
+mod project_store;
 mod devtools;
 mod web;
 mod http_client;
@@ -174,6 +175,8 @@ pub fn run() {
             commands::get_commit_detail,
             commands::get_commit_file_diff,
             commands::get_file_tree,
+            commands::list_worktree_directory,
+            commands::worktree_absolute_path,
             commands::terminal_run,
             pty::pty_list_shells,
             pty::agent_shell_run,

@@ -2,11 +2,10 @@
 //!
 //! What is kept where:
 //!   `.pigry/memory.json`       the memories themselves (id, text, scope, time):
-//!                              small, diff-friendly, committed with the repo
+//!                              scoped to the local Pigry project
 //!   `.pigry/memory.md`         a human-readable mirror, grouped by scope
 //!   `.pigry/cache/memory.db`   SQLite index of the embedding vectors: derived
-//!                              data, rebuilt on demand, never committed (the
-//!                              cache folder carries its own `.gitignore`)
+//!                              data rebuilt on demand outside the repository
 //!
 //! Older versions kept the vectors inside `.pigry/memory.vector.json`; that file
 //! is migrated once (text to memory.json, vectors to the index) and removed.
@@ -80,20 +79,17 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-fn workdir(repo_path: &Path) -> Result<PathBuf> {
+fn storage_path(repo_path: &Path, path: &str) -> Result<PathBuf> {
     let repo = git2::Repository::discover(repo_path).map_err(err)?;
-    Ok(repo
-        .workdir()
-        .unwrap_or_else(|| repo.path())
-        .to_path_buf())
+    crate::project_store::resolve(repo.workdir().unwrap_or_else(|| repo.path()), path)
 }
 
 fn store_path(repo_path: &Path) -> Result<PathBuf> {
-    Ok(workdir(repo_path)?.join(STORE_PATH))
+    storage_path(repo_path, STORE_PATH)
 }
 
 fn mirror_path(repo_path: &Path) -> Result<PathBuf> {
-    Ok(workdir(repo_path)?.join(MIRROR_PATH))
+    storage_path(repo_path, MIRROR_PATH)
 }
 
 /// The effective scope tag for a request: None/empty = project-wide.
@@ -116,7 +112,7 @@ fn load_store(repo_path: &Path) -> Result<MemoryStore> {
     if let Some(store) = read_store_file(&store_path(repo_path)?) {
         return Ok(store);
     }
-    let legacy = workdir(repo_path)?.join(LEGACY_VECTOR_PATH);
+    let legacy = storage_path(repo_path, LEGACY_VECTOR_PATH)?;
     let Some(mut store) = read_store_file(&legacy) else {
         return Ok(MemoryStore::default());
     };
@@ -147,16 +143,10 @@ fn save_store(repo_path: &Path, store: &MemoryStore) -> Result<()> {
 
 /* ---- SQLite vector index (.pigry/cache/memory.db) ---- */
 
-/// Opens (creating if needed) the vector index. The cache folder gets a
-/// `.gitignore` of `*`, so neither the database nor its -wal/-shm/-journal
-/// side files ever show up as changes.
+/// Opens (creating if needed) the vector index in private project storage.
 fn open_index(repo_path: &Path) -> Result<Connection> {
-    let dir = workdir(repo_path)?.join(CACHE_DIR);
+    let dir = storage_path(repo_path, CACHE_DIR)?;
     fs::create_dir_all(&dir).map_err(err)?;
-    let ignore = dir.join(".gitignore");
-    if !ignore.exists() {
-        let _ = fs::write(&ignore, "# Pigry's local caches: rebuilt on demand, never committed.\n*\n");
-    }
     let conn = Connection::open(dir.join(INDEX_FILE)).map_err(err)?;
     conn.busy_timeout(std::time::Duration::from_secs(3)).map_err(err)?;
     conn.execute_batch(
@@ -353,7 +343,7 @@ fn import_legacy_scopes(repo_path: &Path, store: &mut MemoryStore) -> Result<()>
     if store.legacy_imported {
         return Ok(());
     }
-    let teams_root = workdir(repo_path)?.join(LEGACY_TEAMS_DIR);
+    let teams_root = storage_path(repo_path, LEGACY_TEAMS_DIR)?;
     let entries = match fs::read_dir(&teams_root) {
         Ok(entries) => entries,
         Err(_) => {
@@ -577,16 +567,12 @@ mod tests {
         assert!(memory_remove(&dir, None, &id).is_err(), "double remove errors");
 
         // One file, one mirror — grouped by scope.
-        assert!(dir.join(STORE_PATH).exists());
-        // The committed file holds text only; the vectors live in the ignored SQLite index.
-        let stored = fs::read_to_string(dir.join(STORE_PATH)).unwrap();
+        assert!(store_path(&dir).unwrap().exists());
+        let stored = fs::read_to_string(store_path(&dir).unwrap()).unwrap();
         assert!(!stored.contains("vector"), "no vectors in memory.json");
-        assert!(dir.join(CACHE_DIR).join(INDEX_FILE).exists());
-        let repo = git2::Repository::open(&dir).unwrap();
-        assert!(repo.status_should_ignore(Path::new(".pigry/cache/memory.db")).unwrap());
-        assert!(repo.status_should_ignore(Path::new(".pigry/cache/memory.db-wal")).unwrap());
-        assert!(!repo.status_should_ignore(Path::new(".pigry/memory.json")).unwrap());
-        let mirror = fs::read_to_string(dir.join(MIRROR_PATH)).unwrap();
+        assert!(storage_path(&dir, CACHE_DIR).unwrap().join(INDEX_FILE).exists());
+        assert!(!dir.join(".pigry").exists());
+        let mirror = fs::read_to_string(mirror_path(&dir).unwrap()).unwrap();
         assert!(mirror.contains("# Memory"));
         assert!(mirror.contains("## Project memory"));
 
@@ -632,7 +618,7 @@ mod tests {
         assert_eq!(hits[0].scope, "agent/Explorer/branches");
 
         // Mirror groups every scope.
-        let mirror = fs::read_to_string(dir.join(MIRROR_PATH)).unwrap();
+        let mirror = fs::read_to_string(mirror_path(&dir).unwrap()).unwrap();
         assert!(mirror.contains("## Agent memory — @branches (team Explorer)"));
         assert!(mirror.contains("## Team memory — Explorer"));
 
@@ -664,7 +650,7 @@ mod tests {
         let list = memory_list(&dir, None).unwrap();
         assert_eq!(list.len(), 2, "bullets imported as project memories");
         assert!(list.iter().any(|e| e.text == "legacy memory one"));
-        assert!(dir.join(STORE_PATH).exists());
+        assert!(store_path(&dir).unwrap().exists());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -740,22 +726,23 @@ mod tests {
         let list = memory_list(&dir, None).unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, "m-1", "ids survive the migration");
-        assert!(!dir.join(LEGACY_VECTOR_PATH).exists(), "legacy file removed");
-        let stored = fs::read_to_string(dir.join(STORE_PATH)).unwrap();
+        assert!(dir.join(LEGACY_VECTOR_PATH).exists(), "source file preserved");
+        assert!(!storage_path(&dir, LEGACY_VECTOR_PATH).unwrap().exists(), "private legacy copy converted");
+        let stored = fs::read_to_string(store_path(&dir).unwrap()).unwrap();
         assert!(stored.contains("team fact") && !stored.contains("vector"));
         let index = open_index(&dir).unwrap();
         assert_eq!(get_vector(&index, &list[0]).unwrap(), embed("tests must run serially"));
         drop(index);
 
         // Deleting the cache only costs a rebuild.
-        fs::remove_dir_all(dir.join(CACHE_DIR)).unwrap();
+        fs::remove_dir_all(storage_path(&dir, CACHE_DIR).unwrap()).unwrap();
         let hits = memory_search(&dir, None, "run the tests", 1).unwrap();
         assert_eq!(hits[0].id, "m-1");
-        assert!(dir.join(CACHE_DIR).join(INDEX_FILE).exists(), "index rebuilt");
+        assert!(storage_path(&dir, CACHE_DIR).unwrap().join(INDEX_FILE).exists(), "index rebuilt");
 
         // A memory edited by hand in memory.json is re-embedded, not served a stale vector.
         let edited = stored.replace("tests must run serially", "deploy with docker");
-        fs::write(dir.join(STORE_PATH), edited).unwrap();
+        fs::write(store_path(&dir).unwrap(), edited).unwrap();
         let hits = memory_search(&dir, None, "docker deploy", 1).unwrap();
         assert_eq!(hits[0].text, "deploy with docker");
         assert!(hits[0].score > 0.3, "fresh vector, got {}", hits[0].score);
