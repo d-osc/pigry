@@ -135,6 +135,7 @@ import {
   anthropicEndpoint,
   configuredModelEffort,
   effortPayloadFragment,
+  isChatModel,
   matchModelSpec,
   maxOutputTokenPayload,
   providerStatus,
@@ -4987,17 +4988,17 @@ function ModelPickerDialog({
               >
                 <span className={`model-dlg__dot model-dlg__dot--${providerStatus(provider)}`} />
                 <span className="model-dlg__provider-name">{provider.name}</span>
-                <span className="model-dlg__provider-count">{provider.models.length}</span>
+                <span className="model-dlg__provider-count">{provider.models.filter(isChatModel).length}</span>
               </button>
             ))}
               </Fragment>
             ))}
           </aside>
           <section className="model-dlg__models" aria-label={`Models of ${viewed?.name ?? ''}`}>
-            {viewed && viewed.models.length === 0 && (
+            {viewed && viewed.models.filter(isChatModel).length === 0 && (
               <p className="model-dlg__empty">{isCliProvider(viewed) ? 'This CLI uses its own default model (set it in the CLI itself).' : 'No models — add some in Settings → AI Provider.'}</p>
             )}
-            {viewed?.models.map((model) => {
+            {viewed?.models.filter(isChatModel).map((model) => {
               const isChosen = viewed.id === activeId && model.name === (activeModel || viewed.model);
               const levels = model.reasoningLevels ?? [];
               const isExpanded = expandedId === model.id;

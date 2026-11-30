@@ -20,6 +20,12 @@ const CAPABILITY_OPTIONS: Array<[id: string, label: string]> = [
   ['structured-output', 'Structured output'],
   ['native-web-search', 'Native web search'],
   ['mid-conversation-system', 'Mid-conversation system messages'],
+  // generators: kept out of the chat and agent model pickers
+  ['image-generation', 'Image generation'],
+  ['video-generation', 'Video generation'],
+  ['speech-recognition', 'Speech recognition'],
+  ['text-to-speech', 'Text to speech'],
+  ['realtime-voice', 'Realtime voice'],
 ];
 
 /** "1000000" → "1M", "200000" → "200K" — the display badge. */

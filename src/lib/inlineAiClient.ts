@@ -2,7 +2,7 @@
  * for ghost-text completions, the "thinking" flag the status bar shows, and the two model calls
  * (completion and inline edit). Uses the agent selected in the Explorer chat, like the other AI features. */
 import { chatTarget, completeText, type ChatTarget } from './aiText';
-import { isCliProvider } from './aiProviders';
+import { isChatModel, isCliProvider } from './aiProviders';
 import {
   buildCompletionPrompt, buildInlineEditPrompt, cleanCompletion, parseInlineEditReply,
   type CompletionRequest, type InlineEditRequest,
@@ -101,7 +101,7 @@ export function completionModelChoices(): { provider: string; current: string; m
   if (!target) return null;
   const models = isCliProvider(target.provider)
     ? []
-    : target.provider.models.filter((entry) => entry.enabled !== false).map((entry) => entry.name);
+    : target.provider.models.filter((entry) => entry.enabled !== false && isChatModel(entry)).map((entry) => entry.name);
   return { provider: target.provider.name, current: target.model, models };
 }
 

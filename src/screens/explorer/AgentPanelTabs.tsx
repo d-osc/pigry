@@ -30,7 +30,7 @@ import {
 } from '../../lib/agentTools';
 import { renderMarkdown } from '../../lib/markdown';
 import { listSessions } from '../../lib/aiSessions';
-import { activeProvider, resolveContextWindow } from '../../lib/aiProviders';
+import { activeProvider, isChatModel, resolveContextWindow } from '../../lib/aiProviders';
 import { CtxRing } from '../../lib/CtxRing';
 import { relativeTime } from '../../lib/relativeTime';
 import {
@@ -1387,7 +1387,7 @@ export function AgentsTab({ defaultTeam }: { defaultTeam?: string } = {}) {
               >
                 <option value="">Follow chat (global active)</option>
                 {(providers.find((p) => p.id === draft.providerId)?.models ?? [])
-                  .filter((m) => m.enabled)
+                  .filter((m) => m.enabled && isChatModel(m))
                   .map((m) => (
                     <option key={m.id} value={m.name}>
                       {m.name}

@@ -206,7 +206,8 @@ function migrate(raw: Partial<AiProviderEntry> & Record<string, unknown>): AiPro
     entry.models = [makeModel(entry.model, false)];
   }
   // Keep the legacy mirror in sync for older consumers.
-  entry.model = entry.models.find((m) => m.enabled)?.name ?? entry.models[0]?.name ?? '';
+  // (an image / video / speech model is never the chat default when a chat model is there)
+  entry.model = entry.models.find((m) => m.enabled && isChatModel(m))?.name ?? entry.models.find((m) => m.enabled)?.name ?? entry.models[0]?.name ?? '';
   return entry;
 }
 
@@ -524,6 +525,14 @@ const QWEN_THINKING = JSON.stringify({
   low: { enable_thinking: false },
   high: { enable_thinking: true, thinking_budget: 32768 },
 });
+/** A model whose effort levels are sent as `reasoning_effort` (Qwen Cloud Token Plan's OpenAI-compatible endpoint). */
+function effortSpec(contextWindow: number, maxOutputTokens: number, inputTypes: string[], levels: string[]): KnownModelSpec {
+  return { contextWindow, maxOutputTokens, inputTypes, ...reasoningPreset(levels, undefined, (level) => ({ reasoning_effort: level })) };
+}
+const QWEN_HYBRID = (maxOutputTokens: number, inputTypes: string[]): KnownModelSpec =>
+  ({ contextWindow: 1_000_000, maxOutputTokens, inputTypes, reasoningLevels: ['low', 'high'], reasoningMapping: QWEN_THINKING });
+/** Image / video / speech models: not chat models, so the chat and agent model pickers leave them out. */
+const media = (capability: string, inputTypes: string[] = ['text']): KnownModelSpec => ({ inputTypes, capabilities: [capability] });
 /** Gemini 2.5 — thinkingConfig budget. */
 const GEMINI_THINKING = JSON.stringify({
   low: { thinkingConfig: { thinkingBudget: 1024 } },
@@ -598,6 +607,27 @@ const KNOWN_MODEL_SPECS: Array<[id: string, spec: KnownModelSpec]> = [
   ['o3', openAiSpec(200_000, STANDARD_EFFORT, 'medium', 100_000)],
   ['o3-mini', { ...openAiSpec(200_000, STANDARD_EFFORT, 'medium', 100_000), inputTypes: ['text'] }],
   ['o1', openAiSpec(200_000, STANDARD_EFFORT, 'medium', 100_000)],
+  // Qwen Cloud Token Plan (token-plan.maas.qwencloudapi.com/compatible-mode/v1) chat models, with the limits and
+  // effort levels the plan publishes; the 3.7 / 3.6 models take the enable_thinking switch instead of an effort.
+  ['qwen4-max', effortSpec(1_000_000, 262_144, ['text', 'image'], ['none', 'low', 'high', 'xhigh'])],
+  ['qwen3.8-max', effortSpec(1_000_000, 131_072, ['text', 'image'], ['low', 'medium', 'xhigh'])],
+  ['qwen3.8-flash', effortSpec(1_000_000, 131_072, ['text', 'image'], ['low', 'medium', 'xhigh'])],
+  ['qwen3.7-max', QWEN_HYBRID(131_072, ['text'])],
+  ['qwen3.7-plus', QWEN_HYBRID(65_536, ['text', 'image'])],
+  ['qwen3.6-flash', QWEN_HYBRID(65_536, ['text', 'image'])],
+  // "auto" picks an underlying model per request; it takes no thinking budget or tool_choice, so no effort knob.
+  // Only the bare id matches (see matchModelSpec), so another provider's "x/auto" is left alone.
+  ['auto', { inputTypes: ['text'] }],
+  ['qwen-image-3.0-pro', media('image-generation', ['text', 'image'])],
+  ['wan2.7-image', media('image-generation', ['text', 'image'])],
+  ['wan2.7-image-pro', media('image-generation', ['text', 'image'])],
+  ['wan3.0-video', media('video-generation', ['text', 'image'])],
+  ['happyhorse-1.1-t2v', media('video-generation')],
+  ['happyhorse-1.1-i2v', media('video-generation', ['text', 'image'])],
+  ['happyhorse-1.1-r2v', media('video-generation', ['text', 'image'])],
+  ['qwen-audio-3.0-asr-flash', media('speech-recognition')],
+  ['qwen-audio-3.0-realtime-plus', media('realtime-voice')],
+  ['qwen-audio-3.0-tts-plus', media('text-to-speech')],
   ['qwen3.5-plus', { contextWindow: 1_000_000, maxOutputTokens: 65_536, inputTypes: ['text', 'image', 'video'], reasoningLevels: ['low', 'high'], reasoningMapping: QWEN_THINKING }],
   ['qwen3-coder', { contextWindow: 1_000_000, maxOutputTokens: 65_536, inputTypes: ['text'], reasoningLevels: ['low', 'high'], reasoningMapping: QWEN_THINKING }],
   ['qwen3', { contextWindow: 262_144, maxOutputTokens: 32_768, inputTypes: ['text'], reasoningLevels: ['low', 'high'], reasoningMapping: QWEN_THINKING }],
@@ -607,6 +637,11 @@ const KNOWN_MODEL_SPECS: Array<[id: string, spec: KnownModelSpec]> = [
   ['deepseek-r1', { contextWindow: 128_000, maxOutputTokens: 32_768, inputTypes: ['text'] }],
   ['deepseek-flash', { contextWindow: 1_000_000, maxOutputTokens: 384_000, inputTypes: ['text', 'image'] }],
   ['deepseek-v4-pro', { contextWindow: 1_000_000, maxOutputTokens: 384_000, inputTypes: ['text'] }],
+  // DeepSeek on the Qwen Cloud Token Plan (dated snapshots are separate ids there).
+  ['deepseek-v4.1-flash', effortSpec(1_000_000, 384_000, ['text', 'image'], ['low', 'high', 'max'])],
+  ['deepseek-v4.1-flash-1017', effortSpec(1_000_000, 384_000, ['text', 'image'], ['low', 'high', 'max'])],
+  ['deepseek-v4-pro-0813', effortSpec(1_000_000, 384_000, ['text'], ['high', 'max'])],
+  ['deepseek-v4-flash-0731', effortSpec(1_000_000, 384_000, ['text'], ['high', 'max'])],
   ['gemini-3.1-pro-preview', { contextWindow: 1_048_576, maxOutputTokens: 65_536, inputTypes: ['text', 'image', 'video', 'pdf'], providerDefaultEffort: 'high' }],
   ['gemini-2.5-pro', { contextWindow: 1_048_576, maxOutputTokens: 65_536, inputTypes: ['text', 'image', 'video', 'pdf'], capabilities: ['structured-output', 'native-web-search'], reasoningLevels: ['low', 'high'], reasoningMapping: GEMINI_THINKING }],
   ['gemini-2.5-flash', { contextWindow: 1_048_576, maxOutputTokens: 65_536, inputTypes: ['text', 'image', 'video', 'pdf'], capabilities: ['structured-output', 'native-web-search'], reasoningLevels: ['low', 'high'], reasoningMapping: GEMINI_THINKING }],
@@ -624,9 +659,20 @@ export function matchModelSpec(name: string): KnownModelSpec | null {
   const modelId = CLAUDE_ALIASES[typed] ?? typed;
   const id = modelId.slice(modelId.lastIndexOf('/') + 1)
     .replace(/^(claude-(?:opus|sonnet|haiku|fable)-\d+)\.(\d+)/, '$1-$2');
+  // "auto" is Qwen Cloud's router; a namespaced "openrouter/auto" is someone else's
+  if (id === 'auto' && modelId !== 'auto') return null;
   return MODEL_SPECS_BY_ID.get(id)
     ?? MODEL_SPECS_BY_ID.get(id.replace(/-(?:\d{4}-\d{2}-\d{2}|\d{8})$/, ''))
     ?? null;
+}
+
+/** Capabilities that make a model a generator (image, video, speech), not something to chat with. */
+export const MEDIA_CAPABILITIES = ['image-generation', 'video-generation', 'speech-recognition', 'text-to-speech', 'realtime-voice'];
+
+/** Whether a model can answer chat / agent requests: not when it (or the known model it matches) is an image, video or speech model. */
+export function isChatModel(model: { name: string; capabilities?: string[] }): boolean {
+  const caps = [...(model.capabilities ?? []), ...(matchModelSpec(model.name)?.capabilities ?? [])];
+  return !caps.some((cap) => MEDIA_CAPABILITIES.includes(cap));
 }
 
 export function configuredModelEffort(model?: Pick<AiModelEntry, 'effort' | 'defaultEffort'> | null): string | undefined {
