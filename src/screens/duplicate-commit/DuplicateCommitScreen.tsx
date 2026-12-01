@@ -1,7 +1,9 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { CommitFilters, CommitSortSelect } from '../commit-preview/CommitListControls';
 import { browseCommits, useCommitTimeRange, type CommitSort } from '../commit-preview/commitList';
 import { useEffect, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronRight, Copy, CopyCheck } from 'lucide-react';
+import { ArrowRight, Copy, CopyCheck } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { useScopedState } from '../../hooks/useScopedState';
 import { relativeTime } from '../../lib/relativeTime';
@@ -87,6 +89,7 @@ function BranchSelection({ repository }: { repository: RepositoryState }) {
 }
 
 function SourceCommits({ source, destination }: { source: string; destination?: BranchInfo }) {
+  const avatarMap = useCommitAvatars();
   const { busy, duplicateCommit, duplicateCommitResolved } = useRepository();
   const destinationName = destination?.name;
   const [history, setHistory] = useState<CommitHistory | null>(null);
@@ -241,22 +244,19 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
         <p className="cherry__empty">Showing the latest {history.commits.length} of {history.total} commits.</p>
       )}
       {matches.length === 0 && <p className="cherry__empty" role="status">No commits match.</p>}
-      <ul className="cherry__rows">
+      <ul className="cherry__rows commit-accordion__list">
         {matches.slice(0, visibleCount).map(commit => {
           const expanded = selectedOid === commit.oid;
-          const Chevron = expanded ? ChevronDown : ChevronRight;
           const eligible = !commit.isMerge && candidates?.has(commit.oid);
           const alreadyPresent = Boolean(candidates && !commit.isMerge && !eligible);
           return <li key={commit.oid} className="cherry__row-item">
-            <button
-              type="button"
+            <CommitAccordionButton
               className={`cherry__row${expanded ? ' is-selected' : ''}`}
               disabled={busy}
-              aria-expanded={expanded}
+              expanded={expanded}
               title={commit.summary}
               onClick={() => setSelectedOid(expanded ? null : commit.oid)}
             >
-              <Chevron size={14} aria-hidden="true" />
               <span className="cherry__row-sha">{commit.shortOid}</span>
               <span className="cherry__row-summary">{commit.summary}</span>
               {eligible && (
@@ -271,9 +271,9 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
               )}
               {alreadyPresent && <span className="duplicate-commit__present">Already in destination</span>}
               <span className="cherry__row-meta">
-                {commit.isMerge ? 'Merge commit' : `${commit.authorName} · ${relativeTime(commit.timeSeconds)}`}
+                <AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.isMerge ? 'Merge commit' : `${commit.authorName} · ${relativeTime(commit.timeSeconds)}`}
               </span>
-            </button>
+            </CommitAccordionButton>
             {expanded && <InlineCommitDetails oid={commit.oid} source="Duplicate commit" />}
           </li>;
         })}

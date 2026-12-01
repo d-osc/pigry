@@ -117,15 +117,6 @@
   color: var(--success, #6dd6ad);
 }
 
-.stashes__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 .stashes__entry-row {
   display: flex;
   align-items: center;
@@ -140,17 +131,9 @@
   flex: 1;
   min-width: 200px;
   padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-card);
   font-size: var(--fs-xs);
   text-align: left;
   cursor: pointer;
-}
-
-.stashes__entry-btn:hover,
-.stashes__entry-btn.is-open {
-  border-color: var(--accent);
 }
 
 .stashes__entry-index {

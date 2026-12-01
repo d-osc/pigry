@@ -1,3 +1,4 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
 import { CommitFilters, CommitSortSelect, CommitSearch } from '../commit-preview/CommitListControls';
 import { browseCommits, useCommitTimeRange, type CommitSort } from '../commit-preview/commitList';
 import { useRequestGate } from '../../hooks/useRequestGate';
@@ -400,7 +401,7 @@ export function RebaseBranchScreen() {
         )}
         {!!rows?.length && !visibleRows.length && <p className="rb__empty" role="status">No commits match the search.</p>}
         {rows !== null && visibleRows.length > 0 && (
-          <ul className="rb__list">
+          <ul className="rb__list commit-accordion__list">
             {visibleRows.map(row => (
               <li
                 key={row.oid}
@@ -415,8 +416,7 @@ export function RebaseBranchScreen() {
                 >
                   {row.action}
                 </button>
-                <button
-                  type="button"
+                <CommitAccordionButton expanded={selectedOid === row.oid}
                   className="rb__row-main"
                   title={selectedOid === row.oid ? 'Collapse commit' : 'Show file changes'}
                   onClick={() => void toggleDetail(row)}
@@ -435,7 +435,7 @@ export function RebaseBranchScreen() {
                     </span>
                   )}
                   <CommitSyncIcon pushed={row.pushed} />
-                </button>
+                </CommitAccordionButton>
                 {isReplayView && <span className="rb__move">
                   <button
                     type="button"
@@ -487,8 +487,8 @@ export function RebaseBranchScreen() {
                                 key={`${file.path}:${file.status}`}
                                 className="rb__file"
                               >
-                                <button
-                                  type="button"
+                                <CommitAccordionButton
+                                  expanded={fileOpen}
                                   className="rb__file-row"
                                   title={`Compare ${file.path} (parent vs commit)`}
                                   onClick={() =>
@@ -505,7 +505,7 @@ export function RebaseBranchScreen() {
                                     <span className="stats-add">+{file.additions}</span>
                                     <span className="stats-del">−{file.deletions}</span>
                                   </span>
-                                </button>
+                                </CommitAccordionButton>
                                 {fileOpen && (
                                   <div className="rb__file-view">
                                     <div className="rb__file-view-labels">

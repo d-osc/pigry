@@ -1,3 +1,4 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
 import { CommitFilters, CommitSortSelect } from '../commit-preview/CommitListControls';
 import { browseCommits, useCommitTimeRange, type CommitSort } from '../commit-preview/commitList';
 import { useRequestGate } from '../../hooks/useRequestGate';
@@ -287,13 +288,12 @@ export function CommitActionScreen({ config }: { config: CommitActionConfig }) {
             onRangeChange={value => { setRange(value); setVisibleCount(MAX_ROWS); }} />
           <CommitSortSelect sort={sort} onChange={value => { setSort(value); setVisibleCount(MAX_ROWS); }} />
         </div>
-        <ul className="cherry__rows">
+        <ul className="cherry__rows commit-accordion__list">
           {visibleRows.map((row) => {
             const isSelected = selected?.oid === row.oid;
             return (
               <li key={row.oid} className="cherry__row-item">
-                <button
-                  type="button"
+                <CommitAccordionButton expanded={isSelected}
                   className={`cherry__row${isSelected ? ' is-selected' : ''}`}
                   onClick={() => void selectCommit(row)}
                 >
@@ -304,7 +304,7 @@ export function CommitActionScreen({ config }: { config: CommitActionConfig }) {
                     {row.authorName} · {relativeTime(row.timeSeconds)}
                   </span>
                   <CommitSyncIcon pushed={row.pushed} />
-                </button>
+                </CommitAccordionButton>
                 {isSelected && (
                   <div className="cherry__detail">
                     {loadingDetail && <p className="cherry__empty">Loading commit…</p>}
@@ -350,8 +350,8 @@ export function CommitActionScreen({ config }: { config: CommitActionConfig }) {
                                 key={`${file.path}:${file.status}`}
                                 className="cherry__file"
                               >
-                                <button
-                                  type="button"
+                                <CommitAccordionButton
+                                  expanded={fileOpen}
                                   className="cherry__file-row"
                                   title={`Compare ${file.path} (parent vs commit)`}
                                   onClick={() =>
@@ -368,7 +368,7 @@ export function CommitActionScreen({ config }: { config: CommitActionConfig }) {
                                     <span className="stats-add">+{file.additions}</span>
                                     <span className="stats-del">−{file.deletions}</span>
                                   </span>
-                                </button>
+                                </CommitAccordionButton>
                                 {fileOpen && (
                                   <>
                                     {loadingFile && (

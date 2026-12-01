@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react';
 // --- xterm theme from the app tokens (Primer dark, light-aware) ------------
 
 function terminalTheme(): Record<string, string> {
-  const style = getComputedStyle(document.documentElement);
+  const root = document.documentElement;
+  const style = getComputedStyle(root);
   const v = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   const bg = v('--bg-panel', '#161b22');
   const fg = v('--text-primary', '#e6edf3');
   const accent = v('--accent', '#4493f8');
-  return {
+  const theme = {
     background: bg,
     foreground: fg,
     cursor: fg,
@@ -31,6 +32,23 @@ function terminalTheme(): Record<string, string> {
     brightMagenta: '#f7a5cb',
     brightCyan: '#6fd7e0',
     brightWhite: '#ffffff',
+  };
+  if (root.dataset.theme !== 'neumorphism') return theme;
+  return {
+    ...theme,
+    black: '#33445c',
+    yellow: v('--orange', '#80530d'),
+    magenta: v('--purple', '#6947b3'),
+    cyan: v('--cyan', '#16648e'),
+    white: '#3e5069',
+    brightBlack: '#4d5e76',
+    brightRed: '#982843',
+    brightGreen: '#21634b',
+    brightYellow: '#765014',
+    brightBlue: '#264f9e',
+    brightMagenta: '#6c438e',
+    brightCyan: '#1a617b',
+    brightWhite: fg,
   };
 }
 

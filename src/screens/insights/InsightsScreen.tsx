@@ -20,8 +20,9 @@ import type {
   InsightsData,
   InsightsWeek,
 } from '../../types/repository';
-import { initialsOf, colorOf, relativeTime } from '../../lib/ghData';
+import { initialsOf, colorOf } from '../../lib/ghData';
 import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
+import { CommitAccordionList } from '../commit-preview/CommitAccordionList';
 import './InsightsScreen.css';
 
 const MONTHS = [
@@ -554,20 +555,10 @@ export function InsightsScreen() {
           <p className="insights-panel__sub">Latest 30 in period · current branch</p>
         </header>
         <div className="insights-recent__list">
-          {data.recent.map((entry) => (
-            <div key={entry.oid} className="insights-recent__row">
-              <span className="insights-recent__sha">{entry.oid.slice(0, 7)}</span>
-              <span className="insights-recent__summary">
-                {entry.summary}
-                {entry.isMerge && <em className="insights-recent__merge">merge</em>}
-              </span>
-              <span className="insights-recent__author">{entry.author}</span>
-              <span className="insights-recent__time">
-                {relativeTime(new Date(entry.timeSeconds * 1000).toISOString(), true)}
-              </span>
-            </div>
-          ))}
-          {data.recent.length === 0 && (
+          {data.recent.length > 0 ? (
+            <CommitAccordionList source="Insights" label="Recent commits"
+              commits={data.recent.map(entry => ({ ...entry, authorName: entry.author }))} />
+          ) : (
             <p className="insights-panel__footnote">No commits in this period.</p>
           )}
         </div>

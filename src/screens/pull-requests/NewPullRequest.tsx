@@ -1,9 +1,11 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 /** "Open a pull request": GitHub's compare page — pick the base and compare branches, see what changed (open a commit
  * or a file to compare it), resolve conflicts with the base, write the title and description (Write / Preview, or have
  * the AI write it from the branch), choose draft or ready, add reviewers, assignees and labels, then create it. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Bold, ChevronDown, ChevronRight, Code, FileDiff, GitMerge, FileText, GitCommitHorizontal, GitCompareArrows, GitPullRequest, GitPullRequestDraft, Italic, Link2, List, Loader2, Quote, Sparkles, X,
+  AlertTriangle, ArrowLeft, Bold, ChevronDown, Code, FileDiff, GitMerge, FileText, GitCommitHorizontal, GitCompareArrows, GitPullRequest, GitPullRequestDraft, Italic, Link2, List, Loader2, Quote, Sparkles, X,
 } from 'lucide-react';
 import { refsFromState } from '../../app/RefPicker';
 import { describeRef, fullRefName, RefCombobox } from '../compare-branch/RefCombobox';
@@ -83,6 +85,7 @@ function TokenField({ label, hint, values, onChange, extra }: {
 }
 
 export function NewPullRequest({ repository, onCancel, onCreated, notify }: Props) {
+  const avatarMap = useCommitAvatars();
   const gate = useRequestGate();
   const { refresh, busy } = useRepository();
   const knownRefs = useMemo(() => refsFromState(repository), [repository]);
@@ -541,12 +544,11 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
                 const open = openCommit === row.oid;
                 return (
                   <li key={row.oid}>
-                    <button type="button" className="npr-list__row" aria-expanded={open} title={row.summary} onClick={() => setOpenCommit(open ? null : row.oid)}>
-                      {open ? <ChevronDown size={13} strokeWidth={1.75} className="npr-open-icon" /> : <ChevronRight size={13} strokeWidth={1.75} className="npr-open-icon" />}
+                    <CommitAccordionButton className="npr-list__row" expanded={open} title={row.summary} onClick={() => setOpenCommit(open ? null : row.oid)}>
                       <span className="npr-list__main">{row.summary}</span>
-                      <span className="npr-list__meta">{row.authorName} · {relativeTime(new Date(row.timeSeconds * 1000).toISOString())}</span>
+                      <span className="npr-list__meta"><AuthorAvatar row={row} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{row.authorName} · {relativeTime(new Date(row.timeSeconds * 1000).toISOString())}</span>
                       <code>{row.shortOid}</code>
-                    </button>
+                    </CommitAccordionButton>
                     {open && <NprCommitDetails oid={row.oid} onOpenFile={openCommitFile} />}
                   </li>
                 );

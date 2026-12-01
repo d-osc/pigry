@@ -136,9 +136,10 @@ export function BoardScreen() {
   const [embeds, setEmbeds] = useState<Record<string, EmbedContent>>({});
   const [codes, setCodes] = useState<Record<string, CodeSnapshot>>({});
   const [codeOpen, setCodeOpen] = useState(false);
-  const [codeTheme, setCodeTheme] = useState<'light' | 'dark'>(() => currentResolvedTheme());
+  const [theme, setTheme] = useState(currentResolvedTheme);
+  const codeTheme = theme === 'dark' ? 'dark' : 'light';
   useEffect(() => {
-    const sync = () => setCodeTheme(currentResolvedTheme());
+    const sync = () => setTheme(currentResolvedTheme());
     window.addEventListener(THEME_CHANGED_EVENT, sync);
     return () => window.removeEventListener(THEME_CHANGED_EVENT, sync);
   }, []);

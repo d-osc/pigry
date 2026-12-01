@@ -382,43 +382,6 @@
   color: var(--text-muted);
 }
 
-.release-commit {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--bg-card);
-}
-
-.release-commit__line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.release-commit__line + .release-commit__line {
-  margin-top: 3px;
-}
-
-.release-commit__title {
-  flex: 1;
-  font-size: var(--fs-sm);
-  color: var(--text-primary);
-}
-
-.release-commit__pr {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-}
-
-.release-commit__sha {
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  color: var(--accent);
-}
-
-.release-commit__author {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-}
-
 .release-changes__all {
   margin-top: 12px;
   font-size: var(--fs-sm);

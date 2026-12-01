@@ -1,5 +1,6 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, GitCommitHorizontal, UserRound } from 'lucide-react';
+import { GitCommitHorizontal, UserRound } from 'lucide-react';
 import { useRequestGate } from '../../hooks/useRequestGate';
 import { ghPrCommitDiff } from '../../lib/tauriClient';
 import { parseUnifiedByFile, type PrDiffFile } from '../../lib/ghData';
@@ -52,19 +53,16 @@ export function PrCommits({ number, commits: initial }: { number: number; commit
       <h3>{commits.length} {commits.length === 1 ? 'commit' : 'commits'}</h3>
       {commits.map(({ oid, message, body, authorName, authorLogin, avatarUrl, date, timestamp }) => {
         const expanded = expandedOid === oid;
-        const Icon = expanded ? ChevronDown : ChevronRight;
         const files = diff?.oid === oid ? diff.files : null;
         const author = authorLogin || authorName || 'Unknown author';
         return (
           <div key={oid}>
-            <button
-              type="button"
+            <CommitAccordionButton
               className="pr-file pr-file--clickable pr-commit__row"
               title={message}
-              aria-expanded={expanded}
+              expanded={expanded}
               onClick={() => void toggleCommit(oid)}
             >
-              <Icon size={12} className="pr-file__icon" />
               <GitCommitHorizontal size={12} className="pr-file__icon" />
               <span className="pr-file__path">{message}</span>
               <span className="pr-commit__author" title={authorName || author}>
@@ -80,7 +78,7 @@ export function PrCommits({ number, commits: initial }: { number: number; commit
                 </time>
               )}
               <span className="pr-file__stat">{oid.slice(0, 7)}</span>
-            </button>
+            </CommitAccordionButton>
             {expanded && (
               <div className="pr-commit__files">
                 <div className="pr-commit__details">
@@ -93,23 +91,20 @@ export function PrCommits({ number, commits: initial }: { number: number; commit
                 {files?.length === 0 && <p className="pr-section__muted">No changed files.</p>}
                 {files?.map((file) => {
                   const fileExpanded = expandedPath === file.path;
-                  const FileIcon = fileExpanded ? ChevronDown : ChevronRight;
                   return (
                     <div key={file.path}>
-                      <button
-                        type="button"
+                      <CommitAccordionButton
                         className="pr-file pr-file--clickable"
-                        aria-expanded={fileExpanded}
+                        expanded={fileExpanded}
                         title={file.path}
                         onClick={() => setExpandedPath(fileExpanded ? null : file.path)}
                       >
-                        <FileIcon size={12} className="pr-file__icon" />
                         <span className="pr-file__path">{file.path}</span>
                         <span className="pr-file__stat">
                           <span className="pr-diff--added">+{file.additions}</span>{' '}
                           <span className="pr-diff--removed">−{file.deletions}</span>
                         </span>
-                      </button>
+                      </CommitAccordionButton>
                       {fileExpanded && (
                         <div className="pr-file__compare">
                           <PrInlineDiff diff={file} />

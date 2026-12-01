@@ -1,13 +1,8 @@
-.squash__commits {
-  list-style: none;
-}
-
 .squash__row {
   display: flex;
   align-items: center;
   gap: 8px;
   padding-inline-start: 8px;
-  border-bottom: 1px solid var(--border);
 }
 
 .squash__row-toggle {

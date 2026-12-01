@@ -136,36 +136,15 @@
   color: var(--accent);
 }
 
-.cherry__rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .cherry__row {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
   padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-card);
   font-size: var(--fs-xs);
   text-align: left;
   cursor: pointer;
-}
-
-.cherry__row:hover {
-  border-color: var(--accent);
-}
-
-.cherry__row.is-selected {
-  border-color: var(--accent);
-  background: var(--accent-tint-1, rgba(139, 157, 255, 0.12));
 }
 
 .cherry__row-sha {

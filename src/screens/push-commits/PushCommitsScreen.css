@@ -88,32 +88,15 @@
   color: var(--success, #6dd6ad);
 }
 
-.push__commits {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 .push__commit-row {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
   padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-card);
   font-size: var(--fs-xs);
   text-align: left;
   cursor: pointer;
-}
-
-.push__commit-row:hover,
-.push__commit-row.is-open {
-  border-color: var(--accent);
 }
 
 .push__commit-sha {
@@ -370,6 +353,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  padding-inline-end: 8px;
 }
 
 .push__commit-head .push__commit-row {

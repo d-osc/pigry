@@ -605,50 +605,6 @@
   overflow-y: auto;
 }
 
-.insights-recent__row {
-  display: grid;
-  grid-template-columns: 58px 1fr auto auto;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 2px;
-  border-bottom: 1px solid var(--bg-card);
-  font-size: var(--fs-xs);
-}
-
-.insights-recent__sha {
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  color: var(--accent);
-}
-
-.insights-recent__summary {
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.insights-recent__merge {
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-tint-1);
-  color: var(--accent);
-  font-style: normal;
-  font-size: var(--fs-2xs);
-}
-
-.insights-recent__author {
-  color: var(--text-muted);
-  font-size: var(--fs-2xs);
-}
-
-.insights-recent__time {
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  color: var(--text-muted);
-}
-
 /* Full-width panels (Contributors / Code frequency tabs) */
 .insights-contributors--full,
 .insights-code--full {

@@ -473,9 +473,10 @@ export function AppSettingsScreen({
   const rowMatch = (...texts: string[]) => !q || texts.some((text) => text.toLowerCase().includes(q));
   const showSection = (id: SectionId, matched: boolean) => (q ? matched : activeSection === id);
 
+  const themeMatch = rowMatch('theme', 'appearance dark light auto daytime night clock neumorphism soft shadows');
   const appearanceMatch =
     rowMatch('default screen', 'startup shown when the app launches') ||
-    rowMatch('theme', 'appearance dark light auto daytime night clock') ||
+    themeMatch ||
     rowMatch('show side bar on launch', 'folded sidebar startup');
   const textEditorMatch =
     rowMatch('editor font size', 'font pixels monaco') ||
@@ -582,12 +583,12 @@ export function AppSettingsScreen({
                 </div>
               )}
 
-              {rowMatch('theme', 'appearance dark light auto daytime night clock') && (
+              {themeMatch && (
                 <div className="app-settings__row">
                   <strong>Theme</strong>
                   <span>
-                    Auto follows the clock — light from 06:00 to 18:00, dark at night. Applied
-                    across the app immediately.
+                    Auto uses Light from 06:00 to 18:00 and Dark overnight. Neumorphism uses soft
+                    shadows and recessed controls.
                   </span>
                   <div className="app-settings__seg" role="radiogroup" aria-label="Theme">
                     {(
@@ -595,6 +596,7 @@ export function AppSettingsScreen({
                         { value: 'auto', label: 'Auto' },
                         { value: 'dark', label: 'Dark' },
                         { value: 'light', label: 'Light' },
+                        { value: 'neumorphism', label: 'Neumorphism' },
                       ] as Array<{ value: ThemePreference; label: string }>
                     ).map((choice) => (
                       <button

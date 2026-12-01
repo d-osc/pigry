@@ -4,8 +4,8 @@
  * dark at night; a minute-interval watcher keeps it in sync while running.
  */
 
-export type ThemePreference = 'auto' | 'dark' | 'light';
-export type ResolvedTheme = 'dark' | 'light';
+export type ResolvedTheme = 'dark' | 'light' | 'neumorphism';
+export type ThemePreference = 'auto' | ResolvedTheme;
 
 /** Fired on window whenever the resolved theme changes. */
 export const THEME_CHANGED_EVENT = 'pigry:theme-changed';
@@ -16,10 +16,14 @@ const THEME_KEY = 'pigry:theme';
 const LIGHT_FROM = 6;
 const LIGHT_TO = 18;
 
+function isResolvedTheme(value: unknown): value is ResolvedTheme {
+  return value === 'dark' || value === 'light' || value === 'neumorphism';
+}
+
 export function readThemePreference(): ThemePreference {
   try {
     const raw = localStorage.getItem(THEME_KEY);
-    if (raw === 'dark' || raw === 'light' || raw === 'auto') return raw;
+    if (raw === 'auto' || isResolvedTheme(raw)) return raw;
   } catch {
     // fall through
   }
@@ -42,7 +46,7 @@ export function applyTheme(pref: ThemePreference): void {
 /** The theme currently applied to the document root. */
 export function currentResolvedTheme(): ResolvedTheme {
   const attr = document.documentElement.dataset.theme;
-  if (attr === 'light' || attr === 'dark') return attr;
+  if (isResolvedTheme(attr)) return attr;
   return resolveAutoTheme();
 }
 

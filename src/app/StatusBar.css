@@ -133,10 +133,15 @@
 }
 
 .status-bar__path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-mono);
 }
 
 .status-bar__right {
+  flex-shrink: 0;
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -338,4 +343,9 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+@media (max-width: 1120px) {
+  .status-bar__right { gap: 8px; }
+  .status-bar__editor { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
 }

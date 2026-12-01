@@ -983,7 +983,7 @@
 }
 
 .proad__dateaxis {
-  width: 756px;
+  width: min(756px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
 }
@@ -1063,7 +1063,7 @@
 /* Schedule lanes */
 .proad__lane {
   position: relative;
-  width: 756px;
+  width: min(756px, calc(100vw - 32px));
   flex-shrink: 0;
   display: flex;
 }

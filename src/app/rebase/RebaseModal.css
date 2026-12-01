@@ -41,24 +41,27 @@
 }
 
 .rebase__list {
-  list-style: none;
   margin: 6px 16px;
-  padding: 0;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
 
 .rebase__row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
 }
 
-.rebase__row:last-child {
-  border-bottom: none;
+.rebase__commit {
+  flex: 1;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+}
+
+.rebase__commit-details {
+  flex: 1 0 100%;
+  min-width: 0;
 }
 
 .rebase__row--drop .rebase__oid,

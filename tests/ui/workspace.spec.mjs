@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { workspaceNav } from '../../src/app/navigation.ts';
+import { extensionsNav, workspaceNav } from '../../src/app/navigation.ts';
+import { installBackend, openFixture } from './backend.mjs';
 
-const pages = ['Explorer', 'Diagram', 'Design', 'The Movie', 'Board', 'E2E Testing', 'Reports', 'Copilot', 'Working changes', 'Push Commits', 'Pull commit', 'Merge branch',
-  'Compare branch', 'Stashes Code', 'Cherry Pick', 'Revert commit', 'Duplicate commit', 'Squash Commit', 'Reset Commit', 'Edit commit', 'Rebase Branch', 'Pull requests', 'Commit graph',
-  'Branches', 'Releases', 'Actions', 'Security and quality', 'Issues', 'Projects', 'Wiki', 'Insights'];
+const pages = [...workspaceNav, extensionsNav].map(({ label }) => label);
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark', 'neumorphism']) {
   test(`${theme}: every workspace page renders at minimum width`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1024, height: 680 });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(theme => localStorage.setItem('pigry:theme', theme), theme);
@@ -23,6 +24,35 @@ for (const theme of ['light', 'dark']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('Neumorphism applies from Appearance, themes Monaco and survives a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await installBackend(page);
+  await openFixture(page);
+  const openSettings = async () => {
+    await page.locator('.profile-button').click();
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+  };
+  await openSettings();
+  await page.getByRole('textbox', { name: 'Search settings' }).fill('Neumorphism');
+  const theme = page.getByRole('radiogroup', { name: 'Theme' });
+  await theme.getByRole('radio', { name: 'Neumorphism' }).click();
+  await expect(theme.getByRole('radio', { name: 'Neumorphism' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'neumorphism');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+  await expect(page.locator('.app-settings__layout')).toHaveCSS('box-shadow', /rgb.*rgb/);
+  await expect(theme).toHaveCSS('box-shadow', /inset/);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('.monaco-editor-background').first()).toHaveCSS('background-color', 'rgb(239, 243, 248)');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'neumorphism');
+  await openSettings();
+  await expect(theme.getByRole('radio', { name: 'Neumorphism' })).toHaveAttribute('aria-checked', 'true');
+  await theme.getByRole('radio', { name: 'Dark', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(theme).not.toHaveCSS('box-shadow', /inset/);
+});
 
 test('command palette can navigate with the keyboard and close', async ({ page }) => {
   await page.goto('/');
@@ -158,4 +188,56 @@ test('workspace text can be selected with a mouse drag', async ({ page }) => {
   await page.mouse.move(text.right - 1, text.y, { steps: 12 });
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('Pull requests');
+});
+
+test('long repository names leave the search and window controls usable at minimum width', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await installBackend(page);
+  await page.addInitScript(() => {
+    const bridge = window.__TAURI_INTERNALS__;
+    const invoke = bridge.invoke;
+    bridge.invoke = async (command, args) => {
+      const result = await invoke(command, args);
+      if (!['open_repository', 'refresh'].includes(command) || !result?.repository) return result;
+      return {
+        ...result,
+        activePath: '/fixtures/' + 'long-path-segment/'.repeat(14),
+        repository: {
+          ...result.repository,
+          name: 'very-long-repository-name-for-the-title-bar-'.repeat(6),
+          organization: 'long-organization-name-for-testing',
+        },
+      };
+    };
+  });
+  await openFixture(page);
+  const repo = page.getByTitle('Switch repository', { exact: true });
+  const search = page.getByRole('button', { name: 'Open command palette', exact: true });
+  const titleBar = page.locator('.title-bar');
+  const close = titleBar.getByRole('button', { name: 'Close', exact: true });
+  await expect(repo).toContainText('very-long-repository-name');
+  const [repoBox, searchBox, closeBox] = await Promise.all([repo.boundingBox(), search.boundingBox(), close.boundingBox()]);
+  expect(repoBox.x + repoBox.width).toBeLessThanOrEqual(searchBox.x);
+  expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(1024);
+  await expect(close).toHaveCSS('height', await titleBar.evaluate(element => `${element.clientHeight}px`));
+
+  await search.click();
+  await expect(page.locator('.command-palette')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await repo.click();
+  await expect(page.getByRole('searchbox', { name: 'Search recent repositories' })).toBeVisible();
+});
+
+test('pull request details reflow inside a compact workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await installBackend(page);
+  await openFixture(page);
+  await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: /^Pull requests$/ }) }).click();
+  await expect(page.locator('.pr-detail__title')).toBeVisible();
+  await expect(page.locator('.pr-detail__body')).toHaveCSS('flex-direction', 'column');
+  const body = await page.locator('.pr-detail__body').boundingBox();
+  const aside = await page.locator('.pr-detail__rail').boundingBox();
+  expect(aside.x + aside.width).toBeLessThanOrEqual(body.x + body.width + 1);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect(page.locator('.pr-detail__body')).toHaveCSS('flex-direction', 'row');
 });

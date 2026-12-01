@@ -793,6 +793,38 @@ pub async fn wiki_page_history(
 }
 
 #[tauri::command]
+pub async fn wiki_commit_detail(
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    oid: String,
+) -> Result<git_state::CommitDetail, String> {
+    let repo_path = {
+        let state = state.lock().map_err(|e| e.to_string())?;
+        repo_path_str(&state)?.to_path_buf()
+    };
+    let url = wiki::url_for(&repo_path)?;
+    let wiki_path = wiki::wiki_dir(&wiki_cache_root(&app), &url)?;
+    git_state::build_commit_detail(&wiki_path, &oid)
+}
+
+#[tauri::command]
+pub async fn wiki_commit_file_diff(
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    oid: String,
+    path: String,
+    previous_path: Option<String>,
+) -> Result<git_state::FileDiffContent, String> {
+    let repo_path = {
+        let state = state.lock().map_err(|e| e.to_string())?;
+        repo_path_str(&state)?.to_path_buf()
+    };
+    let url = wiki::url_for(&repo_path)?;
+    let wiki_path = wiki::wiki_dir(&wiki_cache_root(&app), &url)?;
+    git_state::read_commit_file_diff(&wiki_path, &oid, &path, previous_path.as_deref())
+}
+
+#[tauri::command]
 pub async fn wiki_save(
     app: tauri::AppHandle,
     state: State<'_, Mutex<AppState>>,

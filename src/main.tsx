@@ -14,6 +14,7 @@ import { purgeSeededDefaults } from './lib/agentExtras';
 import App from './App';
 import './styles/screenStyles';
 import './styles/workspace.css';
+import './styles/neumorphism.css';
 
 // Move persisted pigry:* settings to their pigry:* names before anything
 // reads them, then make sure every workspace menu has its default agent.

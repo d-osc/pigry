@@ -32,6 +32,7 @@ import { useRepository } from '../../hooks/useRepository';
 import { useCommitHistory } from '../../hooks/useCommitHistory';
 import { formatDate, relativeTime } from '../../lib/ghData';
 import { AuthorAvatar } from '../../lib/AuthorAvatar';
+import { CommitAccordionList } from '../commit-preview/CommitAccordionList';
 import './ReleasesScreen.css';
 
 /** Keep the release header's own tint behind the initials. */
@@ -231,36 +232,41 @@ export function ReleasesScreen() {
   }, [current?.tagName, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Commits between the previous tag and this one (real range via backend).
-  const [rangeCommits, setRangeCommits] = useState<Array<{ oid: string; summary: string; authorName: string }> | null>(null);
+  const rangeKey = current && previous ? JSON.stringify([current.tagName, previous.tagName]) : null;
+  const [loadedRange, setLoadedRange] = useState<{
+    key: string;
+    commits: Array<{ oid: string; summary: string; authorName: string; authorEmail?: string; timeSeconds?: number }>;
+  } | null>(null);
+  const rangeCommits = loadedRange?.key === rangeKey ? loadedRange.commits : null;
   useEffect(() => {
-    if (!isTauriRuntime() || !current || !previous) {
-      const t = window.setTimeout(() => setRangeCommits(null), 0);
-      return () => window.clearTimeout(t);
-    }
+    if (!isTauriRuntime() || !current || !previous || !rangeKey) return;
     let cancelled = false;
     getCommitOidSet(current.tagName, null, previous.tagName)
       .then((oids) => {
         if (cancelled) return;
         const byOid = new Map((history?.commits ?? []).map((row) => [row.oid, row]));
-        setRangeCommits(
-          oids.map((oid) => {
+        setLoadedRange({
+          key: rangeKey,
+          commits: oids.map((oid) => {
             const row = byOid.get(oid);
             return {
               oid,
               summary: row?.summary ?? oid.slice(0, 7),
               authorName: row?.authorName ?? '',
+              authorEmail: row?.authorEmail,
+              timeSeconds: row?.timeSeconds,
             };
           }),
-        );
+        });
       })
       .catch(() => {
-        if (!cancelled) setRangeCommits(null);
+        if (!cancelled) setLoadedRange(null);
       });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.tagName, previous?.tagName, history]);
+  }, [current?.tagName, previous?.tagName, rangeKey, history]);
 
   const d = detail ?? (current
     ? {
@@ -681,17 +687,9 @@ export function ReleasesScreen() {
                           : 'No earlier release to compare'}
                     </p>
                   </div>
-                  {(rangeCommits ?? []).slice(0, 10).map((commit) => (
-                    <div key={commit.oid} className="release-commit">
-                      <div className="release-commit__line">
-                        <span className="release-commit__title">{commit.summary}</span>
-                      </div>
-                      <div className="release-commit__line">
-                        <span className="release-commit__sha">{commit.oid.slice(0, 7)}</span>
-                        <span className="release-commit__author">{commit.authorName}</span>
-                      </div>
-                    </div>
-                  ))}
+                  {rangeCommits && rangeCommits.length > 0 && (
+                    <CommitAccordionList key={rangeKey} commits={rangeCommits.slice(0, 10)} source="Releases" label="Release commits" />
+                  )}
                   {previous && rangeCommits && rangeCommits.length > 0 && (
                     <button
                       type="button"

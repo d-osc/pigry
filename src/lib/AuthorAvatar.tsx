@@ -137,6 +137,7 @@ export function AuthorAvatar({
   className = 'commit-avatar',
   style,
   size = 40,
+  decorative = false,
 }: {
   /** A commit row (authorName / authorEmail / authorInitials). */
   row?: AuthorAvatarRow;
@@ -149,6 +150,8 @@ export function AuthorAvatar({
   style?: CSSProperties;
   /** Requested picture size in px. */
   size?: number;
+  /** Hide the avatar from assistive technology when the adjacent name labels the control. */
+  decorative?: boolean;
 }) {
   const who: AuthorIdentity = author ?? {
     name: row?.authorName ?? '',
@@ -169,6 +172,7 @@ export function AuthorAvatar({
       style={style ?? { background: tone.bg, color: tone.fg }}
       title={who.name}
       data-author-avatar=""
+      aria-hidden={decorative || undefined}
     >
       <span className="author-avatar__initials" aria-hidden={shown || undefined}>{initials}</span>
       {url && (

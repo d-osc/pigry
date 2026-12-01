@@ -1,15 +1,28 @@
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useRequestGate } from '../../hooks/useRequestGate';
 import { ChatAwareDiffEditor } from '../../lib/ChatAwareDiffEditor';
 import { getCommitDetail, getCommitFileDiff } from '../../lib/tauriClient';
 import type { CommitDetail, CommitFileEntry, FileDiffContent } from '../../types/repository';
+import { CommitAccordionButton } from './CommitAccordionButton';
 import '../push-commits/PushCommitsScreen.css';
 import './InlineCommitDetails.css';
 
 type LoadResult<T> = { data: T } | { error: string };
 
-export function InlineCommitDetails({ oid, source }: { oid: string; source: string }) {
+export interface CommitDetailReader {
+  detail: typeof getCommitDetail;
+  diff: typeof getCommitFileDiff;
+}
+
+const repositoryReader: CommitDetailReader = { detail: getCommitDetail, diff: getCommitFileDiff };
+
+export function InlineCommitDetails({ oid, source, reader = repositoryReader }: {
+  oid: string;
+  source: string;
+  reader?: CommitDetailReader;
+}) {
+  const avatarMap = useCommitAvatars();
   const [detail, setDetail] = useState<LoadResult<CommitDetail> | null>(null);
   const [openFile, setOpenFile] = useState<CommitFileEntry | null>(null);
   const [diff, setDiff] = useState<LoadResult<FileDiffContent> | null>(null);
@@ -18,12 +31,12 @@ export function InlineCommitDetails({ oid, source }: { oid: string; source: stri
 
   useEffect(() => {
     let active = true;
-    getCommitDetail(oid).then(
+    reader.detail(oid).then(
       data => { if (active) setDetail({ data }); },
       error => { if (active) setDetail({ error: String(error) }); },
     );
     return () => { active = false; };
-  }, [oid]);
+  }, [oid, reader]);
 
   const toggleFile = (file: CommitFileEntry) => {
     const isCurrent = fileGate.begin();
@@ -33,7 +46,7 @@ export function InlineCommitDetails({ oid, source }: { oid: string; source: stri
       return;
     }
     setOpenFile(file);
-    getCommitFileDiff(oid, file.path, file.previousPath).then(
+    reader.diff(oid, file.path, file.previousPath).then(
       data => { if (isCurrent()) setDiff({ data }); },
       error => { if (isCurrent()) setDiff({ error: String(error) }); },
     );
@@ -48,7 +61,10 @@ export function InlineCommitDetails({ oid, source }: { oid: string; source: stri
     <section className="cherry__detail inline-commit-details" aria-label="Commit details">
       <div className="inline-commit-details__metadata">
         <code>{oid}</code>
-        <span>{authorName} · <time dateTime={date.toISOString()}>{date.toLocaleString()}</time></span>
+        <span><AuthorAvatar row={detail.data} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{authorName} · <time dateTime={date.toISOString()}>{date.toLocaleString()}</time></span>
+        {parents.length > 0 && (
+          <span>{parents.length === 1 ? 'Parent' : 'Parents'} <code title={parents.join(' ')}>{parents.map(parent => parent.slice(0, 7)).join(', ')}</code></span>
+        )}
       </div>
       {message && <pre className="cherry__detail-body">{message}</pre>}
       <div className="push__list-head">
@@ -66,25 +82,22 @@ export function InlineCommitDetails({ oid, source }: { oid: string; source: stri
         <ul className="push__files">
           {files.map(file => {
             const expanded = openFile === file;
-            const Chevron = expanded ? ChevronDown : ChevronRight;
             const label = file.previousPath ? `${file.previousPath} → ${file.path}` : file.path;
             return (
               <li key={`${file.status}:${file.path}`} className="push__file">
-                <button
-                  type="button"
+                <CommitAccordionButton
                   className="push__file-row"
                   title={label}
-                  aria-expanded={expanded}
+                  expanded={expanded}
                   onClick={() => toggleFile(file)}
                 >
-                  <Chevron size={13} aria-hidden="true" />
                   <span className={`push__file-status push__file-status--${file.status}`}>{file.status}</span>
                   <span className="push__file-path">{label}</span>
                   <span className="push__file-stats">
                     <span className="stats-add">+{file.additions}</span>
                     <span className="stats-del">−{file.deletions}</span>
                   </span>
-                </button>
+                </CommitAccordionButton>
                 {expanded && (
                   <FileComparison path={file.path} parent={parents[0]} diff={diff} split={split} source={source} />
                 )}

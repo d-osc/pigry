@@ -404,7 +404,7 @@
   border-radius: 0 0 var(--radius) var(--radius);
 }
 
-.npr-list li {
+.npr-list > li {
   display: block;
 }
 
@@ -429,7 +429,7 @@
   color: var(--text-muted);
 }
 
-.npr-list li + li {
+.npr-list > li + li {
   border-top: 1px solid var(--border);
 }
 

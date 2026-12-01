@@ -1,3 +1,4 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
 import { CommitFilters, CommitSortSelect } from '../commit-preview/CommitListControls';
 import { browseCommits, useCommitTimeRange, type CommitSort } from '../commit-preview/commitList';
 import { useRequestGate } from '../../hooks/useRequestGate';
@@ -533,7 +534,7 @@ export function BranchesScreen() {
             onRangeChange={value => { setRange(value); setVisibleCount(100); }} />
           <CommitSortSelect sort={sort} onChange={value => { setSort(value); setVisibleCount(100); }} />
         </div>
-        <ul className="branches__rows">
+        <ul className="branches__rows commit-accordion__list">
           {!loadingRows && rowsError && <li className="branches__empty" role="alert">{rowsError}<button className="outline-button" onClick={() => setRowsAttempt((n) => n + 1)}>Try again</button></li>}
           {loadingRows && <li className="branches__empty">Loading commits…</li>}
           {!loadingRows && filteredRows.map((row) => {
@@ -541,8 +542,7 @@ export function BranchesScreen() {
             return (
               <li key={row.oid} className="branches__row-item">
                 <div className="branches__row-wrap">
-                  <button
-                    type="button"
+                  <CommitAccordionButton expanded={isSelected}
                     className={`branches__row${isSelected ? ' is-selected' : ''}`}
                     onClick={() => void selectCommit(row)}
                   >
@@ -553,7 +553,7 @@ export function BranchesScreen() {
                       {row.authorName} · {relativeTime(row.timeSeconds)}
                     </span>
                     <CommitSyncIcon pushed={row.pushed} />
-                  </button>
+                  </CommitAccordionButton>
                   <span className="branches__actions">
                     <button
                       type="button"
@@ -600,8 +600,8 @@ export function BranchesScreen() {
                             const fileOpen = openFile === fileKey;
                             return (
                               <li key={`${file.path}:${file.status}`} className="branches__file">
-                                <button
-                                  type="button"
+                                <CommitAccordionButton
+                                  expanded={fileOpen}
                                   className="branches__file-row"
                                   title={`Compare ${file.path} (parent vs commit)`}
                                   onClick={() =>
@@ -618,7 +618,7 @@ export function BranchesScreen() {
                                     <span className="stats-add">+{file.additions}</span>
                                     <span className="stats-del">−{file.deletions}</span>
                                   </span>
-                                </button>
+                                </CommitAccordionButton>
                                 {fileOpen && (
                                   <>
                                     {loadingFile && (

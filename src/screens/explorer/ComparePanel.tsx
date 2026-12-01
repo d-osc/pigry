@@ -1,3 +1,4 @@
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useEffect, useState } from 'react';
 import { DiffEditor } from '../../editor/ThemedEditors';
 import { GitCompare, RotateCcw } from 'lucide-react';
@@ -42,6 +43,7 @@ export function ComparePanel({
   const [attempt, setAttempt] = useState(0);
   const [base, setBase] = useState<BaseEntry | null>(null);
   // Inline (unified) by default; Split renders side-by-side like the editor.
+  const avatarMap = useCommitAvatars();
   const [split, setSplit] = useState(false);
   const fileName = path.split('/').pop() ?? path;
 
@@ -132,7 +134,7 @@ export function ComparePanel({
           <span className="compare-panel__label">BASE</span>
           <span className="compare-panel__sha">{baseCommit.shortOid}</span>
           <span className="compare-panel__who">
-            {baseCommit.authorName} · {relativeTime(baseCommit.timeSeconds)}
+            <AuthorAvatar row={baseCommit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{baseCommit.authorName} · {relativeTime(baseCommit.timeSeconds)}
           </span>
         </div>
         <div className="compare-panel__side">

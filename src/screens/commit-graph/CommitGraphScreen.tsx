@@ -2,7 +2,9 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import {
   ArrowDown,
+  ChevronDown,
   ChevronLeft,
+  ChevronRight,
   Cloud,
   CloudCheck,
   CloudOff,
@@ -29,6 +31,7 @@ import { shareCommitWithChat } from '../../lib/chatBridge';
 import { FilterDropdown } from '../commit-preview/FilterDropdown';
 import { CommitFilters } from '../commit-preview/CommitListControls';
 import { useCommitTimeRange } from '../commit-preview/commitList';
+import '../commit-preview/CommitAccordionButton.css';
 import './CommitGraphScreen.css';
 
 /** Columns resizable by dragging their header edge (px width; 0 = default).
@@ -503,6 +506,7 @@ export function CommitGraphScreen({
           ) : (
             rows.slice(0, visibleCount).map((row) => {
               const selected = row.oid === selectedCommit;
+              const Chevron = selected ? ChevronDown : ChevronRight;
               const toggleCommit = () => {
                 setSelectedCommit(selected ? null : row.oid);
                 if (!selected) shareCommitWithChat({ oid: row.oid, summary: row.summary });
@@ -527,6 +531,7 @@ export function CommitGraphScreen({
                       <CommitGraphColumn row={row} laneNames={laneNames} />
                     </span>
                     <span className="commit-row__message">
+                      <Chevron size={13} className="commit-accordion__chevron" aria-hidden="true" />
                       {row.refs.map((ref) => (
                         <span
                           key={ref}
@@ -571,6 +576,7 @@ export function CommitGraphScreen({
                   </div>
                   {selected && (
                     <CommitDetailPanel
+                      key={row.oid}
                       oid={row.oid}
                       onClose={() => setSelectedCommit(null)}
                       onStartRebase={onStartRebase}

@@ -1,3 +1,5 @@
+import { CommitAccordionButton } from './CommitAccordionButton';
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { useRepository } from '../../hooks/useRepository';
 import { useRequestGate } from '../../hooks/useRequestGate';
@@ -24,6 +26,7 @@ interface CommitPreviewListProps {
 }
 
 export function CommitPreviewList({ commits, source, renderActions, onRowContextMenu }: CommitPreviewListProps) {
+  const avatarMap = useCommitAvatars();
   const fileGate = useRequestGate();
   const { notify } = useRepository();
   const [compareError, setCompareError] = useState<string | null>(null);
@@ -75,20 +78,22 @@ export function CommitPreviewList({ commits, source, renderActions, onRowContext
   };
 
   return (
-    <ul className="push__commits">
+    <ul className="push__commits commit-accordion__list">
       {commits.map((commit) => {
         const open = expandedCommit === commit.oid;
         const row = (
-          <button
-            type="button"
+          <CommitAccordionButton
             className={`push__commit-row${open ? ' is-open' : ''}`}
-            aria-expanded={open}
+            expanded={open}
             title="Show commit detail"
             onContextMenu={onRowContextMenu ? (event) => {
               event.preventDefault();
               onRowContextMenu(commit, event);
             } : undefined}
             onClick={() => {
+              fileGate.invalidate();
+              setExpandedFile(null);
+              setLoadingFile(false);
               setExpandedCommit(open ? null : commit.oid);
               if (!open) shareCommitWithChat({ oid: commit.oid, summary: commit.summary });
             }}
@@ -96,9 +101,9 @@ export function CommitPreviewList({ commits, source, renderActions, onRowContext
             <span className="push__commit-sha">{commit.shortOid}</span>
             <span className="push__commit-summary">{commit.summary}</span>
             <span className="push__commit-meta">
-              {commit.authorName} · {relativeTime(commit.timeSeconds)}
+              <AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {relativeTime(commit.timeSeconds)}
             </span>
-          </button>
+          </CommitAccordionButton>
         );
         return (
           <li key={commit.oid} className="push__commit">
@@ -119,10 +124,9 @@ export function CommitPreviewList({ commits, source, renderActions, onRowContext
                       const fileOpen = expandedFile === `${commit.oid}:${file.path}`;
                       return (
                         <li key={`${file.path}:${file.status}`} className="push__file">
-                          <button
-                            type="button"
+                          <CommitAccordionButton
                             className="push__file-row"
-                            aria-expanded={fileOpen}
+                            expanded={fileOpen}
                             title={`Compare ${file.path} (parent vs this commit)`}
                             onClick={() => void openCompare(commit, file)}
                           >
@@ -136,7 +140,7 @@ export function CommitPreviewList({ commits, source, renderActions, onRowContext
                               <span className="stats-add">+{file.additions}</span>
                               <span className="stats-del">−{file.deletions}</span>
                             </span>
-                          </button>
+                          </CommitAccordionButton>
                           {fileOpen && (
                             <>
                               {loadingFile && versions === null && (

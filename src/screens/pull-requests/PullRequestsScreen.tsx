@@ -13,7 +13,6 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
-  UserRound,
   X,
   Tag as TagIcon,
 } from 'lucide-react';
@@ -30,6 +29,7 @@ import {
 } from '../../lib/tauriClient';
 import type { GhPrDetail, GhPullRequest } from '../../types/repository';
 import { colorOf, initialsOf, relativeTime, reviewDisplay } from '../../lib/ghData';
+import { AuthorFilter } from '../commit-preview/AuthorFilter';
 import { LoginAvatar } from '../../lib/AuthorAvatar';
 import { refreshOpenPrCount } from '../../lib/prCount';
 import { NewPullRequest } from './NewPullRequest';
@@ -133,7 +133,9 @@ export function PullRequestsScreen() {
 
   const displayPrs = useMemo(() => prs.map(toDisplayPr), [prs]);
   const authors = useMemo(
-    () => [...new Set(displayPrs.map((pr) => pr.author.name))].sort(),
+    () => new Map(displayPrs.filter(({ author }) => author.name).map(({ author }) => [
+      author.name, { name: author.name, login: author.name, initials: author.initials },
+    ])),
     [displayPrs],
   );
   const labels = useMemo(
@@ -375,29 +377,7 @@ export function PullRequestsScreen() {
           <kbd>/</kbd>
         </div>
 
-        <PrDropdown
-          icon={<UserRound size={13} strokeWidth={1.25} />}
-          label={authorFilter || 'All authors'}
-          active={!!authorFilter}
-        >
-          <button
-            type="button"
-            className={`filter-dd__item${!authorFilter ? ' filter-dd__item--active' : ''}`}
-            onClick={() => setAuthorFilter('')}
-          >
-            All authors
-          </button>
-          {authors.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={`filter-dd__item${authorFilter === name ? ' filter-dd__item--active' : ''}`}
-              onClick={() => setAuthorFilter(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </PrDropdown>
+        <AuthorFilter authors={authors} selected={authorFilter} onChange={setAuthorFilter} />
 
         <PrDropdown
           icon={<Check size={13} strokeWidth={1.25} />}

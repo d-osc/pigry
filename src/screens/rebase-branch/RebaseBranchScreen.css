@@ -129,11 +129,7 @@
 
 /* Replay plan list */
 .rb__list {
-  list-style: none;
   margin: 0 0 12px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
 }
 
 .rb__row {
@@ -142,7 +138,6 @@
   flex-wrap: wrap;
   gap: 10px;
   padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
 }
 
 .rb__row--open {
@@ -335,10 +330,6 @@
 .rb__view-mode button.is-active {
   background: var(--accent-tint-1, rgb(139 157 255 / 15%));
   color: var(--accent);
-}
-
-.rb__row:last-child {
-  border-bottom: none;
 }
 
 .rb__row--drop .rb__oid,

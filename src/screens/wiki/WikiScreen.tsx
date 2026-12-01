@@ -17,6 +17,8 @@ import { ResizeHandle } from '../../app/ResizeHandle';
 import {
   ghOpenUrl,
   wikiCheck,
+  wikiCommitDetail,
+  wikiCommitFileDiff,
   wikiCreate,
   wikiList,
   wikiPageHistory,
@@ -25,13 +27,16 @@ import {
   wikiSync,
 } from '../../lib/tauriClient';
 import { extractHeadings, renderMarkdown } from '../../lib/markdown';
-import { colorOf, formatDate, initialsOf, relativeTime } from '../../lib/ghData';
+import { colorOf, initialsOf, relativeTime } from '../../lib/ghData';
 import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useRepository } from '../../hooks/useRepository';
 import type { WikiCommit, WikiPage, WikiPageContent, WikiStatus } from '../../types/repository';
+import { CommitAccordionList } from '../commit-preview/CommitAccordionList';
 import './WikiScreen.css';
 
 type Phase = 'loading' | 'unsupported' | 'missing' | 'error' | 'ready';
+
+const wikiCommitReader = { detail: wikiCommitDetail, diff: wikiCommitFileDiff };
 
 interface EditorState {
   mode: 'edit' | 'create';
@@ -535,17 +540,17 @@ export function WikiScreen() {
             {!historyLoading && history.commits.length === 0 && (
               <p className="wiki-history__empty">No commits recorded for this page.</p>
             )}
-            <div className="wiki-history__list">
-              {history.commits.map((commit) => (
-                <div key={commit.oid} className="wiki-history__row">
-                  <code>{commit.oid.slice(0, 7)}</code>
-                  <span className="wiki-history__message">{commit.message}</span>
-                  <span className="wiki-history__meta">
-                    {commit.author} · {formatDate(commit.date)}
-                  </span>
-                </div>
-              ))}
-            </div>
+            {history.commits.length > 0 && (
+              <div className="wiki-history__list">
+                <CommitAccordionList source="Wiki" label="Page history commits" reader={wikiCommitReader}
+                  commits={history.commits.map(commit => ({
+                    oid: commit.oid,
+                    summary: commit.message,
+                    authorName: commit.author,
+                    timeSeconds: Date.parse(commit.date) / 1000,
+                  }))} />
+              </div>
+            )}
             <div className="commit-history__branch-actions">
               <button type="button" className="outline-button" onClick={() => setHistory(null)}>
                 Close

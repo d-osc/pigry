@@ -1,55 +1,56 @@
-/* GitHub Primer-inspired semantic colors for both application themes. */
+/* Semantic palette shared by the shell, workspace tools and editor chrome. */
 
 :root {
-  --nav-indicator: #fd8c73;
-  --button-primary: #238636;
-  --button-primary-hover: #29903b;
-  --button-primary-border: #3fb95066;
-  --button-default: #21262d;
-  --button-default-hover: #30363d;
-  --on-accent: #010409;
+  --nav-indicator: #66d6cb;
+  --button-primary: #16736d;
+  --button-primary-hover: #1a8178;
+  --button-primary-border: #4bc6b354;
+  --button-default: #182733;
+  --button-default-hover: #223643;
+  --on-accent: #0a2427;
+  --text-on-accent: var(--on-accent);
   color-scheme: dark;
 
   /* ---- Layered backgrounds (darkest → raised) ---- */
-  --bg-statusbar: #010409;
-  --bg-sidebar: #0d1117;
-  --bg-titlebar: #010409;
-  --bg-panel: #161b22;
-  --bg-workspace: #0d1117;
-  --bg-card: #21262d;
-  --bg-input: #0d1117;
-  --bg-code: #0d1117;
-  --bg-code-alt: #161b22;
+  --bg-statusbar: #0e171e;
+  --bg-sidebar: #101c25;
+  --bg-titlebar: #101b23;
+  --bg-panel: #162630;
+  --bg-workspace: #111e27;
+  --bg-card: #1d303c;
+  --bg-input: #101c24;
+  --bg-code: #0f1b24;
+  --bg-code-alt: #15252f;
 
   /* ---- Surfaces ---- */
-  --border: #30363d;
-  --border-strong: #484f58;
-  --border-hover: #8b949e;
-  --border-subtle: #21262d; /* faint separators inside raised panels */
+  --border: #2b424f;
+  --border-strong: #456171;
+  --border-hover: #718e9f;
+  --border-subtle: #233844; /* faint separators inside raised panels */
 
   /* ---- Text ---- */
-  --text-primary: #e6edf3;
-  --text-secondary: #9198a1;
-  --text-muted: #8b949e;
-  --text-mid: #c9d1d9;
+  --text-primary: #edf4f7;
+  --text-secondary: #bacad4;
+  --text-muted: #a1b4c2;
+  --text-mid: #d6e2e9;
 
-  /* ---- Accent (indigo) ---- */
-  --accent: #4493f8;
-  --accent-tint-1: #121d2f; /* selected rows, subtle fills */
-  --accent-tint-2: #1f3350; /* hover fills */
-  --accent-tint-3: #316dca; /* borders on tinted surfaces */
+  /* ---- Accent (teal) ---- */
+  --accent: #70ddd2;
+  --accent-tint-1: #193840; /* selected rows, subtle fills */
+  --accent-tint-2: #264852; /* hover fills */
+  --accent-tint-3: #487a83; /* borders on tinted surfaces */
 
   /* ---- Semantic ---- */
-  --green: #3fb950;
-  --green-tint: #12261e;
-  --red: #f85149;
-  --red-tint: #2d1519;
-  --orange: #d29922;
-  --orange-tint: #2e2613;
-  --cyan: #39c5cf;
-  --purple: #a371f7;
-  --purple-bright: #bc8cff;
-  --purple-tint: #271b3b;
+  --green: #7edda8;
+  --green-tint: #19382d;
+  --red: #ff9a9c;
+  --red-tint: #3b242b;
+  --orange: #ebc070;
+  --orange-tint: #3a3124;
+  --cyan: #83cfff;
+  --purple: #b9a7ff;
+  --purple-bright: #d0c1fd;
+  --purple-tint: #302a46;
 
   /* ---- Typography ---- */
   --font-ui: 'Inter', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -65,9 +66,9 @@
   /* ---- Radius ---- */
   --radius-xs: 3px;
   --radius-sm: 6px;
-  --radius: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
 
   /* ---- Layout constants ---- */
@@ -77,76 +78,76 @@
   --file-list-width: 360px;
 
   /* ---- Sidebar accents (per-branch lane colors, cycled) ---- */
-  --lane-1: #4493f8; /* accent indigo */
-  --lane-2: #a371f7; /* purple */
-  --lane-3: #39c5cf; /* cyan */
-  --lane-4: #d29922; /* orange */
-  --nav-active-bg: #21262d;
+  --lane-1: #70ddd2; /* accent teal */
+  --lane-2: #b9a7ff; /* purple */
+  --lane-3: #83cfff; /* cyan */
+  --lane-4: #ebc070; /* orange */
+  --nav-active-bg: #193840;
 
   /* ---- Motion ---- */
   --transition-fast: 120ms ease;
 }
 
 /*
- * Light theme — applied via `data-theme="light"` on <html> (src/lib/theme.ts).
+ * Common light palette used by Light and Neumorphism.
  * The default (dark) palette above stays on :root, so an absent attribute is
  * equivalent to data-theme="dark".
  */
-[data-theme='light'] {
-  --button-primary: #1f883d;
-  --button-primary-hover: #1a7f37;
-  --button-primary-border: #1f232826;
-  --button-default: #f6f8fa;
-  --button-default-hover: #eff2f5;
-  --nav-indicator: #fd8c73;
+:is([data-theme='light'], [data-theme='neumorphism']) {
+  --button-primary: #09665f;
+  --button-primary-hover: #075952;
+  --button-primary-border: #0b524c33;
+  --button-default: #f3f8fa;
+  --button-default-hover: #e4eff2;
+  --nav-indicator: #087d75;
   --on-accent: #ffffff;
   color-scheme: light;
 
   /* ---- Layered backgrounds (lightest → raised) ---- */
-  --bg-statusbar: #f6f8fa;
-  --bg-sidebar: #ffffff;
-  --bg-titlebar: #f6f8fa;
-  --bg-panel: #f6f8fa;
+  --bg-statusbar: #edf4f6;
+  --bg-sidebar: #f2f7f9;
+  --bg-titlebar: #f5f9fa;
+  --bg-panel: #f7fbfc;
   --bg-workspace: #ffffff;
-  --bg-card: #f0f2f4;
+  --bg-card: #eaf2f5;
   --bg-input: #ffffff;
   --bg-code: #ffffff;
-  --bg-code-alt: #f6f8fa;
+  --bg-code-alt: #f1f6f8;
 
   /* ---- Surfaces ---- */
-  --border: #d1d9e0;
-  --border-strong: #b7bfc8;
-  --border-hover: #818b98;
-  --border-subtle: #e6eaef;
+  --border: #cedce2;
+  --border-strong: #aebfc8;
+  --border-hover: #75909c;
+  --border-subtle: #e4edf1;
 
   /* ---- Text ---- */
-  --text-primary: #1f2328;
-  --text-secondary: #59636e;
-  --text-muted: #59636e;
-  --text-mid: #3d444d;
+  --text-primary: #172b36;
+  --text-secondary: #435d6c;
+  --text-muted: #506a78;
+  --text-mid: #314d5e;
 
-  /* ---- Accent (indigo, darkened for contrast on light) ---- */
-  --accent: #0969da;
-  --accent-tint-1: #ddf4ff;
-  --accent-tint-2: #c8eaff;
-  --accent-tint-3: #54aeff;
+  /* ---- Accent (teal, darkened for contrast on light) ---- */
+  --accent: #096b64;
+  --accent-tint-1: #e1f4f0;
+  --accent-tint-2: #caeae4;
+  --accent-tint-3: #8bc2b8;
 
   /* ---- Semantic (darkened for contrast on light) ---- */
-  --green: #1a7f37;
-  --green-tint: #dafbe1;
-  --red: #d1242f;
-  --red-tint: #ffebe9;
-  --orange: #9a6700;
-  --orange-tint: #fff8c5;
-  --cyan: #0e7c86;
-  --purple: #8250df;
-  --purple-bright: #6639ba;
-  --purple-tint: #fbefff;
+  --green: #216c48;
+  --green-tint: #e3f4e9;
+  --red: #a7263d;
+  --red-tint: #fcecef;
+  --orange: #80530d;
+  --orange-tint: #fff3db;
+  --cyan: #16648e;
+  --purple: #6947b3;
+  --purple-bright: #5e3fa4;
+  --purple-tint: #f1ecfc;
 
   /* ---- Sidebar accents ---- */
-  --lane-1: #0969da;
-  --lane-2: #8250df;
-  --lane-3: #0e7c86;
-  --lane-4: #9a6700;
-  --nav-active-bg: #f0f2f4;
+  --lane-1: #096b64;
+  --lane-2: #6947b3;
+  --lane-3: #16648e;
+  --lane-4: #80530d;
+  --nav-active-bg: #e1f4f0;
 }

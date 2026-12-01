@@ -538,6 +538,17 @@ textarea {
   flex-shrink: 0;
 }
 
+.author-avatar--compact {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 8px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
 .author-avatar__img {
   position: absolute;
   inset: 0;

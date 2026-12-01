@@ -1,5 +1,7 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, Undo2 } from 'lucide-react';
+import { Undo2 } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { getBranchCommits, type ResetMode } from '../../lib/tauriClient';
 import type { CommitHistory } from '../../types/repository';
@@ -34,6 +36,7 @@ export function ResetCommitScreen() {
 }
 
 function ResetPicker({ branch, headOid }: { branch: string; headOid: string }) {
+  const avatarMap = useCommitAvatars();
   const { busy, resetCommit } = useRepository();
   const [history, setHistory] = useState<CommitHistory | null>(null);
   const [error, setError] = useState('');
@@ -114,20 +117,18 @@ function ResetPicker({ branch, headOid }: { branch: string; headOid: string }) {
             </section>
           )}
           {matching.length === 0 && <p role="status">No commits match.</p>}
-          <ul className="cherry__rows" aria-label="Reset targets">
+          <ul className="cherry__rows commit-accordion__list" aria-label="Reset targets">
             {matching.slice(0, visible).map(commit => {
               const open = selected === commit.oid;
-              const Chevron = open ? ChevronDown : ChevronRight;
               return (
                 <li key={commit.oid} className="cherry__row-item">
-                  <button type="button" className={`cherry__row${open ? ' is-selected' : ''}`}
-                    aria-expanded={open} title={commit.summary} disabled={busy}
+                  <CommitAccordionButton className={`cherry__row${open ? ' is-selected' : ''}`}
+                    expanded={open} title={commit.summary} disabled={busy}
                     onClick={() => { setSelected(open ? null : commit.oid); cancel(); }}>
-                    <Chevron size={14} aria-hidden="true" />
                     <code className="cherry__row-sha">{commit.shortOid}</code>
                     <span className="cherry__row-summary">{commit.summary}</span>
-                    <span className="cherry__row-meta">{commit.authorName} · {new Date(commit.timeSeconds * 1000).toLocaleDateString()}</span>
-                  </button>
+                    <span className="cherry__row-meta"><AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {new Date(commit.timeSeconds * 1000).toLocaleDateString()}</span>
+                  </CommitAccordionButton>
                   {open && <InlineCommitDetails oid={commit.oid} source="Reset Commit" />}
                 </li>
               );

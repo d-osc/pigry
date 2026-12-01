@@ -1117,6 +1117,7 @@ fn merge_preview_details_commits_and_files() {
 
     let first = &preview.commits[0];
     assert_eq!(first.summary, "edit a.txt");
+    assert_eq!(first.author_email, "test@pigry.dev");
     assert_eq!(first.files.len(), 1);
     assert_eq!(first.files[0].path, "a.txt");
     assert_eq!((first.files[0].additions, first.files[0].deletions), (1, 0));

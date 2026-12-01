@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { CalendarRange, UserRound } from 'lucide-react';
+import { CalendarRange } from 'lucide-react';
+import { useCommitAvatars, type AuthorIdentity } from '../../lib/AuthorAvatar';
+import { AuthorFilter } from './AuthorFilter';
 import { COMMIT_TIME_RANGES, type CommitSort, type CommitTimeRange } from './commitList';
 import { FilterDropdown } from './FilterDropdown';
 import './CommitListControls.css';
@@ -33,26 +35,28 @@ export function CommitSearch({ query, onChange }: {
 }
 
 export function CommitFilters({ commits, account, onAccountChange, range, onRangeChange }: {
-  commits: readonly { authorName: string }[];
+  commits: readonly { authorName: string; authorEmail?: string; authorInitials?: string }[];
   account: string;
   onAccountChange: (account: string) => void;
   range: CommitTimeRange;
   onRangeChange: (range: CommitTimeRange) => void;
 }) {
-  const authors = useMemo(() => [...new Set(commits.map(commit => commit.authorName))].filter(Boolean).sort(), [commits]);
+  const avatarMap = useCommitAvatars();
+  const authors = useMemo(() => {
+    const byName = new Map<string, AuthorIdentity>();
+    for (const { authorName: name, authorEmail: email, authorInitials: initials } of commits) {
+      if (!name) continue;
+      const prior = byName.get(name);
+      if (!prior || (!prior.email && email) || (email && avatarMap[email] && !(prior.email && avatarMap[prior.email]))) {
+        byName.set(name, { name, email, initials });
+      }
+    }
+    return byName;
+  }, [commits, avatarMap]);
   const timeLabel = COMMIT_TIME_RANGES.find(option => option.value === range)?.label ?? 'All time';
   return (
     <>
-      <FilterDropdown icon={<UserRound size={16} strokeWidth={1.25} />}
-        label={account || 'All authors'} active={!!account} closeOnSelect>
-        {['', ...authors].map(author => (
-          <button key={author} type="button" role="menuitemradio" aria-checked={account === author}
-            className={`filter-dd__item${account === author ? ' filter-dd__item--active' : ''}`}
-            onClick={() => onAccountChange(author)}>
-            {author || 'All authors'}
-          </button>
-        ))}
-      </FilterDropdown>
+      <AuthorFilter authors={authors} selected={account} onChange={onAccountChange} avatarMap={avatarMap} />
       <FilterDropdown icon={<CalendarRange size={16} strokeWidth={1.25} />}
         label={timeLabel} active={range !== 'all'} closeOnSelect>
         {COMMIT_TIME_RANGES.map(({ value, label }) => (

@@ -294,6 +294,14 @@ export async function wikiPageHistory(file: string): Promise<WikiCommit[]> {
   return invoke('wiki_page_history', { file });
 }
 
+export async function wikiCommitDetail(oid: string): Promise<CommitDetail> {
+  return invoke('wiki_commit_detail', { oid });
+}
+
+export async function wikiCommitFileDiff(oid: string, path: string, previousPath?: string): Promise<FileDiffContent> {
+  return invoke('wiki_commit_file_diff', { oid, path, previousPath });
+}
+
 export async function wikiSave(
   file: string,
   content: string,
@@ -1450,6 +1458,7 @@ export interface MergePreviewCommit {
   summary: string;
   body: string;
   authorName: string;
+  authorEmail?: string;
   timeSeconds: number;
   /** First parent (null for root commits) — the compare base. */
   parentOid: string | null;
@@ -1503,6 +1512,7 @@ export interface PushPreviewCommit {
   summary: string;
   body: string;
   authorName: string;
+  authorEmail?: string;
   timeSeconds: number;
   /** First parent (null for root commits) — the compare base. */
   parentOid: string | null;

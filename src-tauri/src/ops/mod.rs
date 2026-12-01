@@ -547,6 +547,7 @@ pub struct MergePreviewCommit {
     pub summary: String,
     pub body: String,
     pub author_name: String,
+    pub author_email: String,
     pub time_seconds: i64,
     /// First parent (None for root commits) — the compare base in the UI.
     pub parent_oid: Option<String>,
@@ -762,6 +763,7 @@ pub fn merge_preview(repo_path: &Path, branch: &str) -> Result<MergePreview> {
                 .name()
                 .unwrap_or_default()
                 .to_string(),
+            author_email: commit.author().email().unwrap_or_default().to_string(),
             time_seconds: commit.time().seconds(),
             parent_oid: parent.as_ref().map(|p| p.id().to_string()),
             files,
@@ -801,6 +803,7 @@ pub struct PushPreviewCommit {
     pub summary: String,
     pub body: String,
     pub author_name: String,
+    pub author_email: String,
     pub time_seconds: i64,
     /// First parent (None for root commits) — the compare base in the UI.
     pub parent_oid: Option<String>,
@@ -886,6 +889,7 @@ fn sync_preview(repo_path: &Path, incoming: bool) -> Result<PushPreview> {
                 summary: commit.summary().unwrap_or_default().to_string(),
                 body: commit.message().unwrap_or_default().trim_end().to_string(),
                 author_name: commit.author().name().unwrap_or_default().to_string(),
+                author_email: commit.author().email().unwrap_or_default().to_string(),
                 time_seconds: commit.time().seconds(),
                 parent_oid: parent.map(|p| p.id().to_string()),
                 files,

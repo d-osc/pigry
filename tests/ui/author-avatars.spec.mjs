@@ -32,7 +32,10 @@ const PNG = Buffer.from(
   'base64',
 );
 /** Pictures that exist; every other avatar URL answers 404. */
-const AVAILABLE = new Set([MAYA_MAPPED, SAM_NOREPLY, samNoreply(28), ALEX_GRAVATAR, VALIDATION_GH]);
+const AVAILABLE = new Set([
+  MAYA_MAPPED, SAM_NOREPLY, samNoreply(28), samNoreply(32), ALEX_GRAVATAR,
+  VALIDATION_GH, 'https://github.com/validation.png?size=32',
+]);
 
 async function mockImageHosts(page) {
   const requested = [];
@@ -130,6 +133,17 @@ test('commit graph rows and the detail panel show real author pictures', async (
 
   await page.locator('.commit-row--clickable').filter({ hasText: 'Maya Chen' }).first().click();
   await expectPicture(page.locator('.commit-detail__avatar'), MAYA_MAPPED);
+
+  await page.getByRole('button', { name: 'All authors', exact: true }).click();
+  const maya = page.getByRole('menuitemradio', { name: 'Maya Chen', exact: true });
+  const jordan = page.getByRole('menuitemradio', { name: 'Jordan Lee', exact: true });
+  await expectPicture(maya.locator('[data-author-avatar]'), MAYA_MAPPED);
+  await expectInitials(jordan.locator('[data-author-avatar]'), 'JL');
+  await maya.click();
+  const selected = page.getByRole('button', { name: 'Maya Chen', exact: true });
+  await expectPicture(selected.locator('[data-author-avatar]'), MAYA_MAPPED);
+  await selected.click();
+  await expect(maya).toHaveAttribute('aria-checked', 'true');
 });
 
 test('branch, cherry-pick and rebase commit lists use the same pictures', async ({ page }) => {
@@ -168,6 +182,14 @@ test('pull request and issue people show their GitHub pictures by login', async 
   await page.locator('.nav-item').filter({ hasText: 'Pull requests' }).click();
   await expectPicture(page.locator('.pr-row__meta-line .pr-row__avatar').first(), VALIDATION_GH);
   await expectPicture(page.locator('.pr-detail__author-line .pr-row__avatar'), VALIDATION_GH);
+
+  await page.getByRole('button', { name: 'All authors', exact: true }).click();
+  const option = page.getByRole('menuitemradio', { name: 'validation', exact: true });
+  await expectPicture(option.locator('[data-author-avatar]'), 'https://github.com/validation.png?size=32');
+  await option.click();
+  const selected = page.getByRole('button', { name: 'validation', exact: true });
+  await expectPicture(selected.locator('[data-author-avatar]'), 'https://github.com/validation.png?size=32');
+
 
   await page.locator('.nav-item').filter({ hasText: 'Issues' }).click();
   await expectPicture(page.locator('.issue-row__avatar').first(), VALIDATION_GH);

@@ -195,10 +195,10 @@
 .api-json--number { color: #f2cc60; }
 .api-json--boolean, .api-json--null { color: #ff7b72; }
 .api-json--punct { color: var(--text-secondary); }
-:root[data-theme='light'] .api-json--key { color: #0550ae; }
-:root[data-theme='light'] .api-json--string { color: #0a3069; }
-:root[data-theme='light'] .api-json--number { color: #953800; }
-:root[data-theme='light'] .api-json--boolean, :root[data-theme='light'] .api-json--null { color: #cf222e; }
+:root:is([data-theme='light'], [data-theme='neumorphism']) .api-json--key { color: #0550ae; }
+:root:is([data-theme='light'], [data-theme='neumorphism']) .api-json--string { color: #0a3069; }
+:root:is([data-theme='light'], [data-theme='neumorphism']) .api-json--number { color: #953800; }
+:root:is([data-theme='light'], [data-theme='neumorphism']) .api-json--boolean, :root:is([data-theme='light'], [data-theme='neumorphism']) .api-json--null { color: #cf222e; }
 .api-mark { background: rgba(242, 204, 96, 0.35); color: inherit; border-radius: 2px; }
 .api-mark--on { background: #f2cc60; color: #000; }
 .api-preview { width: 100%; min-height: 320px; height: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }

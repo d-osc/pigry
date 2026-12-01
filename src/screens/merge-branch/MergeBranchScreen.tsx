@@ -1,5 +1,7 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, FileDiff, FileText, GitCommitHorizontal, GitCompareArrows, GitMerge } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileDiff, FileText, GitCommitHorizontal, GitCompareArrows, GitMerge } from 'lucide-react';
 import { refsFromState } from '../../app/RefPicker';
 import { useRepository } from '../../hooks/useRepository';
 import { relativeTime } from '../../lib/relativeTime';
@@ -29,6 +31,7 @@ type Preview = { key: string; data: MergePreview } | { key: string; error: strin
 type DiffView = Omit<ComponentProps<typeof RefDiffDialog>, 'onClose'>;
 
 export function MergeBranchScreen() {
+  const avatarMap = useCommitAvatars();
   const { repository, refresh, notify, checkoutBranch, mergeAbort, conflictContinue, busy } = useRepository();
   const currentBranch = repository?.currentBranch ?? '';
   const localPath = repository?.localPath;
@@ -319,19 +322,17 @@ export function MergeBranchScreen() {
             <ul className="npr-list" aria-label="Incoming commits">
               {preview.commits.map(commit => {
                 const open = expandedCommit === commit.oid;
-                const Chevron = open ? ChevronDown : ChevronRight;
                 return (
                   <li key={commit.oid}>
-                    <button type="button" className="npr-list__row" aria-expanded={open} title={commit.summary}
+                    <CommitAccordionButton className="npr-list__row" expanded={open} title={commit.summary}
                       onClick={() => {
                         setExpandedCommit(open ? null : commit.oid);
                         if (!open) shareCommitWithChat({ oid: commit.oid, summary: commit.summary });
                       }}>
-                      <Chevron size={13} className="npr-open-icon" />
                       <span className="npr-list__main">{commit.summary}</span>
-                      <span className="npr-list__meta">{commit.authorName} · {relativeTime(commit.timeSeconds)}</span>
+                      <span className="npr-list__meta"><AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {relativeTime(commit.timeSeconds)}</span>
                       <code>{commit.shortOid}</code>
-                    </button>
+                    </CommitAccordionButton>
                     {open && <NprCommitDetails oid={commit.oid} onOpenFile={openCommitFile} />}
                   </li>
                 );

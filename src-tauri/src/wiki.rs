@@ -215,7 +215,7 @@ pub fn sync(cache_root: &Path, url: &str) -> Result<()> {
     }
 }
 
-fn wiki_dir(cache_root: &Path, url: &str) -> Result<PathBuf> {
+pub(crate) fn wiki_dir(cache_root: &Path, url: &str) -> Result<PathBuf> {
     let dir = cache_dir(cache_root, url);
     if !dir.join(".git").exists() {
         return Err("wiki not cloned yet".to_string());

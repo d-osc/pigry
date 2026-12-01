@@ -1,3 +1,4 @@
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 /** One commit of a new pull request, opened from the Commits tab: its whole message, author, date, SHA and parents,
  * and the files it changed — each opens the commit's compare view. Read from local git. */
 import { useEffect, useState } from 'react';
@@ -12,6 +13,7 @@ export function NprCommitDetails({ oid, onOpenFile }: {
   /** Opens the compare view of `path` in this commit. */
   onOpenFile: (detail: CommitDetail, path: string) => void;
 }) {
+  const avatarMap = useCommitAvatars();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
@@ -34,7 +36,7 @@ export function NprCommitDetails({ oid, onOpenFile }: {
         <strong className="npr-commit__summary">{detail.summary}</strong>
         {body && <p className="npr-commit__body">{body}</p>}
         <dl className="npr-commit__meta">
-          <div><dt>Author</dt><dd>{detail.authorName}</dd></div>
+          <div><dt>Author</dt><dd><AuthorAvatar row={detail} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{detail.authorName}</dd></div>
           <div><dt>Date</dt><dd>{new Date(detail.timeSeconds * 1000).toLocaleString()}</dd></div>
           <div><dt>Commit</dt><dd><code title="Commit SHA">{detail.oid}</code></dd></div>
           {detail.parents.length > 0 && <div><dt>{detail.parents.length === 1 ? 'Parent' : 'Parents'}</dt><dd><code>{detail.parents.join(' ')}</code></dd></div>}

@@ -191,12 +191,6 @@
 }
 
 .branches__rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -208,6 +202,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+  padding-inline-end: 8px;
 }
 
 .branches__row-wrap .branches__row {
@@ -221,17 +216,9 @@
   gap: 10px;
   width: 100%;
   padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-card);
   font-size: var(--fs-xs);
   text-align: left;
   cursor: pointer;
-}
-
-.branches__row:hover,
-.branches__row.is-selected {
-  border-color: var(--accent);
 }
 
 .branches__row-sha {

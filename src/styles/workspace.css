@@ -1,27 +1,25 @@
 /* Workspace visual system. Imported after screen styles so shared controls
    have one size and screen-specific treatments stay together. */
 :root {
-  --surface-shadow: 0 4px 18px rgb(0 0 0 / 10%);
+  --surface-shadow: 0 8px 28px rgb(3 12 18 / 18%);
   --control-height: 34px;
+  --page-inset: clamp(16px, 2vw, 30px);
 }
-[data-theme='light'] { --surface-shadow: 0 4px 18px rgb(28 39 65 / 5%); }
+[data-theme='light'] { --surface-shadow: 0 6px 22px rgb(25 58 73 / 8%); }
 
 /* Shared page hierarchy and controls */
-.screen-header { padding: 24px 28px 8px; flex-wrap: wrap; row-gap: 10px; }
+.screen-header { padding: 22px var(--page-inset) 12px; flex-wrap: wrap; row-gap: 8px; }
 .screen-header__title, .explorer-screen__title, .commit-history__title,
 .working-changes__title, .push__title, .stashes__title, .cherry__title,
-.rb__title, .merge-branch__title, .projects__title {
-  font-size: 23px; line-height: 1.35; font-weight: 600; letter-spacing: -.035em;
+.rb__title, .projects__title, .npr-title {
+  font-size: 23px; line-height: 1.32; font-weight: 650; letter-spacing: -.028em;
 }
-.screen-toolbar { padding: 14px 28px 18px; flex-wrap: wrap; }
-.screen-search { height: var(--control-height); background: var(--bg-input); }
+.screen-toolbar { padding: 12px var(--page-inset) 16px; flex-wrap: wrap; }
+.screen-search { max-width: 100%; min-width: 0; height: var(--control-height); background: var(--bg-input); }
 .primary-button, .outline-button, .chip-button, .ghost-button {
   min-height: var(--control-height); height: auto; padding: 7px 12px;
   border-radius: var(--radius); font-size: var(--fs-sm);
 }
-.primary-button { color: #fff; background: var(--button-primary); border: 1px solid transparent; }
-.primary-button:hover:not(:disabled) { background: var(--button-primary-hover); }
-.outline-button, .chip-button { color: var(--text-secondary); background: var(--bg-panel); border: 1px solid var(--border); }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button:disabled { opacity: .5; }
 input::placeholder, textarea::placeholder { color: var(--text-muted); }
@@ -60,21 +58,18 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .working-changes__empty { padding: 48px 24px; }
 
 /* Git operations: readable task headers, deliberate cards and commit lists */
-.push-screen, .stashes-screen, .cherry-screen, .rb-screen, .merge-branch { padding: 24px 28px 36px; gap: 22px; }
-.push__header, .cherry__header, .rb__header, .merge-branch__head { padding-bottom: 18px; border-bottom: 1px solid var(--border); gap: 10px; }
+.push-screen, .stashes-screen, .cherry-screen, .rb-screen { padding: 22px var(--page-inset) 36px; gap: 22px; }
+.push__header, .cherry__header, .rb__header { padding-bottom: 18px; border-bottom: 1px solid var(--border); gap: 10px; }
 .push__section, .stashes__section { gap: 14px; }
 .push__commits, .stashes__list, .cherry__rows, .rb__list {
-  border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel); overflow: auto;
+  overflow: auto;
 }
 .push__commit-row, .stashes__entry-row, .cherry__row, .rb__row-main { min-height: 48px; padding: 12px 14px; }
-.push__commit-row:hover, .cherry__row:hover, .rb__row-main:hover { background: var(--bg-card); }
 .push__commit-summary, .stashes__entry-message, .cherry__row-summary, .rb__summary { font-size: 13px; }
 .push__commit-sha, .cherry__row-sha, .rb__oid { color: var(--accent); }
 .stashes__create { padding: 16px; border: 1px solid var(--border); background: var(--bg-panel); border-radius: 10px; flex-wrap: wrap; }
 .stashes__input { min-width: 140px; min-height: 36px; }
 .cherry__branch-select, .rb__branch-select, .branches__search { min-height: 34px; }
-.merge-branch__strategy { padding: 18px; border-radius: 10px; background: var(--bg-panel); }
-.merge-branch__branch { min-height: 34px; border-radius: 8px; }
 .merge-branch__section { margin-bottom: 28px; }
 .push__empty, .stashes__empty, .cherry__empty, .rb__empty, .merge-branch__empty, .branches__empty {
   padding: 28px 20px; border: 1px dashed var(--border-strong); border-radius: 10px;
@@ -163,7 +158,7 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 @media (max-width: 760px) {
   .screen-header, .explorer-screen__bar { padding: 18px 16px 10px; }
   .screen-toolbar { padding: 12px 16px; }
-  .push-screen, .stashes-screen, .cherry-screen, .rb-screen, .merge-branch { padding: 20px 16px; }
+  .push-screen, .stashes-screen, .cherry-screen, .rb-screen { padding: 20px 16px; }
   .wiki-article { padding: 20px; }
   .wiki-toc { display: none; }
   .app-settings { padding: 20px 16px; }
@@ -177,7 +172,6 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 /* Theme-safe text and empty states, including repos without GitHub data. */
 .commit-row__message { color: var(--text-primary); }
 .commit-history__title-row { gap: 10px; }
-.merge-branch__run-btn { background: var(--button-primary); color: #fff; }
 .release-detail__placeholder {
   flex: 1; min-width: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 14px; padding: 40px;
@@ -190,7 +184,6 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .security-state, .projects__state { line-height: 1.8; }
 .pr-empty__hint, .security-state__desc, .projects__state-desc { color: var(--text-secondary); }
 @media (max-width: 760px) {
-  .merge-branch__strategies { grid-template-columns: 1fr; }
   .stashes__entry-row { flex-wrap: wrap; gap: 10px; }
   .stashes__entry-actions { flex-wrap: wrap; }
 }
@@ -205,9 +198,7 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
   .app-settings__scope-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* GitHub-style controls and restrained, border-led surfaces. */
-:root { --surface-shadow: 0 1px 0 rgb(0 0 0 / 10%); --control-height: 32px; }
-[data-theme='light'] { --surface-shadow: 0 1px 0 rgb(31 35 40 / 4%); }
+/* Shared control and selection treatments. */
 .primary-button, .merge-branch__run-btn {
   background: var(--button-primary); border: 1px solid var(--button-primary-border);
   color: #fff; font-weight: 600; box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
@@ -215,13 +206,10 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .primary-button:hover:not(:disabled), .merge-branch__run-btn:hover:not(:disabled) { background: var(--button-primary-hover); }
 .outline-button, .chip-button { color: var(--text-primary); background: var(--button-default); font-weight: 500; box-shadow: var(--surface-shadow); }
 .outline-button:hover:not(:disabled), .chip-button:hover:not(:disabled) { background: var(--button-default-hover); border-color: var(--border-hover); }
-.screen-header__title, .explorer-screen__title, .commit-history__title,
-.working-changes__title, .push__title, .stashes__title, .cherry__title,
-.rb__title, .merge-branch__title, .projects__title { font-size: 22px; letter-spacing: -.025em; }
 .nav-item { position: relative; }
-.nav-item--active, .nav-item--active:hover { color: var(--text-primary); background: var(--nav-active-bg); box-shadow: none; }
-.nav-item--active::before { content: ''; position: absolute; left: -8px; top: 7px; bottom: 7px; width: 4px; border-radius: 6px; background: var(--nav-indicator); }
-.nav-item--active .nav-item__icon { color: var(--text-primary); }
+.nav-item--active, .nav-item--active:hover { color: var(--accent); background: var(--nav-active-bg); box-shadow: none; }
+.nav-item--active::before { content: ''; position: absolute; left: -7px; top: 8px; bottom: 8px; width: 3px; border-radius: 6px; background: var(--nav-indicator); }
+.nav-item--active .nav-item__icon { color: var(--accent); }
 .nav-item__badge { padding: 0 6px; border-radius: 999px; background: var(--bg-card); color: var(--text-secondary); }
 .nav-item--active .nav-item__badge { color: var(--text-primary); }
 .nav-sidebar__heading { text-transform: none; letter-spacing: 0; font-size: 12px; }
@@ -234,12 +222,11 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .actions-tab--active, .security-tab--active, .projects__view-tab--active { border-bottom-color: var(--nav-indicator); color: var(--text-primary); }
 .home { background: var(--bg-workspace); }
 .home__headline { font-size: clamp(30px, 3.4vw, 42px); }
-.home__card { background: var(--bg-workspace); box-shadow: var(--surface-shadow); border-radius: 8px; }
+.home__card { background: var(--bg-panel); box-shadow: var(--surface-shadow); border-radius: var(--radius-xl); }
 .home__brand-mark { border-radius: 12px; }
 .home__recent-icon { background: var(--bg-panel); color: var(--text-secondary); border: 1px solid var(--border); border-radius: 6px; }
-.insights-kpi, .insights-panel, .security-qcard, .projects__item, .app-settings__content { background: var(--bg-workspace); box-shadow: var(--surface-shadow); border-radius: 6px; }
-.merge-branch__strategy { border-radius: 6px; background: var(--bg-panel); }
-.app-settings__menu-item--active { background: var(--nav-active-bg); color: var(--text-primary); box-shadow: inset 3px 0 0 var(--nav-indicator); }
+.insights-kpi, .insights-panel, .security-qcard, .projects__item { box-shadow: var(--surface-shadow); }
+.app-settings__menu-item--active { background: var(--nav-active-bg); color: var(--accent); box-shadow: inset 3px 0 0 var(--nav-indicator); }
 * { scrollbar-color: var(--border-strong) transparent; }
 ::-webkit-scrollbar-thumb { background-color: var(--border-strong); }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--border-hover); }
@@ -247,3 +234,66 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .screen-loading { display: grid; place-items: center; flex: 1; min-height: 120px; color: var(--text-secondary); }
 [role='alert'] .outline-button { margin: 12px; }
 .diff-pane__notice[role='alert'], .compare-panel__empty[role='alert'], .file-history__empty[role='alert'] { display: flex; flex-direction: column; align-items: center; gap: 12px; overflow-wrap: anywhere; padding: 24px; }
+
+/* Dense workspace panels reflow when the sidebar or agent rail takes space. */
+.pr-screen, .issues-screen {
+  container-type: inline-size;
+}
+
+.pr-list, .issues-list {
+  max-width: 42%;
+}
+
+.pr-detail__title, .issue-detail__title, .release-detail__tag,
+.actions-detail__title, .wiki-article__title, .npr-compare__status,
+.npr-compare__bad, .app-settings__row > span {
+  overflow-wrap: anywhere;
+}
+
+.pr-detail__actions, .pr-detail__actions-buttons {
+  flex-wrap: wrap;
+}
+
+.screen-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.app-settings__content {
+  border: 0;
+  border-radius: 0;
+}
+
+.app-settings__menu {
+  border-radius: 0;
+  overflow-y: auto;
+}
+
+@container (max-width: 920px) {
+  .pr-detail__body, .issue-detail__body {
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .pr-detail__main, .issue-detail__main {
+    flex: none;
+    overflow: visible;
+    padding: 16px;
+  }
+
+  .pr-detail__rail, .issue-detail__rail {
+    width: auto;
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+    padding: 16px;
+  }
+
+  .pr-detail__tabs, .issue-detail__tabs {
+    gap: 10px;
+    overflow-x: auto;
+  }
+
+  .pr-detail__tabs button, .issue-detail__tabs button {
+    flex-shrink: 0;
+  }
+}

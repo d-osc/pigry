@@ -222,6 +222,8 @@ pub fn run() {
             commands::wiki_list,
             commands::wiki_read,
             commands::wiki_page_history,
+            commands::wiki_commit_detail,
+            commands::wiki_commit_file_diff,
             commands::wiki_save,
             commands::wiki_create,
             commands::gh_pr_list,

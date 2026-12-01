@@ -1,5 +1,7 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, GitCommitHorizontal } from 'lucide-react';
+import { GitCommitHorizontal } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { getBranchCommits } from '../../lib/tauriClient';
 import type { CommitRow } from '../../types/repository';
@@ -30,6 +32,7 @@ export function SquashCommitScreen() {
 }
 
 function SquashPicker({ branch, headOid }: { branch: string; headOid: string }) {
+  const avatarMap = useCommitAvatars();
   const { busy, squashCommits } = useRepository();
   const [history, setHistory] = useState<CommitRow[] | null>(null);
   const [error, setError] = useState('');
@@ -111,23 +114,21 @@ function SquashPicker({ branch, headOid }: { branch: string; headOid: string }) 
             </section>
           )}
           {matches.length === 0 ? <p role="status">No commits to show.</p> : (
-            <ul className="squash__commits" aria-label="Commits to squash">
+            <ul className="squash__commits commit-accordion__list" aria-label="Commits to squash">
               {matches.slice(0, visible).map(commit => {
                 const expanded = openCommit === commit.oid;
-                const Chevron = expanded ? ChevronDown : ChevronRight;
                 return (
                   <li key={commit.oid}>
                     <div className="squash__row">
                       <input type="checkbox" checked={selected.has(commit.oid)} disabled={busy}
                         aria-label={`Select ${commit.summary} (${commit.shortOid}) for squash`}
                         onChange={() => toggle(commit.oid)} />
-                      <button type="button" className="squash__row-toggle" aria-expanded={expanded}
+                      <CommitAccordionButton className="squash__row-toggle" expanded={expanded}
                         title={commit.summary} onClick={() => setOpenCommit(expanded ? null : commit.oid)}>
-                        <Chevron size={14} aria-hidden="true" />
                         <span className="squash__summary">{commit.summary}</span>
                         <code>{commit.shortOid}</code>
-                        <small>{commit.authorName} · {new Date(commit.timeSeconds * 1000).toLocaleDateString()}</small>
-                      </button>
+                        <small><AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {new Date(commit.timeSeconds * 1000).toLocaleDateString()}</small>
+                      </CommitAccordionButton>
                     </div>
                     {expanded && <InlineCommitDetails oid={commit.oid} source="Squash Commit" />}
                   </li>

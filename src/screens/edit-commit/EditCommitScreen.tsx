@@ -1,7 +1,9 @@
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
+import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { CommitFilters, CommitSortSelect } from '../commit-preview/CommitListControls';
 import { browseCommits, useCommitTimeRange, type CommitSort } from '../commit-preview/commitList';
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { relativeTime } from '../../lib/relativeTime';
 import { getBranchCommits } from '../../lib/tauriClient';
@@ -41,6 +43,7 @@ export function EditCommitScreen() {
 }
 
 function CommitPicker({ branch, headOid, dirty }: { branch: string; headOid: string; dirty: boolean }) {
+  const avatarMap = useCommitAvatars();
   const { busy, startCommitEdit } = useRepository();
   const [history, setHistory] = useState<CommitHistory | null>(null);
   const [error, setError] = useState('');
@@ -114,25 +117,22 @@ function CommitPicker({ branch, headOid, dirty }: { branch: string; headOid: str
             <p className="cherry__empty">Showing {history.commits.length} of {history.total} commits on this branch.</p>
           )}
           {commits.length === 0 && <p className="cherry__empty" role="status">No commits match.</p>}
-          <ul className="cherry__rows">
+          <ul className="cherry__rows commit-accordion__list">
             {commits.slice(0, visible).map(commit => {
               const expanded = commit.oid === selected;
-              const Chevron = expanded ? ChevronDown : ChevronRight;
               return (
                 <li className="cherry__row-item" key={commit.oid}>
-                  <button
-                    type="button"
+                  <CommitAccordionButton
                     className={`cherry__row${expanded ? ' is-selected' : ''}`}
                     title={commit.summary}
-                    aria-expanded={expanded}
+                    expanded={expanded}
                     disabled={busy}
                     onClick={() => setSelected(expanded ? null : commit.oid)}
                   >
-                    <Chevron size={14} aria-hidden="true" />
                     <span className="cherry__row-sha">{commit.shortOid}</span>
                     <span className="cherry__row-summary">{commit.summary}</span>
-                    <span className="cherry__row-meta">{commit.authorName} · {relativeTime(commit.timeSeconds)}</span>
-                  </button>
+                    <span className="cherry__row-meta"><AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {relativeTime(commit.timeSeconds)}</span>
+                  </CommitAccordionButton>
                   {expanded && <InlineCommitDetails oid={commit.oid} source="Edit commit" />}
                 </li>
               );

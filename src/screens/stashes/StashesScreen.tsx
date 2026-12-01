@@ -15,6 +15,7 @@ import {
   type StashPreview,
 } from '../../lib/tauriClient';
 import { languageForPath } from '../../lib/ghData';
+import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
 import '../../editor/monacoSetup';
 import './StashesScreen.css';
 
@@ -186,25 +187,26 @@ export function StashesScreen() {
       ) : (
         <section className="stashes__section">
           <h3 className="stashes__section-title">Stashes ({stashes.length})</h3>
-          <ul className="stashes__list">
+          <ul className="stashes__list commit-accordion__list">
             {stashes.map((stash) => {
               const expanded = viewed === stash.index;
               return (
                 <li key={stash.index} className="stashes__entry">
                   <div className="stashes__entry-row">
-                    <button
-                      type="button"
+                    <CommitAccordionButton
                       className={`stashes__entry-btn${expanded ? ' is-open' : ''}`}
+                      expanded={expanded}
                       title="View this stash's changes"
                       onClick={() => void viewStash(stash.index)}
                     >
                       <span className="stashes__entry-index">#{stash.index}</span>
                       <span className="stashes__entry-message">{stash.message}</span>
-                    </button>
+                    </CommitAccordionButton>
                     <div className="stashes__entry-actions">
                       <button
                         type="button"
                         className="stashes__action-btn stashes__action-btn--view"
+                        aria-expanded={expanded}
                         title="View the files this stash changes"
                         onClick={() => void viewStash(stash.index)}
                       >
@@ -250,9 +252,9 @@ export function StashesScreen() {
                             const fileOpen = openFile === fileKey;
                             return (
                               <li key={`${file.path}:${file.status}`} className="stashes__file">
-                                <button
-                                  type="button"
+                                <CommitAccordionButton
                                   className="stashes__file-row"
+                                  expanded={fileOpen}
                                   title={`Compare ${file.path} (base vs stash)`}
                                   onClick={() => void openStashFile(stash.index, file.path)}
                                 >
@@ -266,7 +268,7 @@ export function StashesScreen() {
                                     <span className="stats-add">+{file.additions}</span>
                                     <span className="stats-del">−{file.deletions}</span>
                                   </span>
-                                </button>
+                                </CommitAccordionButton>
                                 {fileOpen && (
                                   <>
                                     {loadingFile && (

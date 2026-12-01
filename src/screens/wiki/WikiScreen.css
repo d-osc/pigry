@@ -591,50 +591,12 @@
 
 /* ---- Page history modal ---- */
 .wiki-history {
-  width: 560px;
+  width: min(680px, calc(100vw - 32px));
 }
 
 .wiki-history__list {
-  max-height: 360px;
+  max-height: 65vh;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.wiki-history__row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-sm);
-}
-
-.wiki-history__row:hover {
-  background: var(--bg-card);
-}
-
-.wiki-history__row code {
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.wiki-history__message {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-primary);
-}
-
-.wiki-history__meta {
-  flex-shrink: 0;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
 }
 
 .wiki-history__empty {
@@ -644,7 +606,7 @@
 
 /* ---- Page editor modal ---- */
 .wiki-editor {
-  width: 640px;
+  width: min(640px, calc(100vw - 32px));
 }
 
 .wiki-editor textarea {

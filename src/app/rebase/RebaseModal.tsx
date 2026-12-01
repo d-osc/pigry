@@ -4,6 +4,8 @@ import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import * as client from '../../lib/tauriClient';
 import { useRepository } from '../../hooks/useRepository';
 import type { RebaseAction, RebaseStep } from '../../types/repository';
+import { CommitAccordionButton } from '../../screens/commit-preview/CommitAccordionButton';
+import { InlineCommitDetails } from '../../screens/commit-preview/InlineCommitDetails';
 import './RebaseModal.css';
 interface RebaseModalProps {
   /** The commit the branch will be replayed onto (not itself rewritten). */
@@ -30,6 +32,7 @@ export function RebaseModal({ baseOid, onClose }: RebaseModalProps) {
   const [baseSummary, setBaseSummary] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [expandedOid, setExpandedOid] = useState<string | null>(null);
 
   // Load the commits between base and HEAD (base excluded), newest first.
   useEffect(() => {
@@ -140,7 +143,7 @@ export function RebaseModal({ baseOid, onClose }: RebaseModalProps) {
         )}
 
         {rows && rows.length > 0 && (
-          <ul className="rebase__list">
+          <ul className="rebase__list commit-accordion__list">
             {rows.map((row, index) => (
               <li key={row.oid} className={`rebase__row${row.action === 'drop' ? ' rebase__row--drop' : ''}`}>
                 <button
@@ -152,8 +155,11 @@ export function RebaseModal({ baseOid, onClose }: RebaseModalProps) {
                 >
                   {row.action}
                 </button>
-                <span className="rebase__oid">{row.shortOid}</span>
-                <span className="rebase__summary" title={row.summary}>{row.summary}</span>
+                <CommitAccordionButton className="rebase__commit" expanded={expandedOid === row.oid}
+                  title={row.summary} onClick={() => setExpandedOid(expandedOid === row.oid ? null : row.oid)}>
+                  <span className="rebase__summary">{row.summary}</span>
+                  <code className="rebase__oid">{row.shortOid}</code>
+                </CommitAccordionButton>
                 <span className="rebase__move">
                   <button
                     type="button"
@@ -174,6 +180,11 @@ export function RebaseModal({ baseOid, onClose }: RebaseModalProps) {
                     <ArrowDown size={11} />
                   </button>
                 </span>
+                {expandedOid === row.oid && (
+                  <div className="rebase__commit-details">
+                    <InlineCommitDetails oid={row.oid} source="Rebase Branch" />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
