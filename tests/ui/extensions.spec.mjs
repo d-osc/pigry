@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { workspaceNav } from '../../src/app/navigation.ts';
 import { installBackend, openFixture } from './backend.mjs';
 
 async function setup(page) {
@@ -382,7 +383,7 @@ test('the built-in menus are in the Extension Store: searchable, with a page and
   await expect(page.getByRole('article', { name: 'Diagram (built-in)' })).toContainText('Included');
   await page.getByRole('group', { name: 'Categories' }).getByRole('button', { name: 'Built-in' }).click();
   await search.fill('');
-  await expect(page.locator('.store-card')).toHaveCount(15);
+  await expect(page.locator('.store-card')).toHaveCount(workspaceNav.filter(item => item.group === 'extension').length);
 
   await page.getByRole('button', { name: 'Open Reports page' }).click();
   const detail = page.getByRole('article', { name: 'Reports extension' });
