@@ -5,6 +5,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, ChevronDown, Cloud, GitBranch, Search, Tag } from 'lucide-react';
 import type { CheckoutRefInfo } from '../../lib/tauriClient';
+import '../push-commits/PushCommitsScreen.css';
+import './RefCombobox.css';
 
 const GROUPS: { kind: CheckoutRefInfo['kind']; title: string }[] = [
   { kind: 'local', title: 'Local branches' },
@@ -21,7 +23,7 @@ export function fullRefName(ref: Pick<CheckoutRefInfo, 'kind' | 'name'>): string
 }
 
 /** "refs/tags/v1.0" → { kind: 'tag', name: 'v1.0' }, so a value shows even before the list has it. */
-function describeRef(value: string): { kind: CheckoutRefInfo['kind']; name: string } {
+export function describeRef(value: string): { kind: CheckoutRefInfo['kind']; name: string } {
   if (value.startsWith('refs/remotes/')) return { kind: 'remote', name: value.slice('refs/remotes/'.length) };
   if (value.startsWith('refs/tags/')) return { kind: 'tag', name: value.slice('refs/tags/'.length) };
   return { kind: 'local', name: value.replace(/^refs\/heads\//, '') };
@@ -34,12 +36,13 @@ function matches(ref: CheckoutRefInfo, terms: string[]): boolean {
 
 interface Props {
   label: string;
+  disabled?: boolean;
   refs: CheckoutRefInfo[];
   value: string;
   onChange: (value: string) => void;
 }
 
-export function RefCombobox({ label, refs, value, onChange }: Props) {
+export function RefCombobox({ label, refs, value, onChange, disabled }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -137,6 +140,7 @@ export function RefCombobox({ label, refs, value, onChange }: Props) {
       <button
         ref={triggerRef}
         type="button"
+        disabled={disabled}
         className="push__search ref-combobox__trigger"
         aria-label={label}
         aria-haspopup="listbox"

@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { installBackend, openFixture } from './backend.mjs';
 
+const BASE_OID = '1'.repeat(40);
+const TARGET_OID = '2'.repeat(40);
+const SOURCE_OID = '3'.repeat(40);
+const FILE = { path: 'src/app.ts', status: 'M', additions: 2, deletions: 2, commits: [] };
+
 const APP = [
   'import { theme } from "./theme";',
   '<<<<<<< HEAD', 'const color = "red";', '=======', 'const color = "green";', '>>>>>>> feat/graph-search',
@@ -24,9 +29,18 @@ async function installMergeConflicts(page) {
     window.__merge = sim;
     bridge.invoke = async (cmd, args = {}) => {
       switch (cmd) {
-        case 'merge_preview': return { upToDate: false, commits: [], files: [] };
-        case 'merge_status': return { inProgress: sim.inProgress, conflicted: [...sim.conflicted] };
+        case 'merge_preview': return {
+          baseOid: args.branch.endsWith('graph-search') ? '1'.repeat(40) : '4'.repeat(40),
+          targetOid: '2'.repeat(40), sourceOid: '3'.repeat(40), upToDate: false,
+          commits: [{ oid: '3'.repeat(40), shortOid: '3333333', summary: 'Incoming change', authorName: 'Dev', timeSeconds: 1700000000 }],
+          files: [{ path: 'src/app.ts', status: 'M', additions: 2, deletions: 2, commits: [] }],
+        };
+        case 'merge_status': {
+          const squash = sim.request?.strategy === 'squash';
+          return { inProgress: sim.inProgress && (!squash || sim.conflicted.size > 0), squash, conflicted: [...sim.conflicted] };
+        }
         case 'merge_branch':
+          sim.request = args;
           sim.inProgress = true;
           sim.conflicted = new Set(Object.keys(files));
           throw 'CONFLICT: merge has unresolved conflicts';
@@ -57,14 +71,33 @@ async function installMergeConflicts(page) {
   }, { app: APP });
 }
 
-async function startConflictedMerge(page) {
+async function startConflictedMerge(page, strategy = 'no-ff') {
   await page.setViewportSize({ width: 1400, height: 950 });
   await installBackend(page);
   await installMergeConflicts(page);
   await openFixture(page);
   await page.locator('.nav-item').filter({ hasText: 'Merge branch' }).first().click();
-  await page.locator('.merge-branch__branch').filter({ hasText: 'feat/graph-search' }).click();
+  const picker = page.locator('.npr-compare');
+  await picker.getByRole('button', { name: 'Source branch', exact: true }).click();
+  await picker.getByRole('combobox', { name: 'Search source branch' }).fill('graph');
+  await picker.getByRole('option').filter({ hasText: /^feat\/graph-search/ }).click();
+  await expect(picker.getByRole('button', { name: 'Target branch', exact: true })).toHaveAttribute('data-value', 'refs/heads/main');
+  await page.getByRole('button', { name: /Incoming change/ }).click();
+  await expect(page.getByTitle('Commit SHA')).toHaveText(SOURCE_OID);
+  await page.getByRole('tab', { name: /Files changed/ }).click();
+  await page.getByRole('list', { name: 'Incoming files' }).getByTitle(`Compare ${FILE.path}`).click();
+  const dialog = page.getByRole('dialog', { name: 'Incoming changes from feat/graph-search' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.testBackend.calls
+    .filter(({ cmd, args }) => cmd === 'read_file_at_commit' && args.path === 'src/app.ts')
+    .map(({ args }) => args.oid))).toEqual([BASE_OID, SOURCE_OID]);
+  await dialog.getByRole('button', { name: 'Close compare view' }).click();
+  await page.getByRole('combobox', { name: 'Strategy' }).selectOption(strategy);
   await page.getByRole('button', { name: 'Merge feat/graph-search into main' }).click();
+  expect((await merge(page)).request).toMatchObject({
+    branch: 'refs/heads/feat/graph-search', strategy,
+    review: { targetRef: 'refs/heads/main', targetOid: TARGET_OID, sourceOid: SOURCE_OID },
+  });
   const editor = page.getByRole('region', { name: 'Merge conflicts' });
   await expect(editor).toBeVisible();
   return editor;
@@ -127,4 +160,18 @@ test('aborting from the conflict editor runs merge --abort and closes it', async
   expect(state.aborted).toBe(true);
   expect(state.resolved).toEqual([]);
   await expect(page.getByText('Merge aborted — repository restored.')).toBeVisible();
+});
+
+
+test('squash conflict resolutions are staged for a later commit', async ({ page }) => {
+  const editor = await startConflictedMerge(page, 'squash');
+  await editor.getByRole('button', { name: "Take feat/graph-search's version" }).click();
+  await editor.getByRole('button', { name: 'Next file' }).click();
+  await editor.getByRole('button', { name: 'All incoming' }).click();
+  await editor.getByRole('button', { name: 'Stage resolutions' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByText('Conflicts resolved and staged. Commit them in Working changes to finish the squash merge.').first()).toBeVisible();
+  const state = await merge(page);
+  expect(state.resolved).toHaveLength(2);
+  expect(state.continued).toBe(false);
 });

@@ -950,6 +950,21 @@ export const BUILTIN_SKILLS: BaseSkill[] = [
     ].join('\n'),
   },
   {
+    id: 'movie-production',
+    name: 'Film and series production',
+    description: 'Prepares a Story Bible, reusable reference sheets, shot lists, prompts and timeline handoffs for The Movie.',
+    content: [
+      '# The Movie workflow',
+      '',
+      '- Start with a logline, treatment and art direction. Use three acts for a film; capture episode arcs, openings and endings for a series.',
+      '- Lock character and environment sheets before making keyframes. Track costumes, light, camera direction and continuity across shots.',
+      '- Keep clips short where useful, and separate dialogue into shot and reverse shot coverage. Record shot duration, framing, dialogue and effects.',
+      '- Approve stills and assemble an animatic with guide dialogue. Write motion prompts for the starting frame and camera movement. Compare takes before choosing footage.',
+      '- Track voice, lip-sync, Foley and score separately. Build a rough cut and check exports for audio, color and visual artifacts.',
+      '- Use video_read and video_preview for existing Video Editor timelines. Describe which image, voice and motion assets still need to be supplied if they are unavailable.',
+    ].join('\n'),
+  },
+  {
     id: 'video-editor',
     name: 'Video Editor workflow',
     description: 'How to build, check and finish a video in the Video Editor menu with the video_* tools.',

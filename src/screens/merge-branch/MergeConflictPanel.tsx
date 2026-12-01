@@ -31,12 +31,13 @@ function incomingBranch(info: ConflictStateInfo | null): string | null {
 }
 
 export function MergeConflictPanel({
-  conflicted, currentBranch, fallbackSource, onCommitted, onAbort,
+  conflicted, currentBranch, fallbackSource, squash, onFinished, onAbort,
 }: {
   conflicted: string[];
   currentBranch: string;
   fallbackSource: string;
-  onCommitted: (incoming: string) => void;
+  squash: boolean;
+  onFinished: (incoming: string) => void;
   onAbort: () => Promise<void>;
 }) {
   const { busy, notify, refresh, conflictContinue } = useRepository();
@@ -72,7 +73,12 @@ export function MergeConflictPanel({
           return;
         }
       }
-      if (await conflictContinue()) onCommitted(incoming);
+      if (squash) {
+        await refresh();
+        onFinished(incoming);
+      } else if (await conflictContinue()) {
+        onFinished(incoming);
+      }
     } finally {
       setWorking(false);
     }
@@ -85,16 +91,18 @@ export function MergeConflictPanel({
       label="Merge conflicts"
       icon={<GitMerge size={18} />}
       title={`Merging ${incoming} into ${current} needs your help`}
-      description={`${incoming} and ${current} changed the same lines. Choose what to keep in each file, then commit the merge. Your choices are written to the files only when you commit; Abort puts ${current} back as it was before the merge.`}
+      description={squash
+        ? 'Choose what to keep in each file, then stage the resolutions. Finish by creating a commit in Working changes.'
+        : `${incoming} and ${current} changed the same lines. Choose what to keep in each file, then commit the merge. Your choices are written to the files only when you commit; Abort puts ${current} back as it was before the merge.`}
       sides={{ current, currentRole: 'your branch', incoming, incomingRole: 'being merged' }}
-      resultTarget={`committed on ${current}`}
-      completeLabel="Commit merge"
-      completeTitle={`Write the resolved files and create the merge commit on ${current}`}
+      resultTarget={squash ? 'staged for a squash commit' : `committed on ${current}`}
+      completeLabel={squash ? 'Stage resolutions' : 'Commit merge'}
+      completeTitle={squash ? 'Write and stage the resolved files' : `Write the resolved files and create the merge commit on ${current}`}
       abortName="merge"
       abortWarning={`Abort the merge? ${current} goes back to how it was before the merge and your choices are lost.`}
       busy={busy || working}
       onComplete={resolutions => void complete(resolutions)}
-      onAbort={() => void onAbort()}
+      onAbort={squash ? undefined : () => void onAbort()}
     />
   );
 }

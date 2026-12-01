@@ -1,24 +1,20 @@
-import { useRequestGate } from '../../hooks/useRequestGate';
-/** Merge Branch screen — merge a branch INTO the checked-out branch with
- * strategy choice, a conflict editor when the merge stops on conflicts, and a result log. */
-import { useEffect, useState } from 'react';
-import { GitBranch, GitMerge, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, FileDiff, FileText, GitCommitHorizontal, GitCompareArrows, GitMerge } from 'lucide-react';
+import { refsFromState } from '../../app/RefPicker';
 import { useRepository } from '../../hooks/useRepository';
-import {
-  mergePreview,
-  mergeFileVersions,
-  mergeStatus,
-  mergeBranch as runMerge,
-  readFileAtCommit,
-  type MergePreview,
-  type MergeStatusInfo,
-} from '../../lib/tauriClient';
 import { relativeTime } from '../../lib/relativeTime';
-import { languageForPath } from '../../lib/ghData';
 import { shareCommitWithChat } from '../../lib/chatBridge';
-import { ChatAwareDiffEditor } from '../../lib/ChatAwareDiffEditor';
-import '../../editor/monacoSetup';
+import {
+  getCommitFileDiff, listCheckoutRefs, mergeBranch as runMerge, mergePreview, mergeStatus, readFileAtCommit,
+  type CheckoutRefInfo, type MergePreview, type MergeStatusInfo,
+} from '../../lib/tauriClient';
+import type { CommitDetail } from '../../types/repository';
+import { describeRef, fullRefName, RefCombobox } from '../compare-branch/RefCombobox';
+import { NprCommitDetails } from '../pull-requests/NprCommitDetails';
+import { diffContent, RefDiffDialog, versionsContent } from '../pull-requests/RefDiffDialog';
 import { MergeConflictPanel } from './MergeConflictPanel';
+import '../commit-preview/CommitListControls.css';
+import '../pull-requests/NewPullRequest.css';
 import './MergeBranchScreen.css';
 
 type MergeStrategy = 'ff' | 'no-ff' | 'squash';
@@ -29,120 +25,94 @@ const STRATEGIES: Array<{ id: MergeStrategy; title: string; detail: string }> = 
   { id: 'squash', title: 'Squash', detail: 'Stages the branch changes as one set — you commit to finish.' },
 ];
 
-export function MergeBranchScreen() {
-  const versionsGate = useRequestGate();
-  const commitGate = useRequestGate();
-  const { repository, refresh, notify, mergeAbort, conflictContinue, busy } = useRepository();
-  const currentBranch = repository?.currentBranch ?? '';
-  const branches = (repository?.branches ?? []).filter((b) => !b.isHead && b.name !== currentBranch);
+type Preview = { key: string; data: MergePreview } | { key: string; error: string };
+type DiffView = Omit<ComponentProps<typeof RefDiffDialog>, 'onClose'>;
 
+export function MergeBranchScreen() {
+  const { repository, refresh, notify, checkoutBranch, mergeAbort, conflictContinue, busy } = useRepository();
+  const currentBranch = repository?.currentBranch ?? '';
+  const localPath = repository?.localPath;
+  const headOid = repository?.headOid;
+  const targetRef = repository?.branches.some(branch => branch.isHead && branch.name === currentBranch)
+    ? fullRefName({ kind: 'local', name: currentBranch }) : '';
+  const [loadedRefs, setLoadedRefs] = useState<{ path: string; refs: CheckoutRefInfo[] } | null>(null);
+  const knownRefs = useMemo(() => repository ? refsFromState(repository) : [], [repository]);
+  const refs = loadedRefs && loadedRefs.path === localPath ? loadedRefs.refs : knownRefs;
+  const targets = refs.filter(ref => ref.kind === 'local');
+  const sources = refs.filter(ref => ref.kind !== 'tag' && fullRefName(ref) !== targetRef);
   const [source, setSource] = useState('');
+  const sourceRef = sources.some(ref => fullRefName(ref) === source)
+    ? source : sources[0] ? fullRefName(sources[0]) : '';
+  const effectiveSource = describeRef(sourceRef).name;
   const [strategy, setStrategy] = useState<MergeStrategy>('no-ff');
   const [merging, setMerging] = useState(false);
   const [conflict, setConflict] = useState<MergeStatusInfo | null>(null);
   const [log, setLog] = useState<Array<{ text: string; kind: 'info' | 'success' | 'error' }>>([]);
-
-  // Expanded file viewer: compare diff or conflict-marker editor.
-  const [expandedPath, setExpandedPath] = useState<string | null>(null);
-  const [versions, setVersions] = useState<{ ours: string; incoming: string; workdir: string } | null>(null);
-  const [loadingVersions, setLoadingVersions] = useState(false);
-
-  // Commit expanded to show its full message + files.
+  const [tab, setTab] = useState<'commits' | 'files'>('commits');
   const [expandedCommit, setExpandedCommit] = useState<string | null>(null);
+  const [diffView, setDiffView] = useState<DiffView | null>(null);
+  const [previewResult, setPreviewResult] = useState<Preview | null>(null);
+  const [revision, setRevision] = useState(0);
+  const previewKey = JSON.stringify([localPath, headOid, targetRef, sourceRef, revision]);
+  const result = previewResult?.key === previewKey ? previewResult : null;
+  const preview = result && 'data' in result ? result.data : null;
+  const canMerge = Boolean(targetRef && sourceRef && preview && !preview.upToDate && !conflict
+    && !busy && !merging && !repository?.rebaseInProgress);
 
-  // Compare layout for file views: side-by-side or unified.
-  const [splitView, setSplitView] = useState(true);
-  // Per-commit file compare inside "Commits merged in" detail rows.
-  const [commitCompare, setCommitCompare] = useState<
-    { key: string; before: string; after: string; language: string } | null
-  >(null);
-  const [loadingCommitCompare, setLoadingCommitCompare] = useState(false);
-
-  const openCommitCompare = async (
-    commit: { oid: string; parentOid: string | null },
-    filePath: string,
-  ) => {
-    const isCurrent = commitGate.begin();
-    const key = commit.oid + ':' + filePath;
-    if (commitCompare?.key === key) {
-      setCommitCompare(null);
-      return;
-    }
-    setCommitCompare(null);
-    setLoadingCommitCompare(true);
-    try {
-      const [before, after] = await Promise.all([
-        commit.parentOid ? readFileAtCommit(filePath, commit.parentOid) : null,
-        readFileAtCommit(filePath, commit.oid),
-      ]);
-      if (!isCurrent()) return;
-      setCommitCompare({
-        key,
-        before: before?.content ?? '',
-        after: after?.content ?? '',
-        language: after?.language || before?.language || 'plaintext',
-      });
-    } catch (error) {
-      if (!isCurrent()) return;
-      notify(error instanceof Error ? error.message : String(error), 'error');
-      setCommitCompare(null);
-    } finally {
-      if (isCurrent()) setLoadingCommitCompare(false);
-    }
-  };
-
-  const toggleFile = async (filePath: string) => {
-    const isCurrent = versionsGate.begin();
-    if (expandedPath === filePath) {
-      setExpandedPath(null);
-      setVersions(null);
-      return;
-    }
-    setExpandedPath(filePath);
-    setVersions(null);
-    setLoadingVersions(true);
-    try {
-      const result = await mergeFileVersions(filePath, effectiveSource || currentBranch);
-      if (!isCurrent()) return;
-      setVersions({
-        ours: result.ours ?? '',
-        incoming: result.incoming ?? '',
-        workdir: result.workdir ?? '',
-      });
-    } catch (error) {
-      if (!isCurrent()) return;
-      notify(error instanceof Error ? error.message : String(error), 'error');
-      setVersions(null);
-    } finally {
-      if (isCurrent()) setLoadingVersions(false);
-    }
-  };
-
-  // Auto-pick the first candidate until the user chooses one.
-  const effectiveSource = source || branches[0]?.name || '';
-
-  // Load the merge preview whenever the source branch changes.
-  const [preview, setPreview] = useState<MergePreview | null>(null);
   useEffect(() => {
-    if (!effectiveSource) {
-      void Promise.resolve().then(() => setPreview(null));
-      return;
-    }
-    let cancelled = false;
-    mergePreview(effectiveSource)
-      .then((result) => {
-        if (!cancelled) setPreview(result);
-      })
-      .catch(() => {
-        if (!cancelled) setPreview(null);
-      })
-    return () => {
-      cancelled = true;
-    };
-  }, [effectiveSource]);
+    if (!localPath) return;
+    let active = true;
+    listCheckoutRefs().then(
+      items => { if (active) setLoadedRefs({ path: localPath, refs: items }); },
+      () => { /* Fall back to the refs already in the workspace state. */ },
+    );
+    return () => { active = false; };
+  }, [localPath, headOid]);
+
+  useEffect(() => {
+    if (!sourceRef || !targetRef) return;
+    let active = true;
+    mergePreview(sourceRef).then(
+      data => { if (active) setPreviewResult({ key: previewKey, data }); },
+      error => { if (active) setPreviewResult({ key: previewKey, error: String(error) }); },
+    );
+    return () => { active = false; };
+  }, [sourceRef, targetRef, previewKey]);
+
+  const resetDetails = () => {
+    setExpandedCommit(null);
+    setDiffView(null);
+  };
+
+  const openCommitFile = (detail: CommitDetail, initialPath: string) => setDiffView({
+    title: `Commit ${detail.shortOid}`,
+    files: detail.files,
+    initialPath,
+    headRef: detail.oid,
+    load: async path => diffContent(await getCommitFileDiff(detail.oid, path, detail.files.find(file => file.path === path)?.previousPath)),
+  });
+
+  const openBranchFile = (initialPath: string) => {
+    if (!preview) return;
+    setDiffView({
+      title: `Incoming changes from ${effectiveSource}`,
+      files: preview.files,
+      initialPath,
+      headRef: preview.sourceOid,
+      load: async path => {
+        const file = preview.files.find(entry => entry.path === path);
+        const [before, after] = await Promise.all([
+          file?.status === 'A' ? null : readFileAtCommit(path, preview.baseOid),
+          file?.status === 'D' ? null : readFileAtCommit(path, preview.sourceOid),
+        ]);
+        return versionsContent(before, after);
+      },
+    });
+  };
 
   // Poll merge state while the screen is open (conflicts show live).
   useEffect(() => {
+    if (merging) return;
     let cancelled = false;
     const tick = () => {
       void (async () => {
@@ -156,6 +126,7 @@ export function MergeBranchScreen() {
               (prev !== null &&
                 next !== null &&
                 prev.inProgress === next.inProgress &&
+                prev.squash === next.squash &&
                 prev.conflicted.join("|") === next.conflicted.join("|"));
             return same ? prev : next;
           });
@@ -170,26 +141,33 @@ export function MergeBranchScreen() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [localPath, merging]);
 
   const addLog = (text: string, kind: 'info' | 'success' | 'error') => {
     setLog((entries) => [...entries, { text, kind }]);
   };
 
   const doMerge = async () => {
-    if (!effectiveSource || merging || busy) return;
+    if (!canMerge || !preview) return;
     setMerging(true);
     try {
       // Called directly (not through the repository context) so a conflict opens the editor below instead of being
       // reported as an error.
-      await runMerge(effectiveSource, strategy);
-      addLog(`Merged ${effectiveSource} into ${currentBranch}.`, 'success');
+      await runMerge(sourceRef, strategy, {
+        targetRef, targetOid: preview.targetOid, sourceOid: preview.sourceOid,
+      });
+      const message = strategy === 'squash'
+        ? `Staged changes from ${effectiveSource}. Commit them in Working changes to finish.`
+        : `Merged ${effectiveSource} into ${currentBranch}.`;
+      addLog(message, 'success');
       setConflict(null);
       await refresh();
-      notify(`Merged ${effectiveSource} into ${currentBranch}`, 'success');
+      notify(message, 'success');
+      setRevision(value => value + 1);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const status = await mergeStatus().catch(() => null);
+      setRevision(value => value + 1);
       await refresh();
       if (status?.inProgress && status.conflicted.length > 0) {
         setConflict(status);
@@ -211,6 +189,7 @@ export function MergeBranchScreen() {
 
   const finishMerge = async () => {
     if (await conflictContinue()) {
+      setRevision(value => value + 1);
       addLog(`Merge committed on ${currentBranch}.`, 'success');
       setConflict(null);
     }
@@ -221,364 +200,162 @@ export function MergeBranchScreen() {
       await mergeAbort();
       addLog('Merge aborted — repository restored.', 'info');
       setConflict(null);
-      refresh();
+      await refresh();
       notify('Merge aborted', 'success');
     } catch (error) {
       notify(error instanceof Error ? error.message : String(error), 'error');
     }
   };
 
-  return (
-    <div className="merge-branch">
-      <header className="merge-branch__head">
-        <h2 className="merge-branch__title">
-          <GitMerge size={18} strokeWidth={1.5} />
-          Merge branch
-        </h2>
-        <p className="merge-branch__sub">
-          Merge a branch into the checked-out branch
-          {currentBranch ? (
-            <>
-              {' — '}
-              <span className="merge-branch__current">{currentBranch}</span>
-            </>
-          ) : null}
-        </p>
-      </header>
+  const adds = preview?.files.reduce((total, file) => total + file.additions, 0) ?? 0;
+  const deletes = preview?.files.reduce((total, file) => total + file.deletions, 0) ?? 0;
 
-      <div className="merge-branch__body">
-        <section className="merge-branch__section">
-          <h3 className="merge-branch__section-title">Source branch</h3>
-          {branches.length === 0 ? (
-            <p className="merge-branch__empty">No other branches to merge from.</p>
+  return (
+    <div className="npr merge-branch-page">
+      <h2 className="npr-title">Merge branch</h2>
+      <p className="npr-lead">Review incoming commits and files before merging. Choosing a target switches the checked-out branch.</p>
+
+      <div className="npr-compare">
+        <GitCompareArrows size={16} className="npr-compare__icon" aria-hidden="true" />
+        <RefCombobox label="Target branch" refs={targets} value={targetRef} disabled={!targets.length || busy || merging || !!conflict || repository?.rebaseInProgress}
+          onChange={ref => {
+            resetDetails();
+            void checkoutBranch(describeRef(ref).name);
+          }} />
+        <span className="npr-compare__arrow" aria-hidden="true">←</span>
+        <RefCombobox label="Source branch" refs={sources} value={sourceRef} disabled={!sources.length || busy || merging || !!conflict}
+          onChange={ref => { resetDetails(); setSource(ref); }} />
+        <span className="npr-compare__status" role="status">
+          {!targetRef ? 'Check out a local target branch.'
+            : !sourceRef ? 'No other branches available.'
+              : result && 'error' in result ? <span className="npr-compare__bad">{result.error}</span>
+                : !preview ? 'Comparing…'
+                  : preview.upToDate ? 'Already up to date.'
+                    : <>{preview.commits.length} commits, {preview.files.length} files changed <span className="npr-add">+{adds}</span> <span className="npr-del">−{deletes}</span></>}
+        </span>
+      </div>
+
+      <div className="merge-branch__review-actions">
+        <label>
+          Strategy{' '}
+          <select className="commit-list-sort" value={strategy} onChange={event => setStrategy(event.target.value as MergeStrategy)} disabled={merging || !!conflict}>
+            {STRATEGIES.map(entry => <option key={entry.id} value={entry.id}>{entry.title}</option>)}
+          </select>
+        </label>
+        <span className="npr-muted">{STRATEGIES.find(entry => entry.id === strategy)?.detail}</span>
+        <button type="button" className="merge-branch__run-btn" disabled={!canMerge} onClick={() => void doMerge()}>
+          <GitMerge size={14} />{merging ? 'Merging…' : `Merge ${effectiveSource || '…'} into ${currentBranch || '…'}`}
+        </button>
+        {conflict && conflict.conflicted.length === 0 && (
+          <button type="button" className="merge-branch__abort-btn" onClick={() => void doAbort()}>Abort merge</button>
+        )}
+      </div>
+
+      {conflict && (
+        <section className={`merge-branch__section merge-branch__conflict${conflict.conflicted.length ? ' merge-branch__conflict--editor' : ''}`}>
+          {conflict.conflicted.length === 0 ? (
+            <>
+              <h3 className="merge-branch__section-title">
+                <CheckCircle2 size={13} strokeWidth={1.5} />
+                Conflicts resolved
+              </h3>
+              <p className="merge-branch__conflict-resolved">
+                Every conflicted file is staged — commit to finish the merge.
+              </p>
+              <button type="button" className="merge-branch__run-btn" disabled={busy} onClick={() => void finishMerge()}>
+                <CheckCircle2 size={14} strokeWidth={1.5} /> Commit merge
+              </button>
+            </>
           ) : (
-            <div className="merge-branch__branches">
-              {branches.map((branch) => (
-                <button
-                  key={branch.name}
-                  type="button"
-                  className={`merge-branch__branch${effectiveSource === branch.name ? ' is-selected' : ''}`}
-                  onClick={() => setSource(branch.name)}
-                >
-                  <GitBranch size={13} strokeWidth={1.5} />
-                  <span className="merge-branch__branch-name">{branch.name}</span>
-                </button>
-              ))}
-            </div>
+            <MergeConflictPanel
+              conflicted={conflict.conflicted}
+              currentBranch={currentBranch}
+              fallbackSource={effectiveSource}
+              squash={!!conflict.squash}
+              onFinished={(incoming) => {
+                const message = conflict.squash
+                  ? 'Conflicts resolved and staged. Commit them in Working changes to finish the squash merge.'
+                  : `Merged ${incoming} into ${currentBranch} — conflicts resolved.`;
+                addLog(message, 'success');
+                if (conflict.squash) notify(message, 'success');
+                setConflict(null);
+                setRevision(value => value + 1);
+              }}
+              onAbort={doAbort}
+            />
           )}
         </section>
+      )}
 
+      {log.length > 0 && (
         <section className="merge-branch__section">
-          <h3 className="merge-branch__section-title">Strategy</h3>
-          <div className="merge-branch__strategies">
-            {STRATEGIES.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className={`merge-branch__strategy${strategy === entry.id ? ' is-selected' : ''}`}
-                onClick={() => setStrategy(entry.id)}
-              >
-                <span className="merge-branch__strategy-title">{entry.title}</span>
-                <span className="merge-branch__strategy-detail">{entry.detail}</span>
-              </button>
-            ))}
-          </div>
+          <h3 className="merge-branch__section-title">Log</h3>
+          <ul className="merge-branch__log">
+            {log
+              .slice()
+              .reverse()
+              .map((entry, index) => (
+                <li key={index} className={`merge-branch__log-row merge-branch__log-row--${entry.kind}`}>
+                  {entry.kind === 'success' && <CheckCircle2 size={12} strokeWidth={1.5} />}
+                  {entry.kind === 'error' && <AlertTriangle size={12} strokeWidth={1.5} />}
+                  <span>{entry.text}</span>
+                </li>
+              ))}
+          </ul>
         </section>
+      )}
 
-        {preview?.upToDate && (
-          <section className="merge-branch__section merge-branch__up-to-date">
-            <p className="merge-branch__empty">
-              {effectiveSource} is already part of {currentBranch || 'the current branch'} — nothing to merge.
-            </p>
-          </section>
-        )}
-
-        {preview && !preview.upToDate && preview.commits.length > 0 && (
-          <section className="merge-branch__section">
-            <h3 className="merge-branch__section-title">
-              Commits merged in ({preview.commits.length})
-            </h3>
-            <ul className="merge-branch__commits">
-              {preview.commits.map((commit) => {
+      <div className="npr-changes">
+        <div className="npr-tabs npr-tabs--page" role="tablist" aria-label="Incoming changes">
+          <button type="button" role="tab" aria-selected={tab === 'commits'} className={tab === 'commits' ? 'is-active' : ''} onClick={() => setTab('commits')}>
+            <GitCommitHorizontal size={13} /> Commits <span className="npr-count">{preview?.commits.length ?? 0}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'is-active' : ''} onClick={() => setTab('files')}>
+            <FileText size={13} /> Files changed <span className="npr-count">{preview?.files.length ?? 0}</span>
+          </button>
+        </div>
+        {preview && (tab === 'commits' ? (
+          preview.commits.length === 0 ? <p className="npr-muted npr-none">No incoming commits.</p> : (
+            <ul className="npr-list" aria-label="Incoming commits">
+              {preview.commits.map(commit => {
                 const open = expandedCommit === commit.oid;
+                const Chevron = open ? ChevronDown : ChevronRight;
                 return (
-                  <li key={commit.oid} className="merge-branch__commit">
-                    <button
-                      type="button"
-                      className={`merge-branch__commit-row${open ? ' is-open' : ''}`}
-                      title="Show commit detail"
+                  <li key={commit.oid}>
+                    <button type="button" className="npr-list__row" aria-expanded={open} title={commit.summary}
                       onClick={() => {
                         setExpandedCommit(open ? null : commit.oid);
                         if (!open) shareCommitWithChat({ oid: commit.oid, summary: commit.summary });
-                      }}
-                    >
-                      <span className="merge-branch__commit-sha">{commit.shortOid}</span>
-                      <span className="merge-branch__commit-summary">{commit.summary}</span>
-                      <span className="merge-branch__commit-meta">
-                        {commit.authorName} · {relativeTime(commit.timeSeconds)}
-                      </span>
+                      }}>
+                      <Chevron size={13} className="npr-open-icon" />
+                      <span className="npr-list__main">{commit.summary}</span>
+                      <span className="npr-list__meta">{commit.authorName} · {relativeTime(commit.timeSeconds)}</span>
+                      <code>{commit.shortOid}</code>
                     </button>
-                    {open && (
-                      <div className="merge-branch__commit-detail">
-                        {commit.body !== commit.summary && (
-                          <pre className="merge-branch__commit-body">{commit.body}</pre>
-                        )}
-                        {commit.files.length > 0 ? (
-                          <ul className="merge-branch__commit-files">
-                            {commit.files.map((entry) => {
-                              const compareKey = `${commit.oid}:${entry.path}`;
-                              const fileOpen = commitCompare?.key === compareKey;
-                              return (
-                                <li
-                                  key={`${entry.path}:${entry.status}`}
-                                  className="merge-branch__commit-file"
-                                >
-                                  <button
-                                    type="button"
-                                    className="merge-branch__commit-file-btn"
-                                    title={`Compare ${entry.path} (parent vs this commit)`}
-                                    onClick={() => void openCommitCompare(commit, entry.path)}
-                                  >
-                                    <span
-                                      className={`merge-branch__file-status merge-branch__file-status--${entry.status}`}
-                                    >
-                                      {entry.status}
-                                    </span>
-                                    <span className="merge-branch__file-path">{entry.path}</span>
-                                    <span className="merge-branch__file-stats">
-                                      <span className="stats-add">+{entry.additions}</span>
-                                      <span className="stats-del">−{entry.deletions}</span>
-                                    </span>
-                                  </button>
-                                  {fileOpen && (
-                                    <>
-                                      {loadingCommitCompare && (
-                                        <p className="merge-branch__empty">Loading versions…</p>
-                                      )}
-                                      <div className="merge-branch__commit-file-view">
-                                        <div className="merge-branch__file-view-labels">
-                                          <span>
-                                            BEFORE — {commit.parentOid?.slice(0, 7) ?? '(new file)'}
-                                          </span>
-                                          <span>COMMIT — {commit.shortOid}</span>
-                                          <div
-                                            className="merge-branch__view-mode"
-                                            role="group"
-                                            aria-label="Diff layout"
-                                          >
-                                            <button
-                                              type="button"
-                                              className={splitView ? 'is-active' : ''}
-                                              onClick={() => setSplitView(true)}
-                                            >
-                                              Split
-                                            </button>
-                                            <button
-                                              type="button"
-                                              className={!splitView ? 'is-active' : ''}
-                                              onClick={() => setSplitView(false)}
-                                            >
-                                              Unified
-                                            </button>
-                                          </div>
-                                        </div>
-                                        <ChatAwareDiffEditor
-                                          chatMeta={{ path: entry.path, source: 'Merge branch' }}
-                                          key={compareKey}
-                                          original={commitCompare?.before ?? ''}
-                                          modified={commitCompare?.after ?? ''}
-                                          language={commitCompare?.language ?? 'plaintext'}
-                                          options={{
-                                            readOnly: true,
-                                            renderSideBySide: splitView,
-                                            fontSize: 11,
-                                            lineHeight: 18,
-                                            minimap: { enabled: false },
-                                            scrollBeyondLastLine: false,
-                                            automaticLayout: true,
-                                          }}
-                                        />
-                                      </div>
-                                    </>
-                                  )}
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        ) : (
-                          <p className="merge-branch__empty">No file changes (merge commit).</p>
-                        )}
-                      </div>
-                    )}
+                    {open && <NprCommitDetails oid={commit.oid} onOpenFile={openCommitFile} />}
                   </li>
                 );
               })}
             </ul>
-          </section>
-        )}
-
-        {preview && !preview.upToDate && preview.files.length > 0 && (
-          <section className="merge-branch__section">
-            <h3 className="merge-branch__section-title">
-              Files changed ({preview.files.length})
-            </h3>
-            <ul className="merge-branch__files">
-              {preview.files.map((file) => {
-                const expanded = expandedPath === file.path && versions !== null;
-                return (
-                  <li key={file.path} className="merge-branch__file">
-                    <button
-                      type="button"
-                      className="merge-branch__file-row"
-                      title={`Compare ${file.path} (ours vs incoming)`}
-                      onClick={() => void toggleFile(file.path)}
-                    >
-                      <span className={`merge-branch__file-status merge-branch__file-status--${file.status}`}>
-                        {file.status}
-                      </span>
-                      <span className="merge-branch__file-path">{file.path}</span>
-                      <span className="merge-branch__file-stats">
-                        <span className="stats-add">+{file.additions}</span>
-                        <span className="stats-del">−{file.deletions}</span>
-                      </span>
-                    </button>
-                    {file.commits.length > 0 && (
-                      <div className="merge-branch__file-commits">
-                        {file.commits.map((entry) => (
-                          <span
-                            key={`${file.path}:${entry.shortOid}`}
-                            className="merge-branch__file-commit"
-                            title={`${entry.shortOid} ${entry.summary}`}
-                          >
-                            <span className="merge-branch__commit-sha">{entry.shortOid}</span>
-                            <span className="merge-branch__file-commit-summary">{entry.summary}</span>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {expanded && (
-                      <>
-                        {loadingVersions && versions === null && (
-                          <div className="merge-branch__conflict-editor">
-                            <p className="merge-branch__empty">Loading versions…</p>
-                          </div>
-                        )}
-                        <div className="merge-branch__file-view">
-                          <div className="merge-branch__file-view-labels">
-                            <span>OURS — {currentBranch || 'current'}</span>
-                            <span>INCOMING — {effectiveSource}</span>
-                            <div className="merge-branch__view-mode" role="group" aria-label="Diff layout">
-                              <button
-                                type="button"
-                                className={splitView ? 'is-active' : ''}
-                                onClick={() => setSplitView(true)}
-                              >
-                                Split
-                              </button>
-                              <button
-                                type="button"
-                                className={!splitView ? 'is-active' : ''}
-                                onClick={() => setSplitView(false)}
-                              >
-                                Unified
-                              </button>
-                            </div>
-                          </div>
-                          <ChatAwareDiffEditor
-                            chatMeta={{ path: file.path, source: 'Merge branch' }}
-                            key={`${file.path}:${effectiveSource}`}
-                            original={versions?.ours ?? ''}
-                            modified={versions?.incoming ?? ''}
-                            language={languageForPath(file.path)}
-                            options={{
-                              readOnly: true,
-                              renderSideBySide: splitView,
-                              fontSize: 11,
-                              lineHeight: 18,
-                              minimap: { enabled: false },
-                              scrollBeyondLastLine: false,
-                              automaticLayout: true,
-                            }}
-                          />
-                        </div>
-                      </>
-                    )}
-                  </li>
-                );
-              })}
+          )
+        ) : (
+          preview.files.length === 0 ? <p className="npr-muted npr-none">No incoming file changes.</p> : (
+            <ul className="npr-list" aria-label="Incoming files">
+              {preview.files.map(file => (
+                <li key={file.path}>
+                  <button type="button" className="npr-list__row" title={`Compare ${file.path}`} onClick={() => openBranchFile(file.path)}>
+                    <span className={`npr-status npr-status--${file.status}`}>{file.status}</span>
+                    <span className="npr-list__main">{file.path}</span>
+                    <span className="npr-list__meta"><span className="npr-add">+{file.additions}</span> <span className="npr-del">−{file.deletions}</span></span>
+                    <FileDiff size={13} className="npr-open-icon" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
             </ul>
-          </section>
-        )}
-        <div className="merge-branch__run">
-          <button
-            type="button"
-            className="merge-branch__run-btn"
-            disabled={!effectiveSource || merging || Boolean(conflict)}
-            title={conflict ? 'Finish or abort the merge in progress first' : undefined}
-            onClick={() => void doMerge()}
-          >
-            <GitMerge size={14} strokeWidth={1.5} />
-            {merging ? 'Merging…' : `Merge ${effectiveSource || '…'} into ${currentBranch || '…'}`}
-          </button>
-          {conflict && conflict.conflicted.length === 0 && (
-            <button
-              type="button"
-              className="merge-branch__abort-btn"
-              onClick={() => void doAbort()}
-            >
-              Abort merge
-            </button>
-          )}
-        </div>
-
-        {conflict && (
-          <section className={`merge-branch__section merge-branch__conflict${conflict.conflicted.length ? ' merge-branch__conflict--editor' : ''}`}>
-            {conflict.conflicted.length === 0 ? (
-              <>
-                <h3 className="merge-branch__section-title">
-                  <CheckCircle2 size={13} strokeWidth={1.5} />
-                  Conflicts resolved
-                </h3>
-                <p className="merge-branch__conflict-resolved">
-                  Every conflicted file is staged — commit to finish the merge.
-                </p>
-                <button type="button" className="merge-branch__run-btn" disabled={busy} onClick={() => void finishMerge()}>
-                  <CheckCircle2 size={14} strokeWidth={1.5} /> Commit merge
-                </button>
-              </>
-            ) : (
-              <MergeConflictPanel
-                conflicted={conflict.conflicted}
-                currentBranch={currentBranch}
-                fallbackSource={effectiveSource}
-                onCommitted={(incoming) => {
-                  addLog(`Merged ${incoming} into ${currentBranch} — conflicts resolved.`, 'success');
-                  setConflict(null);
-                }}
-                onAbort={doAbort}
-              />
-            )}
-          </section>
-        )}
-
-        {log.length > 0 && (
-          <section className="merge-branch__section">
-            <h3 className="merge-branch__section-title">Log</h3>
-            <ul className="merge-branch__log">
-              {log
-                .slice()
-                .reverse()
-                .map((entry, index) => (
-                  <li key={index} className={`merge-branch__log-row merge-branch__log-row--${entry.kind}`}>
-                    {entry.kind === 'success' && <CheckCircle2 size={12} strokeWidth={1.5} />}
-                    {entry.kind === 'error' && <AlertTriangle size={12} strokeWidth={1.5} />}
-                    <span>{entry.text}</span>
-                  </li>
-                ))}
-            </ul>
-          </section>
-        )}
+          )
+        ))}
       </div>
+      {diffView && <RefDiffDialog {...diffView} onClose={() => setDiffView(null)} />}
     </div>
   );
 }

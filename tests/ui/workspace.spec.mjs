@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { workspaceNav } from '../../src/app/navigation.ts';
 
-const pages = ['Explorer', 'Diagram', 'Design', 'Board', 'E2E Testing', 'Reports', 'Copilot', 'Working changes', 'Push Commits', 'Pull commit', 'Merge branch',
-  'Compare branch', 'Stashes Code', 'Cherry Pick', 'Revert commit', 'Duplicate commit', 'Edit commit', 'Rebase Branch', 'Pull requests', 'Commit graph',
+const pages = ['Explorer', 'Diagram', 'Design', 'The Movie', 'Board', 'E2E Testing', 'Reports', 'Copilot', 'Working changes', 'Push Commits', 'Pull commit', 'Merge branch',
+  'Compare branch', 'Stashes Code', 'Cherry Pick', 'Revert commit', 'Duplicate commit', 'Squash Commit', 'Reset Commit', 'Edit commit', 'Rebase Branch', 'Pull requests', 'Commit graph',
   'Branches', 'Releases', 'Actions', 'Security and quality', 'Issues', 'Projects', 'Wiki', 'Insights'];
 
 for (const theme of ['light', 'dark']) {
@@ -56,6 +56,7 @@ test('every workspace menu has a default agent and a mentionable base agent', as
     drawing: 'illustrator',
     model3d: 'modeler',
     gameengine: 'gamedev',
+    'the-movie': 'film-director',
     videoeditor: 'filmmaker',
     audioeditor: 'sound-engineer',
     sheet: 'analyst',
@@ -78,6 +79,8 @@ test('every workspace menu has a default agent and a mentionable base agent', as
     'revert-commit': 'revert-checker',
     'duplicate-commit': 'transfer-check',
     'edit-commit': 'amend-reviewer',
+    'squash-commit': 'squash-reviewer',
+    'reset-commit': 'reset-reviewer',
     'rebase-branch': 'rebase-plan-reviewer',
     'pull-requests': 'pr-reviewer',
     'commit-graph': 'bug-hunter',
@@ -137,4 +140,22 @@ test('workspace sidebar resizes, remembers its width and resets on double-click'
   await expect.poll(() => sidebar.evaluate(element => element.offsetWidth)).toBe(original + 70);
   await handle.dblclick();
   await expect.poll(() => sidebar.evaluate(element => element.offsetWidth)).toBe(original);
+});
+
+test('workspace text can be selected with a mouse drag', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: /^Pull requests$/ }) }).click();
+  const heading = page.getByRole('heading', { name: 'Pull requests', exact: true });
+  await expect(heading).toBeVisible();
+  const text = await heading.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const { left, right, top, height } = range.getBoundingClientRect();
+    return { left, right, y: top + height / 2 };
+  });
+  await page.mouse.move(text.left + 1, text.y);
+  await page.mouse.down();
+  await page.mouse.move(text.right - 1, text.y, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('Pull requests');
 });

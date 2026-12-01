@@ -19,6 +19,10 @@ mod unpushed;
 pub use unpushed::{drop_unpushed_commit, redo_unpushed_change, undo_unpushed_commits, UnpushedChange};
 pub use pr_merge::{pr_merge_conflicts, pr_merge_resolved, PrMergeConflicts};
 pub use conflicts::{conflict_abort, conflict_continue, conflict_resolve_file, conflict_state, conflict_versions, ConflictState, ConflictVersions};
+mod reset_commit;
+pub use reset_commit::reset_commit;
+mod squash;
+pub use squash::squash_commits;
 pub use commit_edit::{commit_edit_state, continue_commit_edit, start_commit_edit, CommitEditState};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -490,6 +494,36 @@ pub fn merge_branch(repo_path: &Path, branch: &str, strategy: &str) -> Result<St
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeReview {
+    pub target_ref: String,
+    pub target_oid: String,
+    pub source_oid: String,
+}
+
+pub fn merge_reviewed_branch(
+    repo_path: &Path,
+    branch: &str,
+    strategy: &str,
+    review: Option<&MergeReview>,
+) -> Result<String> {
+    if let Some(review) = review {
+        let repo = git2::Repository::discover(repo_path).map_err(err)?;
+        let head = repo.head().map_err(err)?;
+        let target_oid = git2::Oid::from_str(&review.target_oid).map_err(err)?;
+        let source_oid = git2::Oid::from_str(&review.source_oid).map_err(err)?;
+        let source = repo.revparse_single(branch).and_then(|object| object.peel_to_commit()).map_err(err)?;
+        if head.name() != Some(review.target_ref.as_str())
+            || head.target() != Some(target_oid)
+            || source.id() != source_oid
+        {
+            return Err("The source or target changed. Review the branches again before merging.".into());
+        }
+    }
+    merge_branch(repo_path, branch, strategy)
+}
+
 /// Aborts an in-progress merge (git merge --abort).
 pub fn merge_abort(repo_path: &Path) -> Result<String> {
     run_git_timed(repo_path, &["merge", "--abort"])
@@ -500,6 +534,7 @@ pub fn merge_abort(repo_path: &Path) -> Result<String> {
 #[serde(rename_all = "camelCase")]
 pub struct MergeStatus {
     pub in_progress: bool,
+    pub squash: bool,
     pub conflicted: Vec<String>,
 }
 
@@ -550,6 +585,9 @@ pub struct MergePreviewFile {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergePreview {
+    pub base_oid: String,
+    pub target_oid: String,
+    pub source_oid: String,
     /// True when the source is already contained in HEAD.
     pub up_to_date: bool,
     pub commits: Vec<MergePreviewCommit>,
@@ -744,7 +782,14 @@ pub fn merge_preview(repo_path: &Path, branch: &str) -> Result<MergePreview> {
         })
         .collect();
 
-    Ok(MergePreview { up_to_date, commits, files })
+    Ok(MergePreview {
+        base_oid: base.to_string(),
+        target_oid: head_oid.to_string(),
+        source_oid: source_commit.id().to_string(),
+        up_to_date,
+        commits,
+        files,
+    })
 }
 
 /// Preview of the local commits waiting to be pushed upstream.
@@ -941,9 +986,13 @@ pub fn merge_file_versions(repo_path: &Path, path: &str, branch: &str) -> Result
 }
 pub fn merge_status(repo_path: &Path) -> Result<MergeStatus> {
     let repo = git2::Repository::discover(repo_path).map_err(err)?;
-    let in_progress = repo.path().join("MERGE_HEAD").exists();
+    let normal_merge = repo.path().join("MERGE_HEAD").exists();
+    // Squash records a message and unmerged index entries without setting MERGE_HEAD.
+    let squash_candidate = !normal_merge
+        && repo.state() == git2::RepositoryState::Clean
+        && repo.path().join("SQUASH_MSG").exists();
     let mut conflicted: Vec<String> = Vec::new();
-    if in_progress {
+    if normal_merge || squash_candidate {
         let mut index = repo.index().map_err(|e| e.to_string())?;
         for conflict in index.conflicts().map_err(|e| e.to_string())? {
             if let Ok(conflict) = conflict {
@@ -957,7 +1006,8 @@ pub fn merge_status(repo_path: &Path) -> Result<MergeStatus> {
             }
         }
     }
-    Ok(MergeStatus { in_progress, conflicted })
+    let squash = squash_candidate && !conflicted.is_empty();
+    Ok(MergeStatus { in_progress: normal_merge || squash, squash, conflicted })
 }
 
 #[cfg(test)]

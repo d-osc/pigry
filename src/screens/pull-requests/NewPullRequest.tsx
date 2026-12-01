@@ -5,10 +5,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowLeft, Bold, ChevronDown, ChevronRight, Code, FileDiff, GitMerge, FileText, GitCommitHorizontal, GitCompareArrows, GitPullRequest, GitPullRequestDraft, Italic, Link2, List, Loader2, Quote, Sparkles, X,
 } from 'lucide-react';
+import { refsFromState } from '../../app/RefPicker';
+import { describeRef, fullRefName, RefCombobox } from '../compare-branch/RefCombobox';
 import { useRequestGate } from '../../hooks/useRequestGate';
 import {
-  compareBranches, getBranchCommits, getCommitFileDiff, ghPrCreate, prMergeConflicts, prMergeResolved, readFileAtCommit,
-  type BranchComparison, type ConflictFileResolution, type PrMergeConflicts,
+  compareBranches, getBranchCommits, getCommitFileDiff, ghPrCreate, listCheckoutRefs, prMergeConflicts, prMergeResolved, readFileAtCommit,
+  type BranchComparison, type CheckoutRefInfo, type ConflictFileResolution, type PrMergeConflicts,
 } from '../../lib/tauriClient';
 import { useRepository } from '../../hooks/useRepository';
 import { renderMarkdown } from '../../lib/markdown';
@@ -40,13 +42,6 @@ interface DiffView {
   initialPath: string;
   headRef: string;
   load: (path: string) => Promise<DiffWorkbenchContent>;
-}
-
-/** Full refs for the two branches: the base may only exist on a remote, the compare branch is always local. */
-function branchRefs(base: string, compare: string, remoteNames: Array<{ remote: string; branch: string }>) {
-  const remote = remoteNames.find((entry) => entry.branch === base)?.remote;
-  const baseRef = remote ? `refs/remotes/${remote}/${base}` : `refs/heads/${base}`;
-  return { baseRef, compareRef: `refs/heads/${compare}` };
 }
 
 /** A list of names (reviewers, assignees, labels) edited as removable chips. */
@@ -90,13 +85,29 @@ function TokenField({ label, hint, values, onChange, extra }: {
 export function NewPullRequest({ repository, onCancel, onCreated, notify }: Props) {
   const gate = useRequestGate();
   const { refresh, busy } = useRepository();
-  const local = repository.branches.map(({ name }) => name);
-  const remoteNames = repository.remotes.flatMap((group) => group.branches.filter((branch) => branch !== 'HEAD').map((branch) => ({ remote: group.remote, branch })));
-  const baseOptions = useMemo(() => [...new Set([...remoteNames.map(({ branch }) => branch), ...local])].sort(), [remoteNames, local]);
-
+  const knownRefs = useMemo(() => refsFromState(repository), [repository]);
+  const [loadedRefs, setLoadedRefs] = useState<CheckoutRefInfo[] | null>(null);
+  const refs = loadedRefs ?? knownRefs;
+  const compareOptions = useMemo(() => refs.filter(({ kind }) => kind !== 'remote'), [refs]);
   const current = repository.currentBranch;
-  const [base, setBase] = useState(() => (baseOptions.includes('main') ? 'main' : baseOptions.includes('master') ? 'master' : (baseOptions.find((name) => name !== current) ?? 'main')));
-  const [compare, setCompare] = useState(() => (current && current !== 'HEAD' ? current : (local[0] ?? '')));
+  const [baseRef, setBaseRef] = useState(() => {
+    const branches = knownRefs.filter(({ kind }) => kind !== 'tag');
+    const branchName = (ref: (typeof branches)[number]) => ref.branch ?? ref.name;
+    const names = branches.map(branchName).sort();
+    const name = ['main', 'master'].find((item) => names.includes(item))
+      ?? names.find((item) => item !== current) ?? 'main';
+    const ref = branches.find((item) => item.kind === 'remote' && branchName(item) === name)
+      ?? branches.find((item) => branchName(item) === name);
+    return ref ? fullRefName(ref) : 'refs/heads/main';
+  });
+  const [compareRef, setCompareRef] = useState(() => {
+    const name = current && current !== 'HEAD' ? current : knownRefs.find(({ kind }) => kind === 'local')?.name;
+    return name ? fullRefName({ kind: 'local', name }) : '';
+  });
+  const { kind: baseKind, name: baseName } = describeRef(baseRef);
+  const { kind: compareKind, name: compare } = describeRef(compareRef);
+  const base = baseKind === 'remote' ? baseName.slice(baseName.indexOf('/') + 1) : baseName;
+  const usesTag = baseKind === 'tag' || compareKind === 'tag';
 
   const [comparison, setComparison] = useState<BranchComparison | null>(null);
   const [commits, setCommits] = useState<CommitRow[]>([]);
@@ -132,30 +143,37 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
   const [pending, setPending] = useState<GeneratedPrDescription | null>(null);
   const [suggestedTitle, setSuggestedTitle] = useState('');
 
-  const sameBranch = !!base && base === compare;
+  useEffect(() => {
+    let current = true;
+    listCheckoutRefs().then(
+      (items) => { if (current) setLoadedRefs(items); },
+      () => { /* Fall back to refs from the app state. */ },
+    );
+    return () => { current = false; };
+  }, [repository.localPath]);
+
+  const sameRef = !!compareRef && (baseRef === compareRef || (!usesTag && base === compare));
 
   // What changes between the two branches: the files and the commits only the compare branch has.
   useEffect(() => {
-    if (!base || !compare || sameBranch) {
+    if (!baseRef || !compareRef || sameRef) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setComparison(null);
       setCommits([]);
+      setComparing(false);
       setCompareError('');
       setConflicts(null);
       setConflictsOpen(false);
       return;
     }
     const isCurrent = gate.begin();
-    const remote = remoteNames.find((entry) => entry.branch === base)?.remote;
-    const baseRef = remote ? `refs/remotes/${remote}/${base}` : `refs/heads/${base}`;
-    const baseName = local.includes(base) ? base : remote ? `${remote}/${base}` : base;
     setComparing(true);
     setCompareError('');
     setOpenCommit(null);
     Promise.all([
-      compareBranches(baseRef, `refs/heads/${compare}`), getBranchCommits(compare), getBranchCommits(baseName),
+      compareBranches(baseRef, compareRef), getBranchCommits(compareRef), getBranchCommits(baseRef),
       // A failed conflict check only means no conflict banner; the comparison still shows.
-      prMergeConflicts(baseRef, compare).catch(() => null),
+      usesTag ? null : prMergeConflicts(baseRef, compare).catch(() => null),
     ])
       .then(([result, compareHistory, baseHistory, merge]) => {
         if (!isCurrent()) return;
@@ -176,9 +194,7 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
         setCompareError(error instanceof Error ? error.message : String(error));
       })
       .finally(() => { if (isCurrent()) setComparing(false); });
-    // remoteNames and local are rebuilt each render from the same repository state; base and compare drive the request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, compare, sameBranch, gate, revision]);
+  }, [baseRef, compareRef, compare, usesTag, sameRef, gate, revision]);
 
   // The title starts from the branch (or from the commit when there is only one) until the user types their own.
   useEffect(() => {
@@ -197,8 +213,8 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
   const additions = comparison?.files.reduce((sum, file) => sum + file.additions, 0) ?? 0;
   const deletions = comparison?.files.reduce((sum, file) => sum + file.deletions, 0) ?? 0;
   const nothingToCompare = !!comparison && comparison.compareOnly === 0;
-  const canCreate = !creating && !!title.trim() && !sameBranch && !comparing && !nothingToCompare && !compareError;
-  const canGenerate = !generating && !!comparison && !sameBranch && !comparing && !nothingToCompare && !compareError;
+  const canCreate = !usesTag && !!comparison && !creating && !!title.trim() && !sameRef && !comparing && !nothingToCompare && !compareError;
+  const canGenerate = !generating && !!comparison && !sameRef && !comparing && !nothingToCompare && !compareError;
 
   /** Drops a run in flight and anything it produced (the branches changed, or the user cancelled). */
   const stopGenerating = () => {
@@ -209,11 +225,17 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
   };
 
   /** A different base or compare branch makes a run in flight, and what it wrote, out of date. */
-  const pickBranch = (which: 'base' | 'compare', value: string) => {
+  const pickRef = (which: 'base' | 'compare', value: string) => {
+    gate.invalidate();
+    setComparison(null);
+    setCommits([]);
+    setConflicts(null);
+    setConflictsOpen(false);
+    setDiffView(null);
     stopGenerating();
     setGenerateError('');
-    if (which === 'base') setBase(value);
-    else setCompare(value);
+    if (which === 'base') setBaseRef(value);
+    else setCompareRef(value);
   };
 
   const generate = async () => {
@@ -224,7 +246,7 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
     setPending(null);
     setSuggestedTitle('');
     try {
-      const result = await generatePrDescription({ ...branchRefs(base, compare, remoteNames), base, compare, title });
+      const result = await generatePrDescription({ baseRef, compareRef, base, compare, title });
       if (generation.current !== run) return;
       // The description is read-only while generating, so `body` is still what it was when the run started.
       if (body.trim()) setPending(result);
@@ -285,7 +307,6 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
     if (!conflicts || resolving) return;
     setResolving(true);
     try {
-      const { baseRef } = branchRefs(base, compare, remoteNames);
       await prMergeResolved(baseRef, compare, conflicts.baseOid, conflicts.compareOid, resolutions);
       notify(`Merged ${base} into ${compare} with ${resolutions.length} resolved file${resolutions.length === 1 ? '' : 's'}. Push ${compare} to update the pull request.`, 'success');
       setConflicts(null);
@@ -341,23 +362,15 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
     <div className="npr">
       <button type="button" className="npr-back" onClick={onCancel}><ArrowLeft size={13} strokeWidth={1.5} /> Pull requests</button>
       <h2 className="npr-title">Open a pull request</h2>
-      <p className="npr-lead">Create a new pull request by comparing changes across two branches. If you need to, you can also compare across forks on GitHub.</p>
+      <p className="npr-lead">Create a new pull request by comparing changes across two branches. Select a tag to preview changes. If you need to, you can also compare across forks on GitHub.</p>
 
       <div className="npr-compare">
         <GitCompareArrows size={16} strokeWidth={1.5} className="npr-compare__icon" />
-        <label>
-          base: <select aria-label="Base branch" value={base} onChange={(event) => pickBranch('base', event.target.value)}>
-            {baseOptions.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-        </label>
+        <RefCombobox label="Base branch" refs={refs} value={baseRef} onChange={(value) => pickRef('base', value)} disabled={creating || resolving} />
         <span className="npr-compare__arrow" aria-hidden="true">←</span>
-        <label>
-          compare: <select aria-label="Compare branch" value={compare} onChange={(event) => pickBranch('compare', event.target.value)}>
-            {local.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-        </label>
+        <RefCombobox label="Compare branch" refs={compareOptions} value={compareRef} onChange={(value) => pickRef('compare', value)} disabled={creating || resolving} />
         <span className="npr-compare__status" role="status">
-          {sameBranch ? 'Choose two different branches to compare.'
+          {sameRef ? (usesTag ? 'Choose two different refs to compare.' : 'Choose two different branches to compare.')
             : comparing ? 'Comparing…'
               : compareError ? <span className="npr-compare__bad">{compareError}</span>
                 : nothingToCompare ? <span className="npr-compare__bad">There isn’t anything to compare: {compare} has no commits that {base} lacks.</span>
@@ -474,6 +487,7 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
             <p className="npr-editor__hint"><FileText size={11} strokeWidth={1.5} /> Markdown is supported</p>
           </div>
 
+          {usesTag && <p className="npr-muted">Tags are available for comparison. Select two branches to create a pull request.</p>}
           <div className="npr-actions">
             <button type="button" className="outline-button" onClick={onCancel}>Cancel</button>
             <div className="npr-split" ref={menuRef}>

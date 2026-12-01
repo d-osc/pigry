@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   CircleUserRound,
+  Download,
   FolderOpen,
   GitFork,
   Info,
@@ -32,14 +33,15 @@ interface TitleBarProps {
   /** Opens the repository settings modal (profile menu). */
   /** Opens app settings; pass a section id to land there (account actions
    * use the Accounts section). */
-  onOpenSettings: (section?: 'accounts') => void;
+  onOpenSettings: (section?: 'accounts' | 'update') => void;
+  updateVersion: string | null;
   /** Opens the guide of the active menu; omitted where no menu is showing (home, settings). */
   onOpenHelp?: () => void;
 }
 
-export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp }: TitleBarProps) {
+export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp, updateVersion }: TitleBarProps) {
   const nativeControls = isMac && isTauri();
-  const { repository, openRepository, pickRepository, notify } = useRepository();
+  const { state, repository, openRepository, pickRepository, notify } = useRepository();
 
   const withWindow = async (action: (win: {
     minimize: () => void;
@@ -70,6 +72,8 @@ export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp }
   }, [winMenu]);
 
   const [repoMenuOpen, setRepoMenuOpen] = useState(false);
+  const [repoQuery, setRepoQuery] = useState('');
+  const repoSwitchRef = useRef<HTMLButtonElement>(null);
   const [recentRepos, setRecentRepos] = useState<Array<{ name: string; path: string }>>(
     () => {
       try {
@@ -83,13 +87,13 @@ export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp }
     },
   );
 
-  // Remember every repository as it gets opened (newest first, max 8).
+  // Remember repositories in opening order, including entries beyond the visible list.
   useEffect(() => {
     if (!repository) return;
     const entry = { name: repository.name, path: repository.localPath };
     const t = window.setTimeout(() => {
       setRecentRepos((prev) => {
-        const next = [entry, ...prev.filter((repo) => repo.path !== entry.path)].slice(0, 8);
+        const next = [entry, ...prev.filter((repo) => repo.path !== entry.path)];
         if (prev.length === next.length && prev.every((repo, i) => repo.path === next[i].path)) {
           return prev;
         }
@@ -115,7 +119,6 @@ export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp }
   const [profileOpen, setProfileOpen] = useState(false);
   const profileWrapRef = useRef<HTMLSpanElement | null>(null);
   const repoNavRef = useRef<HTMLElement | null>(null);
-  const repoMenuOpenRef = useRef(false);
   const [ghAccounts, setGhAccounts] = useState<GhAccount[]>([]);
   const activeAccount = ghAccounts.find((account) => account.active);
   const activeGh = activeAccount?.name ?? '';
@@ -241,21 +244,29 @@ export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp }
   // Click anywhere outside a dropdown closes it (capture phase wins over any
   // stacking-context quirk — overlays alone proved unreliable in the webview).
   useEffect(() => {
-    if (!profileOpen && !repoMenuOpenRef.current) return;
+    if (!profileOpen && !repoMenuOpen) return;
     const onDocMouseDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (profileOpen && profileWrapRef.current?.contains(target)) return;
-      if (repoMenuOpenRef.current && repoNavRef.current?.contains(target)) return;
+      if (repoMenuOpen && repoNavRef.current?.contains(target)) return;
       setProfileOpen(false);
       setRepoMenuOpen(false);
     };
     document.addEventListener('mousedown', onDocMouseDown, true);
     return () => document.removeEventListener('mousedown', onDocMouseDown, true);
-  }, [profileOpen]);
+  }, [profileOpen, repoMenuOpen]);
 
-  useEffect(() => {
-    repoMenuOpenRef.current = repoMenuOpen;
-  }, [repoMenuOpen]);
+  const history = new Map(recentRepos.map((repo) => [repo.path, repo]));
+  for (const path of state?.recent ?? []) {
+    if (history.has(path)) continue;
+    const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+    history.set(path, { name, path });
+  }
+  const normalize = (value: string) => value.toLowerCase().replace(/\\/g, '/');
+  const query = normalize(repoQuery.trim());
+  const matchingRepos = [...history.values()].filter(({ name, path }) =>
+    normalize(name).includes(query) || normalize(path).includes(query),
+  );
 
   const openRepoFromMenu = (path: string) => {
     setRepoMenuOpen(false);
@@ -312,9 +323,13 @@ export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp }
             type="button"
             className="title-bar__repo-switch"
             title="Switch repository"
-            aria-haspopup="menu"
+            ref={repoSwitchRef}
+            aria-controls={repoMenuOpen ? 'recent-repositories' : undefined}
             aria-expanded={repoMenuOpen}
-            onClick={() => setRepoMenuOpen((open) => !open)}
+            onClick={() => {
+              setRepoQuery('');
+              setRepoMenuOpen((open) => !open);
+            }}
           >
             <GitFork size={16} className="title-bar__repo-icon" strokeWidth={1.25} />
             {repository.organization && (
@@ -338,33 +353,60 @@ export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp }
             <>
               <div
                 className="repo-menu"
-                role="menu"
-                aria-label="Recent repositories"
-                onClick={() => setRepoMenuOpen(false)}
+                id="recent-repositories"
+                role="group"
+                aria-labelledby="recent-repositories-label"
+                data-no-drag
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape') return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setRepoMenuOpen(false);
+                  repoSwitchRef.current?.focus();
+                }}
               >
-                <p className="repo-menu__label">Recent repositories</p>
-                {recentRepos.length === 0 && (
-                  <p className="repo-menu__empty">No recent repositories yet</p>
-                )}
-                {recentRepos.map((repo) => (
-                  <button
-                    key={repo.path}
-                    type="button"
-                    role="menuitem"
-                    className={`repo-menu__item${repo.path === repository.localPath ? ' repo-menu__item--current' : ''}`}
-                    onClick={() => openRepoFromMenu(repo.path)}
-                  >
-                    <GitFork size={13} strokeWidth={1.25} />
-                    <span className="repo-menu__name">{repo.name}</span>
-                    <span className="repo-menu__path" title={repo.path}>
-                      {repo.path}
-                    </span>
-                  </button>
-                ))}
+                <p className="repo-menu__label" id="recent-repositories-label">Recent repositories</p>
+                <div className="repo-menu__search">
+                  <Search size={13} aria-hidden="true" />
+                  <input
+                    autoFocus
+                    type="search"
+                    aria-label="Search recent repositories"
+                    placeholder="Search by name or path"
+                    spellCheck={false}
+                    value={repoQuery}
+                    onChange={(event) => setRepoQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' || event.nativeEvent.isComposing || !matchingRepos[0]) return;
+                      event.preventDefault();
+                      openRepoFromMenu(matchingRepos[0].path);
+                    }}
+                  />
+                </div>
+                <div className="repo-menu__results">
+                  {matchingRepos.length === 0 && (
+                    <p className="repo-menu__empty" role="status">
+                      {history.size ? 'No matching repositories' : 'No recent repositories yet'}
+                    </p>
+                  )}
+                  {matchingRepos.map((repo) => (
+                    <button
+                      key={repo.path}
+                      type="button"
+                      className={`repo-menu__item${repo.path === repository.localPath ? ' repo-menu__item--current' : ''}`}
+                      onClick={() => openRepoFromMenu(repo.path)}
+                    >
+                      <GitFork size={13} strokeWidth={1.25} />
+                      <span className="repo-menu__name">{repo.name}</span>
+                      <span className="repo-menu__path" title={repo.path}>
+                        {repo.path}
+                      </span>
+                    </button>
+                  ))}
+                </div>
                 <div className="repo-menu__sep" />
                 <button
                   type="button"
-                  role="menuitem"
                   className="repo-menu__item"
                   onClick={() => {
                     setRepoMenuOpen(false);
@@ -531,6 +573,14 @@ export function TitleBar({ onOpenPalette, onGoHome, onOpenSettings, onOpenHelp }
       </div>
 
       <div className="title-bar__actions">
+        {updateVersion && (
+          <button type="button" className="title-bar__update"
+            title={`New version available: v${updateVersion}`}
+            aria-label={`New version available: v${updateVersion}`}
+            onClick={() => onOpenSettings('update')}>
+            <Download size={16} aria-hidden="true" />
+          </button>
+        )}
         {!nativeControls && <div className="title-bar__win-controls">
           <button
             type="button"

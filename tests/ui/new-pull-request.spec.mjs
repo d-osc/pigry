@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, pickPullRequestRef } from './backend.mjs';
 
 const COMPARISON = {
   baseOid: '1'.repeat(40), compareOid: '2'.repeat(40), baseOnly: 0, compareOnly: 2,
@@ -21,7 +21,7 @@ async function setup(page, comparison = COMPARISON) {
       if (cmd === 'get_branch_commits') {
         // main lacks the two newest commits, so those two are the pull request's commits
         const full = await invoke('get_commit_history', { includeRemotes: false });
-        return args.refName === 'main' ? { ...full, commits: full.commits.slice(2) } : full;
+        return /^refs\/(?:heads|remotes\/[^/]+)\/main$/.test(args.refName) ? { ...full, commits: full.commits.slice(2) } : full;
       }
       if (cmd === 'gh_pr_create') { window.__created.push(args); return 'https://github.com/acme-inc/platform/pull/99'; }
       return invoke(cmd, args);
@@ -35,11 +35,11 @@ async function setup(page, comparison = COMPARISON) {
 test('Open a pull request compares two branches and fills in the title', async ({ page }) => {
   await setup(page);
   // main is checked out, so there is nothing to compare until another branch is chosen
-  await expect(page.getByRole('combobox', { name: 'Base branch' })).toHaveValue('main');
+  await expect(page.getByRole('button', { name: 'Base branch', exact: true })).toHaveAttribute('data-value', 'refs/remotes/origin/main');
   await expect(page.locator('.npr-compare__status')).toContainText('Choose two different branches');
   await expect(page.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
 
-  await page.getByRole('combobox', { name: 'Compare branch' }).selectOption('feat/command-menu');
+  await pickPullRequestRef(page, 'Compare branch', 'feat/command-menu');
   await expect(page.locator('.npr-compare__status')).toContainText('2 commits, 2 files changed');
   await expect(page.locator('.npr-compare__status')).toContainText('+96');
   await expect(page.getByRole('textbox', { name: 'Pull request title' })).toHaveValue('Feat/command menu');
@@ -53,7 +53,7 @@ test('Open a pull request compares two branches and fills in the title', async (
 
 test('write the description with the toolbar, preview it, pick draft and add reviewers, assignees and labels', async ({ page }) => {
   await setup(page);
-  await page.getByRole('combobox', { name: 'Compare branch' }).selectOption('feat/command-menu');
+  await pickPullRequestRef(page, 'Compare branch', 'feat/command-menu');
   const title = page.getByRole('textbox', { name: 'Pull request title' });
   await title.fill('Add the command palette');
 
@@ -67,9 +67,9 @@ test('write the description with the toolbar, preview it, pick draft and add rev
   await page.getByRole('tab', { name: 'Write' }).click();
 
   // a title the user typed is kept when the branch changes
-  await page.getByRole('combobox', { name: 'Compare branch' }).selectOption('feat/graph-search');
+  await pickPullRequestRef(page, 'Compare branch', 'feat/graph-search');
   await expect(title).toHaveValue('Add the command palette');
-  await page.getByRole('combobox', { name: 'Compare branch' }).selectOption('feat/command-menu');
+  await pickPullRequestRef(page, 'Compare branch', 'feat/command-menu');
 
   const reviewers = page.getByRole('region', { name: 'Reviewers' });
   await reviewers.getByRole('textbox', { name: 'Add to reviewers' }).fill('alex');
@@ -101,10 +101,20 @@ test('write the description with the toolbar, preview it, pick draft and add rev
 
 test('a branch with nothing new cannot be opened as a pull request', async ({ page }) => {
   await setup(page, { ...COMPARISON, compareOnly: 0, files: [] });
-  await page.getByRole('combobox', { name: 'Compare branch' }).selectOption('feat/command-menu');
+  await pickPullRequestRef(page, 'Compare branch', 'feat/command-menu');
   await expect(page.locator('.npr-compare__status')).toContainText('anything to compare');
   await page.getByRole('textbox', { name: 'Pull request title' }).fill('Something');
   await expect(page.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('heading', { name: 'Open a pull request' })).toHaveCount(0);
+});
+
+test('searches tags on either side and previews changes without creating a pull request', async ({ page }) => {
+  await setup(page);
+  await pickPullRequestRef(page, 'Compare branch', 'v0.18.0', '18.0');
+  await pickPullRequestRef(page, 'Base branch', 'v0.1.0', '0.1.0');
+  await expect(page.locator('.npr-compare__status')).toContainText('2 commits, 2 files changed');
+  await expect(page.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => window.testBackend.calls.findLast(({ cmd }) => cmd === 'compare_branches')?.args))
+    .toMatchObject({ baseRef: 'refs/tags/v0.1.0', compareRef: 'refs/tags/v0.18.0' });
 });

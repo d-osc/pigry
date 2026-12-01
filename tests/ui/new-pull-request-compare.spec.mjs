@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, pickPullRequestRef } from './backend.mjs';
 
 const COMPARISON = {
   baseOid: '1'.repeat(40), compareOid: '2'.repeat(40), baseOnly: 1, compareOnly: 2,
@@ -35,7 +35,7 @@ async function setup(page, { conflicts = null } = {}) {
     bridge.invoke = async (cmd, args) => {
       if (cmd === 'get_branch_commits') {
         const full = await invoke('get_commit_history', { includeRemotes: false });
-        return args.refName === 'main' ? { ...full, commits: full.commits.slice(2) } : full;
+        return /^refs\/(?:heads|remotes\/[^/]+)\/main$/.test(args.refName) ? { ...full, commits: full.commits.slice(2) } : full;
       }
       if (cmd === 'pr_merge_conflicts') {
         window.testBackend.calls.push({ cmd, args });
@@ -52,7 +52,7 @@ async function setup(page, { conflicts = null } = {}) {
   await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: /^Pull requests$/ }) }).click();
   await page.getByRole('button', { name: 'New pull request' }).first().click();
   await expect(page.getByRole('heading', { name: 'Open a pull request' })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Compare branch' }).selectOption('feat/command-menu');
+  await pickPullRequestRef(page, 'Compare branch', 'feat/command-menu');
   await expect(page.locator('.npr-compare__status')).toContainText('2 commits');
 }
 

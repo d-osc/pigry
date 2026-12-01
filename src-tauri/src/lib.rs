@@ -345,6 +345,8 @@ pub fn run() {
             commands::remove_remote,
             commands::set_remote_url,
             commands::interactive_rebase,
+            commands::reset_commit,
+            commands::squash_commits,
             commands::start_commit_edit,
             commands::continue_commit_edit,
             commands::abort_rebase,

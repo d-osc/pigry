@@ -2,7 +2,7 @@ import type { MenuGuide } from '../menuGuides.types.ts';
 
 export type GitGuideId =
   | 'working-changes' | 'push-commits' | 'pull-commits' | 'merge-branch' | 'merge-conflicts' | 'compare-branch' | 'stashes'
-  | 'cherry-pick' | 'revert-commit' | 'duplicate-commit' | 'edit-commit' | 'rebase-branch';
+  | 'cherry-pick' | 'revert-commit' | 'duplicate-commit' | 'edit-commit' | 'squash-commit' | 'reset-commit' | 'rebase-branch';
 
 /** Guides for the menus that work with local git: changes, syncing, merging and rewriting history. */
 export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
@@ -116,7 +116,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
   "merge-branch": {
     summary: "Merge another branch into the one you have checked out, choosing how the history is recorded, and resolve conflicts.",
     overview: [
-      "Pick a Source branch and a Strategy. The merge is applied to the branch you have checked out (shown at the top). Pigry previews the commits and files that will come in before you merge.",
+      "Search for the target and source branches, then choose a strategy. Selecting a target checks it out. Pigry previews the incoming commits and files before the merge.",
       "When two branches changed the same lines the merge stops with conflicts and a conflict editor opens right below: pick each file, choose what to keep in every conflict, then press Commit merge.",
     ],
     features: [
@@ -127,8 +127,8 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
       { title: "Abort", text: "Stops the merge and restores the branch to how it was before; your choices are discarded." },
     ],
     tutorial: [
-      { title: "Check out the target", text: "Make sure the branch that should receive the changes is checked out." },
-      { title: "Choose the source", text: "Select the Source branch and look at the commit list." },
+      { title: "Check out the target", text: "Choose the branch that should receive the changes in Target branch." },
+      { title: "Choose the source", text: "Choose Source branch and review the Commits and Files changed tabs. Click a file to see its diff." },
       { title: "Choose a strategy", text: "no-ff for a merge commit, ff for a straight line, squash for one tidy commit." },
       { title: "Merge", text: "Press merge. If conflicts appear, resolve every file in the conflict editor — the progress bar shows how many are left." },
       { title: "Finish", text: "Press Commit merge: Pigry writes and stages every resolved file and creates the merge commit." },
@@ -143,7 +143,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
       "Abort merge discards the half-done resolution work; save what you need first.",
     ],
     agents: { default: "merge-branch", base: "merge-conflict-helper" },
-    shots: [{ file: "merge-branch.jpg", caption: "The source branch and strategy selectors, the incoming commits and the diff of the selected file." }],
+    shots: [{ file: "merge-branch.jpg", caption: "The target and source branch pickers, merge strategy and tabs for incoming changes." }],
   },
 
   "merge-conflicts": {
@@ -342,6 +342,67 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
     ],
     agents: { default: "duplicate-commit", base: "transfer-check" },
     shots: [{ file: "duplicate-commit.jpg", caption: "Source and destination branch selectors, the source commits with their eligibility, and the selected commit's files." }],
+  },
+
+  "reset-commit": {
+    summary: "Move the checked-out branch to a selected commit with Soft, Mixed or Hard reset.",
+    overview: [
+      "Reset changes where your local branch points. Pick a commit on the branch and review the reset before applying it.",
+      "Soft preserves the index and working files. Mixed unstages changes while preserving working files. Hard restores tracked files to the selected commit.",
+    ],
+    features: [
+      { title: "Search", text: "Find a commit by message, SHA or author." },
+      { title: "Filters", text: "Narrow the list by author or date, and choose the sort order." },
+      { title: "Compare", text: "Expand a commit and click one of its changed files to inspect the diff." },
+      { title: "Review reset", text: "Check the branch, target and mode before confirming." },
+    ],
+    tutorial: [
+      { title: "Check out the branch", text: "Open the branch you want to reset." },
+      { title: "Choose a target", text: "Select the commit that should become the branch tip." },
+      { title: "Pick a mode", text: "Choose Soft, Mixed or Hard based on which local changes you want to keep." },
+      { title: "Review and confirm", text: "Check the target and the mode, then press Confirm reset." },
+    ],
+    tips: [
+      "Use Mixed when you want to keep edits and choose what to stage again.",
+      "Use the diff to verify the selected commit before resetting.",
+    ],
+    cautions: [
+      "Hard can discard uncommitted changes and remove untracked paths in the way of tracked files.",
+      "Resetting to an older commit rewrites the branch history. Coordinate with collaborators if the affected commits were pushed.",
+    ],
+    agents: { default: "reset-commit", base: "reset-reviewer" },
+    shots: [{ file: "reset-commit.jpg", caption: "The selected reset target, reset mode and review controls." }],
+  },
+
+  "squash-commit": {
+    summary: "Combine selected commits on the checked-out branch into one commit.",
+    overview: [
+      "Check any two or more commits above the latest merge on your current branch. Pigry moves their changes together at the oldest checked commit and replays unchecked commits in order.",
+      "Pigry updates the branch only if every change applies and the final files match the original tip.",
+    ],
+    features: [
+      { title: "Checkboxes", text: "Check each commit you want to combine." },
+      { title: "Commit details", text: "Expand a commit to read its details and open a changed file in the Split or Unified diff." },
+      { title: "Search", text: "Filter by message, SHA, or author while keeping your selection." },
+      { title: "More commits", text: "Use Show more to display the next batch." },
+      { title: "Commit message", text: "Edit the proposed message before confirming." },
+    ],
+    tutorial: [
+      { title: "Open Squash Commit", text: "Check out the branch you want to tidy up." },
+      { title: "Select commits", text: "Check at least two commits that belong together." },
+      { title: "Review", text: "Press Squash selected commits and edit the new message." },
+      { title: "Confirm", text: "Press Confirm squash, then review the rewritten history in Commit graph." },
+    ],
+    tips: [
+      "Select commits that describe one change so the combined message is easy to review.",
+      "Try adjacent commits if a selection depends on an unchecked commit between them.",
+    ],
+    cautions: [
+      "Squashing rewrites commit IDs from the oldest selected commit through the branch tip.",
+      "Coordinate with collaborators before rewriting history they already use.",
+    ],
+    agents: { default: "squash-commit", base: "squash-reviewer" },
+    shots: [{ file: "squash-commit.jpg", caption: "The squash checklist and confirmation with a combined commit message." }],
   },
 
   "edit-commit": {

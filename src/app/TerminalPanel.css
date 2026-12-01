@@ -58,7 +58,6 @@
   color: var(--text-secondary);
   cursor: pointer;
   border-bottom: 2px solid transparent;
-  user-select: none;
 }
 
 .terminal-panel__tab:hover {

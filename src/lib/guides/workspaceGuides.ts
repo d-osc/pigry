@@ -1,7 +1,7 @@
 import type { MenuGuide } from '../menuGuides.types.ts';
 
 /** Guides for the menus where files, designs and tests are made: Explorer, Diagram, Design, Board, E2E Testing, Reports, Copilot. */
-export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawing' | 'model3d' | 'gameengine' | 'videoeditor' | 'audioeditor' | 'sheet' | 'docs' | 'slides' | 'notes' | 'api' | 'board' | 'e2e' | 'reports' | 'ai-agent' | 'extensions', MenuGuide> = {
+export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawing' | 'model3d' | 'gameengine' | 'the-movie' | 'videoeditor' | 'audioeditor' | 'sheet' | 'docs' | 'slides' | 'notes' | 'api' | 'board' | 'e2e' | 'reports' | 'ai-agent' | 'extensions', MenuGuide> = {
   extensions: {
     summary: "The Extension Store: search the packs of agents and skills Pigry offers and install them. What you installed is managed in Settings.",
     overview: [
@@ -294,6 +294,38 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
     shots: [{ file: "gameengine.jpg", caption: "The Game Engine editor: Scene and FileSystem docks, the 3D viewport with the selected node, the Output panel, and the Inspector with the node's properties." }],
   },
 
+  "the-movie": {
+    summary: "Plan a film or series and turn its shot list into an editable video timeline.",
+    overview: [
+      "Create a Movie with a three-act structure or a Series with a reusable reference library and an episode breakdown.",
+      "The seven steps link the story, references, shot list and imported media. Open an animatic or rough cut in Video Editor to finish the timeline.",
+    ],
+    features: [
+      { title: "Story Bible", text: "Write the logline, treatment and art direction. Define acts for a film or episode arcs, hooks and endings for a series." },
+      { title: "Visual identity", text: "Attach and lock character and environment sheets, then link them to shots." },
+      { title: "Script and shots", text: "Track scene, duration, camera, action, dialogue and sound cues for each shot." },
+      { title: "Keyframes and motion", text: "Copy per-shot prompts, import stills and takes, approve a keyframe and choose a take." },
+      { title: "Voice and sound", text: "Attach voice, lip-sync, effects and music by shot." },
+      { title: "Video Editor", text: "Open an animatic or rough cut for a scene, episode or all shots within the timeline limit." },
+    ],
+    tutorial: [
+      { title: "Create", text: "Choose the title and production format." },
+      { title: "Define", text: "Write the Story Bible, then add and lock visual references." },
+      { title: "Plan", text: "Write the script, add shots and attach their reference sheets." },
+      { title: "Produce", text: "Import generated or recorded media and review each shot." },
+      { title: "Assemble", text: "Open the rough cut in Video Editor to edit, grade and export." },
+    ],
+    tips: [
+      "Review the animatic using approved stills and guide dialogue before producing the motion takes.",
+      "Mark steps reviewed as you complete production checks, then save the production.",
+    ],
+    cautions: [
+      "Imports accept supported files up to 20 MB. Media generation and lip-sync assets come from your production tools.",
+      "Video Editor has a 15-minute timeline limit. Assemble longer projects scene by scene or episode by episode.",
+    ],
+    agents: { default: "the-movie", base: "film-director" },
+    shots: [{ file: "the-movie.jpg", caption: "A production with its seven workflow steps and the Story Bible open." }],
+  },
   videoeditor: {
     summary: "Edit videos the CapCut way — a multi-track timeline with clips, text and captions, stickers, filters, effects, transitions, keyframes and music — and export them as WebM.",
     overview: [

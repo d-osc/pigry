@@ -1737,3 +1737,120 @@ fn unpushed_actions_refuse_pushed_commits_stale_heads_and_rebases() {
     git_cli(&dir, &["rebase", "--abort"]);
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn squash_commits_keeps_unchecked_commits_and_the_final_tree() {
+    use crate::gitcli::run_git;
+    let dir = edit_commit_fixture("squash-selection");
+    let root = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+    for name in ["Keep middle", "Combine this", "Keep tip"] {
+        fs::write(dir.join(name), format!("{name}\n")).unwrap();
+        git_cli(&dir, &["add", "."]);
+        git_cli(&dir, &["commit", "-m", name]);
+    }
+    let tip = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+    let third = run_git(&dir, &["rev-parse", "HEAD^"]).unwrap();
+    let tree = run_git(&dir, &["rev-parse", "HEAD^{tree}"]).unwrap();
+    let selected = [third, root.clone()];
+    assert!(super::squash_commits(&dir, "main", &root, &selected, "Combined").is_err());
+    super::squash_commits(&dir, "main", &tip, &selected, "Combined").unwrap();
+
+    assert_eq!(run_git(&dir, &["log", "--format=%s"]).unwrap().lines().collect::<Vec<_>>(),
+               ["Keep tip", "Keep middle", "Combined"]);
+    assert_eq!(run_git(&dir, &["rev-parse", "HEAD^{tree}"]).unwrap(), tree);
+    assert!(run_git(&dir, &["status", "--porcelain=v1"]).unwrap().is_empty());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn squash_commits_leaves_the_branch_intact_if_regrouping_conflicts() {
+    use crate::gitcli::run_git;
+    let dir = edit_commit_fixture("squash-conflict");
+    let root = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+    for content in ["first edit", "dependent edit"] {
+        fs::write(dir.join("base.txt"), format!("{content}\n")).unwrap();
+        git_cli(&dir, &["add", "base.txt"]);
+        git_cli(&dir, &["commit", "-m", content]);
+    }
+    let tip = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+    let error = super::squash_commits(&dir, "main", &tip, &[tip.clone(), root], "Combined").unwrap_err();
+    assert!(error.contains("conflicts after regrouping"));
+    assert_eq!(run_git(&dir, &["rev-parse", "HEAD"]).unwrap(), tip);
+    assert!(run_git(&dir, &["status", "--porcelain=v1"]).unwrap().is_empty());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn reviewed_merge_rejects_updated_source_and_checks_out_only_the_reviewed_target() {
+    use crate::gitcli::run_git;
+    let dir = edit_commit_fixture("reviewed-merge");
+    git_cli(&dir, &["checkout", "-b", "feature"]);
+    fs::write(dir.join("feature.txt"), "feature\n").unwrap();
+    git_cli(&dir, &["add", "feature.txt"]);
+    git_cli(&dir, &["commit", "-m", "Feature"]);
+    git_cli(&dir, &["checkout", "main"]);
+    let source = "refs/heads/feature";
+    let preview = super::merge_preview(&dir, source).unwrap();
+    let mut review = super::MergeReview {
+        target_ref: "refs/heads/main".into(),
+        target_oid: preview.target_oid.clone(),
+        source_oid: preview.base_oid,
+    };
+    assert!(super::merge_reviewed_branch(&dir, source, "ff", Some(&review)).unwrap_err().contains("changed"));
+    review.source_oid = preview.source_oid.clone();
+    git_cli(&dir, &["checkout", "-b", "other"]);
+    assert!(super::merge_reviewed_branch(&dir, source, "ff", Some(&review)).unwrap_err().contains("changed"));
+    assert_eq!(run_git(&dir, &["rev-parse", "HEAD"]).unwrap(), preview.target_oid);
+
+    git_cli(&dir, &["checkout", "main"]);
+    super::merge_reviewed_branch(&dir, source, "ff", Some(&review)).unwrap();
+    assert_eq!(run_git(&dir, &["rev-parse", "HEAD"]).unwrap(), preview.source_oid);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn squash_merge_conflicts_are_detected_without_merge_head() {
+    let dir = edit_commit_fixture("squash-merge-conflicts");
+    git_cli(&dir, &["branch", "source"]);
+    fs::write(dir.join("base.txt"), "main\n").unwrap();
+    git_cli(&dir, &["commit", "-am", "Main edit"]);
+    git_cli(&dir, &["checkout", "source"]);
+    fs::write(dir.join("base.txt"), "source\n").unwrap();
+    git_cli(&dir, &["commit", "-am", "Source edit"]);
+    git_cli(&dir, &["checkout", "main"]);
+    let head = crate::gitcli::run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+
+    assert!(super::merge_branch(&dir, "source", "squash").unwrap_err().contains("CONFLICT"));
+    let status = super::merge_status(&dir).unwrap();
+    assert!(status.in_progress && status.squash);
+    assert_eq!(status.conflicted, ["base.txt"]);
+    assert!(!dir.join(".git/MERGE_HEAD").exists());
+    super::conflict_resolve_file(&dir, "base.txt", Some("theirs"), None).unwrap();
+    assert!(!super::merge_status(&dir).unwrap().in_progress);
+    assert_eq!(crate::gitcli::run_git(&dir, &["rev-parse", "HEAD"]).unwrap(), head);
+    assert_eq!(crate::gitcli::run_git(&dir, &["show", ":base.txt"]).unwrap(), "source");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn reset_commit_applies_each_mode_and_checks_the_reviewed_branch() {
+    use crate::gitcli::run_git;
+
+    for mode in ["soft", "mixed", "hard"] {
+        let dir = edit_commit_fixture(&format!("reset-{mode}"));
+        let target = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+        fs::write(dir.join("base.txt"), "committed\n").unwrap();
+        git_cli(&dir, &["commit", "-am", "New commit"]);
+        let head = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+        fs::write(dir.join("base.txt"), "local edit\n").unwrap();
+
+        assert!(super::reset_commit(&dir, "other", &head, &target, mode).is_err());
+        assert!(super::reset_commit(&dir, "main", &target, &target, mode).is_err());
+        super::reset_commit(&dir, "main", &head, &target, mode).unwrap();
+
+        assert_eq!(run_git(&dir, &["rev-parse", "HEAD"]).unwrap(), target);
+        assert_eq!(run_git(&dir, &["show", ":base.txt"]).unwrap(), if mode == "soft" { "committed" } else { "base" });
+        assert_eq!(fs::read_to_string(dir.join("base.txt")).unwrap().trim(), if mode == "hard" { "base" } else { "local edit" });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

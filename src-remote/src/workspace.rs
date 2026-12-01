@@ -158,10 +158,11 @@ fn run(root: &PathBuf, method: &str, params: &Value) -> Result<Value> {
             )?;
         }
         "merge_branch" => {
-            ops::merge_branch(
+            ops::merge_reviewed_branch(
                 root,
                 string!("branch"),
                 optional!("strategy").unwrap_or("ff"),
+                arg::<Option<ops::MergeReview>>(params, "review")?.as_ref(),
             )?;
             if ops::has_conflicts(root).unwrap_or(false) {
                 return Err(
@@ -181,6 +182,12 @@ fn run(root: &PathBuf, method: &str, params: &Value) -> Result<Value> {
         }
         "abort_rebase" => {
             ops::abort_rebase(root)?;
+        }
+        "reset_commit" => {
+            ops::reset_commit(root, string!("branch"), string!("headOid"), string!("target"), string!("mode"))?
+        }
+        "squash_commits" => {
+            ops::squash_commits(root, string!("branch"), string!("headOid"), list!(String, "oids"), string!("message"))?
         }
         "start_commit_edit" => {
             ops::start_commit_edit(root, string!("branch"), string!("headOid"), string!("oid"))?

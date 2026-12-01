@@ -826,3 +826,15 @@
 .imp__status--conflict { color: var(--warning, #d9974e); }
 .imp__notes, .imp__report { margin: 8px 0 0; padding-left: 18px; font-size: var(--fs-2xs); color: var(--text-muted); line-height: 1.5; }
 .imp__report { color: var(--text-secondary); }
+
+.app-settings__update-toggle {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.app-settings__update-toggle-text {
+  display: grid;
+  gap: 4px;
+}

@@ -105,6 +105,7 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
           case 'get_app_state': return workspace ?? (opened ? state : { ...state, repository: null, activePath: null });
           case 'get_launch_folder': return null;
           case 'open_repository': case 'pick_repository': workspace = null; opened = true; return state;
+          case 'plugin:updater|check': return null;
           case 'refresh': return structuredClone(workspace ?? state);
           case 'stage_paths':
             state.repository.files = state.repository.files.map(file => ({ ...file, id: `${file.path}:staged`, staged: true }));
@@ -289,4 +290,10 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
 export async function openFixture(page) {
   await page.goto('/');
   await page.locator('.home__recent-item').first().click();
+}
+
+export async function pickPullRequestRef(page, label, name, query = name) {
+  await page.locator('.npr-compare').getByRole('button', { name: label, exact: true }).click();
+  await page.getByRole('combobox', { name: `Search ${label.toLowerCase()}` }).fill(query);
+  await page.getByRole('listbox', { name: label, exact: true }).getByRole('option').filter({ hasText: name }).click();
 }

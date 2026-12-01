@@ -55,7 +55,7 @@ export function ConflictResolver({
   abortWarning: string;
   busy: boolean;
   onComplete: (resolutions: ConflictFileResolution[]) => void;
-  onAbort: () => void;
+  onAbort?: () => void;
 }) {
   const parsed = useMemo(
     () => new Map(files.map(file => [file.path, file.merged === null ? null : parseConflicts(file.merged)])),
@@ -122,7 +122,7 @@ export function ConflictResolver({
           <span className="mc-progress"><span style={{ width: `${total ? Math.round((resolvedCount / total) * 100) : 100}%` }} /></span>
           <small>{resolvedCount === total ? 'All files resolved' : `${resolvedCount} of ${total} file${total === 1 ? '' : 's'} resolved`}</small>
         </div>
-        {confirmAbort ? (
+        {confirmAbort && onAbort ? (
           <span className="mc-confirm" role="alert">
             {abortWarning}
             <button type="button" className="mc-btn mc-btn--danger" disabled={busy} onClick={onAbort}>Abort {abortName}</button>
@@ -130,9 +130,11 @@ export function ConflictResolver({
           </span>
         ) : (
           <span className="mc-banner__actions">
-            <button type="button" className="mc-btn" disabled={busy} onClick={() => setConfirmAbort(true)}>
-              <X size={13} /> Abort
-            </button>
+            {onAbort && (
+              <button type="button" className="mc-btn" disabled={busy} onClick={() => setConfirmAbort(true)}>
+                <X size={13} /> Abort
+              </button>
+            )}
             <button
               type="button"
               className="mc-btn mc-btn--primary"

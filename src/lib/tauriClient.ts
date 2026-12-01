@@ -145,6 +145,16 @@ export async function getBranchCommits(refName: string, firstParent?: boolean): 
   return invoke('get_branch_commits', { refName, firstParent });
 }
 
+export type ResetMode = 'soft' | 'mixed' | 'hard';
+
+export async function resetCommit(branch: string, headOid: string, target: string, mode: ResetMode): Promise<AppStatePayload> {
+  return invoke('reset_commit', { branch, headOid, target, mode });
+}
+
+export async function squashCommits(branch: string, headOid: string, oids: string[], message: string): Promise<AppStatePayload> {
+  return invoke('squash_commits', { branch, headOid, oids, message });
+}
+
 export async function startCommitEdit(branch: string, headOid: string, oid: string): Promise<AppStatePayload> {
   return invoke('start_commit_edit', { branch, headOid, oid });
 }
@@ -1390,8 +1400,9 @@ export async function prMergeResolved(
 export async function mergeBranch(
   branch: string,
   strategy?: string,
+  review?: { targetRef: string; targetOid: string; sourceOid: string },
 ): Promise<AppStatePayload> {
-  return invoke('merge_branch', { branch, strategy: strategy ?? null });
+  return invoke('merge_branch', { branch, strategy: strategy ?? null, review: review ?? null });
 }
 
 export async function mergeAbort(): Promise<AppStatePayload> {
@@ -1400,6 +1411,7 @@ export async function mergeAbort(): Promise<AppStatePayload> {
 
 export interface MergeStatusInfo {
   inProgress: boolean;
+  squash?: boolean;
   conflicted: string[];
 }
 
@@ -1466,6 +1478,9 @@ export async function mergeFileVersions(
 }
 
 export interface MergePreview {
+  baseOid: string;
+  targetOid: string;
+  sourceOid: string;
   upToDate: boolean;
   commits: MergePreviewCommit[];
   files: MergePreviewFile[];

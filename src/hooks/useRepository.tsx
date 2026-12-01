@@ -61,6 +61,8 @@ export interface RepositoryContextValue {
   cloneRepo: (url: string, target: string) => Promise<boolean | void>;
   rebaseOnto: (base: string) => Promise<boolean | void>;
   interactiveRebase: (base: string, steps: RebaseStep[]) => Promise<boolean | void>;
+  resetCommit: (branch: string, headOid: string, target: string, mode: client.ResetMode) => Promise<boolean>;
+  squashCommits: (branch: string, headOid: string, oids: string[], message: string) => Promise<boolean>;
   startCommitEdit: (branch: string, headOid: string, oid: string) => Promise<boolean>;
   continueCommitEdit: () => Promise<boolean>;
   abortRebase: () => Promise<boolean | void>;
@@ -295,6 +297,10 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
           (p) => p,
           `Rebase applied: ${steps.length} commit${steps.length === 1 ? '' : 's'} replayed`,
         ),
+      resetCommit: (branch, headOid, target, mode) =>
+        run(() => client.resetCommit(branch, headOid, target, mode), (payload) => payload, `Reset ${branch} to ${target.slice(0, 7)}`),
+      squashCommits: (branch, headOid, oids, message) =>
+        run(() => client.squashCommits(branch, headOid, oids, message), (payload) => payload, 'Commits squashed'),
       startCommitEdit: (branch, headOid, oid) =>
         run(() => client.startCommitEdit(branch, headOid, oid), (payload) => payload),
       continueCommitEdit: () =>

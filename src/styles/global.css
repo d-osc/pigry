@@ -22,10 +22,10 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow: hidden;
-  user-select: none;
+  user-select: text;
 }
 
-/* Text inputs and editors opt back into selection */
+/* Keep text entry selectable inside surfaces with custom drag behavior. */
 input,
 textarea,
 [role='textbox'],
@@ -34,6 +34,7 @@ textarea,
 }
 
 button {
+  user-select: text;
   font: inherit;
   color: inherit;
   background: none;

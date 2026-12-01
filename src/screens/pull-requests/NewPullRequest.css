@@ -47,23 +47,8 @@
   color: var(--text-muted);
 }
 
-.npr-compare label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
-}
-
-.npr-compare select {
-  height: 28px;
+.npr-compare .ref-combobox {
   max-width: 220px;
-  padding: 0 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg-code);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
 }
 
 .npr-compare__arrow {

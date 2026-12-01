@@ -1,3 +1,4 @@
+import { useAppUpdate } from '../hooks/useAppUpdate';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TitleBar } from './TitleBar';
 import { HelpDialog } from './HelpDialog';
@@ -33,6 +34,8 @@ const StashesScreen = lazy(() => import('../screens/stashes/StashesScreen').then
 const RevertCommitScreen = lazy(() => import('../screens/revert-commit/RevertCommitScreen').then((module) => ({ default: module.RevertCommitScreen })));
 const CherryPickScreen = lazy(() => import('../screens/cherry-pick/CherryPickScreen').then((module) => ({ default: module.CherryPickScreen })));
 const DuplicateCommitScreen = lazy(() => import('../screens/duplicate-commit/DuplicateCommitScreen').then((module) => ({ default: module.DuplicateCommitScreen })));
+const ResetCommitScreen = lazy(() => import('../screens/reset-commit/ResetCommitScreen').then((module) => ({ default: module.ResetCommitScreen })));
+const SquashCommitScreen = lazy(() => import('../screens/squash-commit/SquashCommitScreen').then((module) => ({ default: module.SquashCommitScreen })));
 const EditCommitScreen = lazy(() => import('../screens/edit-commit/EditCommitScreen').then((module) => ({ default: module.EditCommitScreen })));
 const BranchesScreen = lazy(() => import('../screens/branches/BranchesScreen').then((module) => ({ default: module.BranchesScreen })));
 const WorkingChangesScreen = lazy(() => import('../screens/working-changes/WorkingChangesScreen').then((module) => ({ default: module.WorkingChangesScreen })));
@@ -46,6 +49,7 @@ const NotesScreen = lazy(() => import('../extensions/notes/NotesScreen').then((m
 const ApiScreen = lazy(() => import('../extensions/api/ApiScreen').then((module) => ({ default: module.ApiScreen })));
 const SheetScreen = lazy(() => import('../extensions/sheet/SheetScreen').then((module) => ({ default: module.SheetScreen })));
 const AudioScreen = lazy(() => import('../extensions/audioeditor/AudioScreen').then((module) => ({ default: module.AudioScreen })));
+const MovieScreen = lazy(() => import('../extensions/movie/MovieScreen').then((module) => ({ default: module.MovieScreen })));
 const VideoScreen = lazy(() => import('../extensions/videoeditor/VideoScreen').then((module) => ({ default: module.VideoScreen })));
 const GameScreen = lazy(() => import('../extensions/gameengine/GameScreen').then((module) => ({ default: module.GameScreen })));
 const Model3DScreen = lazy(() => import('../extensions/model3d/Model3DScreen').then((module) => ({ default: module.Model3DScreen })));
@@ -266,6 +270,10 @@ function renderScreen(
       return <RevertCommitScreen />;
     case 'duplicate-commit':
       return <DuplicateCommitScreen />;
+    case 'reset-commit':
+      return <ResetCommitScreen />;
+    case 'squash-commit':
+      return <SquashCommitScreen />;
     case 'edit-commit':
       return <EditCommitScreen />;
     case 'branches':
@@ -303,6 +311,8 @@ function renderScreen(
       return <Model3DScreen />;
     case 'gameengine':
       return <GameScreen />;
+    case 'the-movie':
+      return <MovieScreen />;
     case 'videoeditor':
       return <VideoScreen />;
     case 'audioeditor':
@@ -340,6 +350,7 @@ function renderScreen(
 
 function AppShellInner() {
   useExternalLinks();
+  const appUpdate = useAppUpdate();
   const [screen, setScreen] = useState<NavId>(() => {
     try {
       const stored = localStorage.getItem('pigry:default-screen');
@@ -354,7 +365,7 @@ function AppShellInner() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [visitedAgentScreens, setVisitedAgentScreens] = useState<NavId[]>([]);
-  const keepAgentScreen = screen === 'explorer' || screen === 'ai-agent' || screen === 'commit-graph' || screen === 'diagram' || screen === 'design' || screen === 'drawing' || screen === 'model3d' || screen === 'gameengine' || screen === 'videoeditor' || screen === 'audioeditor' || screen === 'sheet' || screen === 'docs' || screen === 'slides' || screen === 'notes' || screen === 'api' || screen === 'board' || screen === 'e2e';
+  const keepAgentScreen = screen === 'the-movie' || screen === 'explorer' || screen === 'ai-agent' || screen === 'commit-graph' || screen === 'diagram' || screen === 'design' || screen === 'drawing' || screen === 'model3d' || screen === 'gameengine' || screen === 'videoeditor' || screen === 'audioeditor' || screen === 'sheet' || screen === 'docs' || screen === 'slides' || screen === 'notes' || screen === 'api' || screen === 'board' || screen === 'e2e';
   // Adjusting state while rendering (not in an effect) keeps visited screens mounted without a cascading render.
   if (keepAgentScreen && !visitedAgentScreens.includes(screen)) setVisitedAgentScreens([...visitedAgentScreens, screen]);
   // Section the settings page should open on (null = default). Set by
@@ -741,6 +752,7 @@ function AppShellInner() {
   return (
     <div className="app-shell">
       <TitleBar
+        updateVersion={appUpdate.version}
         onGoHome={() => {
           setHomeWorkspace('local');
           setShowHome(true);
@@ -763,6 +775,7 @@ function AppShellInner() {
         // body from wherever it was opened (workspace or Home picker).
         <main className="app-shell__workspace app-shell__workspace--full">
           <AppSettingsScreen
+            appUpdate={appUpdate}
             key={settingsSection ?? 'default'}
             initialSection={settingsSection ?? undefined}
             onBack={() => {

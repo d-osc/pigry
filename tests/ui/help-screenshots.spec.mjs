@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { demoTree } from '../../src/lib/demoWorkspace.ts';
 import { workspaceNav } from '../../src/app/navigation.ts';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, pickPullRequestRef } from './backend.mjs';
 import { SPEC_FAIL, SPEC_PASS, installE2eEnvironment, installTestBrowser } from './e2e-helpers.mjs';
 import { GH_MOCKS } from './help-fixtures.mjs';
 
@@ -29,6 +29,12 @@ const PREPARE = {
   explorer: async (page) => { await click(page, page.getByText('package.json', { exact: true })); },
   diagram: async (page) => { await page.evaluate(() => window.__help.run('diagram_open', { name: 'checkout-flow' })); await quiet(page.locator('.dgm__svg').waitFor({ timeout: 4000 })); },
   design: async (page) => { await page.evaluate(() => window.__help.run('design_open', { name: 'login-screen' })); await quiet(page.locator('.dsg__svg, .dsg__stage, svg').first().waitFor({ timeout: 4000 })); await click(page, page.getByRole('button', { name: /fit/i })); },
+  'the-movie': async (page) => {
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill('The Last Signal');
+    await page.getByRole('button', { name: 'Create production' }).click();
+    await page.getByRole('textbox', { name: 'Logline' }).fill('A radio technician follows a voice calling from a station that closed thirty years ago.');
+    await page.getByRole('textbox', { name: 'Art direction' }).fill('Rain-soaked streets, amber practical lights, blue shadows and restrained camera movement.');
+  },
   videoeditor: async (page) => { await page.evaluate(() => window.__help.run('video_open', { name: 'launch-teaser' })); await quiet(page.locator('canvas[aria-label="Video preview"]').waitFor({ timeout: 4000 })); await page.waitForTimeout(800); await click(page, page.getByRole('button', { name: /^text clip/ }).first()); await quiet(page.getByLabel('Ruler').click({ position: { x: 222, y: 12 }, timeout: 2500 })); await page.waitForTimeout(700); },
   sheet: async (page) => { await page.evaluate(() => window.__help.run('sheet_open', { name: 'sales-2026', cell: 'F2:F13' })); await quiet(page.locator('canvas[aria-label="Spreadsheet grid"]').waitFor({ timeout: 4000 })); await page.waitForTimeout(900); },
   docs: async (page) => { await page.evaluate(() => window.__help.run('docs_open', { name: 'launch-proposal' })); await quiet(page.getByTestId('docs-surface').locator('[data-style="title"]').waitFor({ timeout: 4000 })); await page.waitForTimeout(700); await click(page, page.getByTestId('comment-card')); await page.waitForTimeout(400); },
@@ -66,12 +72,24 @@ const PREPARE = {
   'working-changes': async (page) => { await click(page, page.getByText('fixture.txt', { exact: false })); },
   'push-commits': async (page) => { await click(page, page.getByText('feat: add keyboard-first command palette')); },
   'pull-commits': async (page) => { await click(page, page.getByText('feat: highlight matching commits in graph')); },
-  'merge-branch': async (page) => { await quiet(page.getByRole('combobox', { name: 'Source branch' }).selectOption({ index: 1 }, { timeout: 2500 })); },
+  'merge-branch': async (page) => {
+    await click(page, page.locator('.merge-branch-page').getByRole('button', { name: 'Source branch', exact: true }));
+  },
   'compare-branch': async (page) => {
     await click(page, page.locator('.compare-branch__controls').getByRole('button', { name: 'Compare branch', exact: true }));
     await quiet(page.getByRole('combobox', { name: 'Search compare branch' }).fill('origin/feat/graph-search', { timeout: 2500 }));
     await quiet(page.keyboard.press('Enter'));
     await click(page, page.getByRole('button', { name: /commands\.ts/ }));
+  },
+  'reset-commit': async (page) => {
+    await page.getByRole('list', { name: 'Reset targets' }).getByRole('button').nth(1).click();
+    await page.getByRole('button', { name: 'Review reset' }).click();
+  },
+  'squash-commit': async (page) => {
+    const commits = page.getByRole('list', { name: 'Commits to squash' }).getByRole('checkbox');
+    await commits.nth(0).check();
+    await commits.nth(1).check();
+    await page.getByRole('button', { name: 'Squash selected commits' }).click();
   },
   'cherry-pick': async (page) => { await click(page, page.locator('.cherry__row')); },
   'revert-commit': async (page) => { await click(page, page.locator('.cherry__row')); },
@@ -110,11 +128,23 @@ test('capture one screenshot per workspace menu', async ({ page }) => {
     const invoke = bridge.invoke;
     bridge.invoke = async (cmd, args) => {
       if (cmd === 'read_worktree_file' && reports[args.path] !== undefined) return { path: args.path, content: reports[args.path], binary: false, tooLarge: false, language: 'markdown' };
+      if (cmd === 'merge_preview') {
+        const history = await invoke('get_commit_history', { includeRemotes: false });
+        const [target, source, base] = history.commits;
+        return {
+          targetOid: target.oid, sourceOid: source.oid, baseOid: base.oid, upToDate: false,
+          commits: [source], files: [{ status: 'M', path: 'src/components/command-menu.tsx', additions: 42, deletions: 6 }],
+        };
+      }
+      if (cmd === 'get_branch_commits' && window.__squashShot) {
+        const full = await invoke('get_commit_history', { includeRemotes: false });
+        return { ...full, commits: full.commits.slice(1) };
+      }
       if (cmd === 'get_branch_commits' && window.__rebaseShot) {
         const full = await invoke('get_commit_history', { includeRemotes: false });
         return { ...full, commits: full.commits.slice(6) };
       }
-      if (cmd === 'get_branch_commits' && window.__prShot && args.refName === 'main') {
+      if (cmd === 'get_branch_commits' && window.__prShot && /^refs\/(?:heads|remotes\/[^/]+)\/main$/.test(args.refName)) {
         const full = await invoke('get_commit_history', { includeRemotes: false });
         return { ...full, commits: full.commits.slice(2) };
       }
@@ -349,6 +379,7 @@ test('capture one screenshot per workspace menu', async ({ page }) => {
   for (const { id, label } of workspaceNav) {
     if (only && !only.includes(id)) continue;
     await page.evaluate((on) => { window.__rebaseShot = on; }, id === 'rebase-branch');
+    await page.evaluate((on) => { window.__squashShot = on; }, id === 'squash-commit');
     const conflictShot = id === 'merge-conflicts';
     if (await page.evaluate((on) => { const changed = !!window.__conflictShot !== on; window.__conflictShot = on; if (changed) window.testBackend.emit('repo-changed', null); return changed; }, conflictShot)) await page.waitForTimeout(600);
     await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: new RegExp(`^${label}$`, 'i') }) }).click();
@@ -358,11 +389,14 @@ test('capture one screenshot per workspace menu', async ({ page }) => {
     await page.screenshot({ path: path.join(OUT, `${id}.jpg`), type: 'jpeg', quality: 82 });
     results.push(id);
   }
+  expect(results).toHaveLength(only ? workspaceNav.filter(({ id }) => only.includes(id)).length : workspaceNav.length);
+  if (only?.every(id => !['pull-requests', 'actions', 'extensions'].includes(id))) return;
+
   // A second picture for Pull requests: the Open a pull request page.
   await page.evaluate(() => { window.__prShot = true; });
   await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: /^Pull requests$/ }) }).click();
   await page.getByRole('button', { name: 'New pull request' }).first().click();
-  await quiet(page.getByRole('combobox', { name: 'Compare branch' }).selectOption('feat/command-menu', { timeout: 4000 }));
+  await quiet(pickPullRequestRef(page, 'Compare branch', 'feat/command-menu'));
   await quiet(page.getByRole('textbox', { name: 'Pull request description' }).fill('Adds a keyboard-first command palette with fuzzy search.\n\n- opens with Ctrl+K\n- lists repository actions'));
   await page.waitForTimeout(900);
   await page.screenshot({ path: path.join(OUT, 'new-pull-request.jpg'), type: 'jpeg', quality: 82 });
@@ -390,5 +424,4 @@ test('capture one screenshot per workspace menu', async ({ page }) => {
   await quiet(page.locator('.app-settings__content').evaluate((el) => { el.scrollTop = 0; }));
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(OUT, 'extensions-settings.jpg'), type: 'jpeg', quality: 82 });
-  expect(results).toHaveLength(only ? workspaceNav.filter(({ id }) => only.includes(id)).length : workspaceNav.length);
 });

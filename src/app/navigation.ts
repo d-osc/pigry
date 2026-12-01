@@ -23,6 +23,7 @@ import {
   BookOpen,
   Zap,
   type LucideIcon,
+  GitCommitHorizontal,
   GitMerge,
   FileWarning,
   GitCompare,
@@ -37,6 +38,7 @@ import {
   Workflow,
   PenTool,
   StickyNote,
+  Clapperboard,
   ClipboardList,
   Undo2,
   Store,
@@ -49,6 +51,7 @@ export type NavId =
   | 'drawing'
   | 'model3d'
   | 'gameengine'
+  | 'the-movie'
   | 'videoeditor'
   | 'audioeditor'
   | 'sheet'
@@ -71,6 +74,8 @@ export type NavId =
   | 'cherry-pick'
   | 'revert-commit'
   | 'duplicate-commit'
+  | 'reset-commit'
+  | 'squash-commit'
   | 'edit-commit'
   | 'branches'
   | 'ai-agent'
@@ -114,6 +119,7 @@ export const workspaceNav: NavItem[] = [
   { id: 'drawing', label: 'Drawing', icon: Brush, group: 'extension' },
   { id: 'model3d', label: '3D Model', icon: Box, group: 'extension' },
   { id: 'gameengine', label: 'Game Engine', icon: Gamepad2, group: 'extension' },
+  { id: 'the-movie', label: 'The Movie', icon: Clapperboard, group: 'extension' },
   { id: 'videoeditor', label: 'Video Editor', icon: Film, group: 'extension' },
   { id: 'audioeditor', label: 'Audio Editor', icon: AudioLines, group: 'extension' },
   { id: 'sheet', label: 'Sheet', icon: Sheet, group: 'extension' },
@@ -135,6 +141,8 @@ export const workspaceNav: NavItem[] = [
   { id: 'cherry-pick', label: 'Cherry Pick', icon: Cherry },
   { id: 'revert-commit', label: 'Revert commit', icon: Undo2 },
   { id: 'duplicate-commit', label: 'Duplicate commit', icon: Copy },
+  { id: 'reset-commit', label: 'Reset Commit', icon: Undo2 },
+  { id: 'squash-commit', label: 'Squash Commit', icon: GitCommitHorizontal },
   { id: 'edit-commit', label: 'Edit commit', icon: Pencil },
   { id: 'rebase-branch', label: 'Rebase Branch', icon: History },
   { id: 'pull-requests', label: 'Pull requests', icon: GitPullRequest },

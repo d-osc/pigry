@@ -2151,12 +2151,13 @@ pub async fn merge_branch(
     state: State<'_, Mutex<AppState>>,
     branch: String,
     strategy: Option<String>,
+    review: Option<ops::MergeReview>,
 ) -> Result<AppStatePayload, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
         repo_path_str(&state)?.to_path_buf()
     };
-    ops::merge_branch(&repo_path, &branch, strategy.as_deref().unwrap_or("ff"))?;
+    ops::merge_reviewed_branch(&repo_path, &branch, strategy.as_deref().unwrap_or("ff"), review.as_ref())?;
     if ops::has_conflicts(&repo_path).unwrap_or(false) {
         return Err("CONFLICT: merge has unresolved conflicts — resolve them in Working changes".into());
     }
@@ -2802,6 +2803,48 @@ pub async fn interactive_rebase(
     };
     ops::interactive_rebase(&repo_path, &base, &steps)?;
     let state = state.lock().map_err(|e| e.to_string())?;
+    Ok(build_payload(&state))
+}
+
+#[tauri::command]
+pub async fn reset_commit(
+    state: State<'_, Mutex<AppState>>,
+    branch: String,
+    head_oid: String,
+    target: String,
+    mode: String,
+) -> Result<AppStatePayload, String> {
+    let path = {
+        let state = state.lock().map_err(|err| err.to_string())?;
+        repo_path_str(&state)?.to_path_buf()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        ops::reset_commit(&path, &branch, &head_oid, &target, &mode)
+    })
+    .await
+    .map_err(|err| err.to_string())??;
+    let state = state.lock().map_err(|err| err.to_string())?;
+    Ok(build_payload(&state))
+}
+
+#[tauri::command]
+pub async fn squash_commits(
+    state: State<'_, Mutex<AppState>>,
+    branch: String,
+    head_oid: String,
+    oids: Vec<String>,
+    message: String,
+) -> Result<AppStatePayload, String> {
+    let path = {
+        let state = state.lock().map_err(|err| err.to_string())?;
+        repo_path_str(&state)?.to_path_buf()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        ops::squash_commits(&path, &branch, &head_oid, &oids, &message)
+    })
+    .await
+    .map_err(|err| err.to_string())??;
+    let state = state.lock().map_err(|err| err.to_string())?;
     Ok(build_payload(&state))
 }
 

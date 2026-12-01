@@ -1,0 +1,54 @@
+.squash__commits {
+  list-style: none;
+}
+
+.squash__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.squash__row-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+  gap: 6px 10px;
+  padding: 8px;
+  text-align: left;
+}
+
+.squash__row:hover,
+.squash__row-toggle[aria-expanded="true"] {
+  background: var(--bg-card);
+}
+
+.squash__summary {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.squash__row-toggle code,
+.squash__row-toggle small {
+  color: var(--text-muted);
+}
+
+.squash__confirm {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.squash__confirm textarea {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  resize: vertical;
+}

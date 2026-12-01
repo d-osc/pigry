@@ -2,9 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, Check, Copy, KeyRound, Loader2, LogIn, LogOut, Search, X } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { PigryMark } from '../../app/PigryMark';
-import { ghAccountList, ghAuthStatus, ghDeviceFlowPoll, ghDeviceFlowStart, ghInstall, ghLoginWithToken, ghOpenUrl, ghReleaseList, ghSwitchAccount, ghTokenScopes } from '../../lib/tauriClient';
-import { check as checkUpdater } from '@tauri-apps/plugin-updater';
-import { relaunch as relaunchApp } from '@tauri-apps/plugin-process';
+import { ghAccountList, ghAuthStatus, ghDeviceFlowPoll, ghDeviceFlowStart, ghInstall, ghLoginWithToken, ghOpenUrl, ghSwitchAccount, ghTokenScopes } from '../../lib/tauriClient';
+import type { AppUpdateState } from '../../hooks/useAppUpdate';
 import { readThemePreference, writeThemePreference, type ThemePreference } from '../../lib/theme';
 import { ProviderManager } from './ProviderManager';
 import { ImportAgentsPanel } from './ImportAgentsPanel';
@@ -86,7 +85,9 @@ const OAUTH_SCOPES = new Set(KNOWN_SCOPES);
 export function AppSettingsScreen({
   onBack,
   initialSection,
+  appUpdate,
 }: {
+  appUpdate: AppUpdateState;
   onBack: () => void;
   /** Opens the page on a specific section (e.g. the token/accounts section
    * when the user came from "Add account"). */
@@ -266,77 +267,9 @@ export function AppSettingsScreen({
   };
   const [signedIn, setSignedIn] = useState(() => readBool('pigry:signed-in', false));
 
-  // Update check (compares the app version with the latest GitHub release).
   const appVersion = `v${appPackage.version}`;
-  const [updateStatus, setUpdateStatus] = useState<'idle' | 'checking' | 'uptodate' | 'available' | 'none' | 'error'>('idle');
-  const [latestTag, setLatestTag] = useState('');
-  const [autoCheck, setAutoCheck] = useState(() => readBool('pigry:check-updates', true));
-  // Tauri updater — download + install + relaunch (all platforms).
-  const [installStatus, setInstallStatus] = useState<'idle' | 'downloading' | 'installing' | 'done' | 'error'>('idle');
-  const [installPct, setInstallPct] = useState(0);
-  const [installError, setInstallError] = useState('');
-
-
-  const checkForUpdates = async () => {
-    setUpdateStatus('checking');
-    try {
-      const releases = await ghReleaseList();
-      const latest = releases.find((release) => release.isLatest) ?? releases[0];
-      if (!latest) {
-        setUpdateStatus('none');
-        return;
-      }
-      setLatestTag(latest.tagName);
-      const clean = latest.tagName.replace(/^v/, '');
-      setUpdateStatus(clean === appPackage.version ? 'uptodate' : 'available');
-    } catch {
-      setUpdateStatus('error');
-    }
-  };
-
-  /** Downloads the update (with progress), installs it and relaunches the
-   * app — Tauri updater, works on Windows / Linux / macOS (x86_64 + arm64).
-   * Errors surface when the release endpoint is unreachable (private repo). */
-  const installUpdate = async () => {
-    setInstallStatus('downloading');
-    setInstallError('');
-    try {
-      const update = await checkUpdater();
-      if (!update) {
-        setInstallStatus('done');
-        notify('No update package found on the release endpoint', 'error');
-        return;
-      }
-      let total = 0;
-      let received = 0;
-      await update.downloadAndInstall(function (event) {
-        if (event.event === 'Started') {
-          total = event.data.contentLength || 0;
-        } else if (event.event === 'Progress') {
-          received += event.data.chunkLength || 0;
-          if (total > 0) setInstallPct(Math.min(100, Math.round((received / total) * 100)));
-        } else if (event.event === 'Finished') {
-          setInstallPct(100);
-        }
-      });
-      setInstallStatus('done');
-      notify('Update installed — relaunching…', 'success');
-      setTimeout(function () { void relaunchApp(); }, 1200);
-    } catch (error) {
-      setInstallStatus('error');
-      setInstallError(error instanceof Error ? error.message : String(error));
-      notify('Update failed', 'error');
-    }
-  };
-  // Auto check on entering the Update section (once per mount).
-  useEffect(() => {
-    if (activeSection === 'update' && autoCheck && updateStatus === 'idle') {
-      const t = window.setTimeout(() => void checkForUpdates(), 0);
-      return () => window.clearTimeout(t);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSection]);
-
+  const { supported, autoCheck, setStartupCheck, status, version, progress, error, checkForUpdates, installUpdate } = appUpdate;
+  const updating = status === 'downloading' || status === 'installing';
   useEffect(() => {
     try {
       localStorage.setItem('pigry:default-screen', defaultScreen);
@@ -1158,79 +1091,49 @@ export function AppSettingsScreen({
 
               <div className="app-settings__row">
                 <strong>Current version</strong>
-                <span>pigry {appVersion} · local build</span>
+                <span>PIGRY {appVersion}</span>
               </div>
 
               <div className="app-settings__row">
                 <strong>Check for updates</strong>
-                <span>Compares the app version with the latest release on GitHub.</span>
+                <span>Checks for an update package for this device.</span>
                 <div className="app-settings__inline">
-                  <button
-                    type="button"
-                    className="app-settings__button"
+                  <button type="button" className="app-settings__button"
                     onClick={() => void checkForUpdates()}
-                    disabled={updateStatus === 'checking'}
-                  >
-                    {updateStatus === 'checking' ? 'Checking…' : 'Check now'}
+                    disabled={!supported || status === 'checking' || status === 'installed' || updating}>
+                    {status === 'checking' ? 'Checking…' : 'Check now'}
                   </button>
-                  {updateStatus === 'uptodate' && (
-                    <span className="app-settings__pill app-settings__pill--in">up to date</span>
-                  )}
-                  {updateStatus === 'available' && (
-                    <span className="app-settings__pill app-settings__pill--checking">
-                      update available: {latestTag}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    className="app-settings__button"
-                    disabled={installStatus === 'downloading' || installStatus === 'installing'}
-                    onClick={() => void installUpdate()}
-                  >
-                    {installStatus === 'downloading'
-                      ? installPct > 0 && installPct < 100
-                        ? 'Downloading… ' + installPct + '%'
-                        : 'Downloading…'
-                      : installStatus === 'installing'
-                        ? 'Installing…'
-                        : 'Download & install'}
-                  </button>
-                  {installStatus === 'downloading' && installPct > 0 && installPct < 100 && (
-                    <span className="app-settings__pill">{installPct}%</span>
-                  )}
-                  {installStatus === 'done' && (
-                    <span className="app-settings__pill app-settings__pill--in">installed — relaunching…</span>
-                  )}
-                  {installStatus === 'error' && installError && (
-                    <span className="app-settings__pill app-settings__pill--out">{installError}</span>
-                  )}
-                  {updateStatus === 'none' && (
-                    <span className="app-settings__pill">no releases on GitHub yet</span>
-                  )}
-                  {updateStatus === 'error' && (
-                    <span className="app-settings__pill app-settings__pill--out">
-                      could not check — is gh signed in?
-                    </span>
-                  )}
+                  {status === 'current' && <span className="app-settings__pill app-settings__pill--in" role="status">Up to date</span>}
+                  {status === 'installed' && <span className="app-settings__pill app-settings__pill--in" role="status">Update installed</span>}
                 </div>
+                {!supported && <span>Open the PIGRY desktop app to check for updates.</span>}
+                {error && <span className="app-settings__pill app-settings__pill--out" role="alert">{error}</span>}
               </div>
 
-              <label className="app-settings__row app-settings__row--toggle">
-                <span className="app-settings__row-text">
+              {version && (
+                <div className="app-settings__row">
+                  <strong>New version</strong>
+                  <div className="app-settings__inline">
+                    <span className="app-settings__pill app-settings__pill--checking" role="status">v{version}</span>
+                    <button type="button" className="app-settings__button" onClick={() => void installUpdate()}
+                      disabled={updating || status === 'checking'}>
+                      {status === 'downloading' ? `Downloading…${progress === null ? '' : ` ${progress}%`}`
+                        : status === 'installing' ? 'Installing…' : 'Download & install'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <label className="app-settings__row app-settings__update-toggle">
+                <span className="app-settings__update-toggle-text">
                   <strong>Check for updates at startup</strong>
                   <span>Runs an automatic check when the app opens.</span>
                 </span>
                 <input
                   type="checkbox"
                   checked={autoCheck}
-                  onChange={(event) => {
-                    setAutoCheck(event.target.checked);
-                    try {
-                      localStorage.setItem('pigry:check-updates', event.target.checked ? '1' : '0');
-                    } catch {
-                      // session-only
-                    }
-                  }}
+                  disabled={!supported}
+                  onChange={event => setStartupCheck(event.target.checked)}
                 />
               </label>
 

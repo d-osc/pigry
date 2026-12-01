@@ -125,6 +125,8 @@ pub fn is_workspace_command(method: &str) -> bool {
             | "rebase_onto"
             | "interactive_rebase"
             | "abort_rebase"
+            | "reset_commit"
+            | "squash_commits"
             | "start_commit_edit"
             | "continue_commit_edit"
             | "get_repo_stats"
