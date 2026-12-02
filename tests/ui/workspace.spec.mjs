@@ -132,7 +132,7 @@ test('every workspace menu has a default agent and a mentionable base agent', as
       has: page.locator('.nav-item__label', { hasText: new RegExp(`^${label}$`, 'i') }),
     }).click();
     if (id !== 'ai-agent' && await hint.count() === 0) {
-      await page.locator('.ai-rail-strip').click();
+      await page.locator('.ai-rail-strip:visible').click();
     }
     await expect(hint).toContainText(`default @${handleByScreen[id] ?? id} answers`);
     await composer.fill('@');

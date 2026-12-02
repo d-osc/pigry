@@ -3147,9 +3147,13 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
     setRailSelection(null);
   }
 
+  // Hidden chats keep working, but selections belong to the visible chat.
+  const panelRef = useRef<HTMLElement | null>(null);
+
   // Workspace → chat bridge: screens announce the commit the user opened.
   useEffect(() => {
     const onShareCommit = (event: Event) => {
+      if (!panelRef.current?.getClientRects().length) return;
       const detail = (event as CustomEvent<{ oid?: string; summary?: string }>).detail;
       if (!detail?.oid) return;
       setRailCommit({ oid: detail.oid, summary: detail.summary ?? '' });
@@ -3162,6 +3166,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
   // (Monaco doesn't fire DOM selection events).
   useEffect(() => {
     const onShareSelection = (event: Event) => {
+      if (!panelRef.current?.getClientRects().length) return;
       const detail = (event as CustomEvent<{ text?: string; path?: string; source?: string }>)
         .detail;
       const text = detail?.text ?? '';
@@ -3175,12 +3180,12 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
   // Capture highlighted text anywhere in the app (debounced) — except inside
   // this panel (chat text isn't context) and inside Monaco editors (they
   // report through the bridge above, their DOM selection is not visible).
-  const panelRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     let timer = 0;
     const onSelectionChange = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
+        if (!panelRef.current?.getClientRects().length) return;
         const sel = window.getSelection();
         const text = sel?.toString() ?? '';
         if (!sel || sel.isCollapsed || text.trim().length === 0) return;

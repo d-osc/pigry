@@ -30,7 +30,7 @@ test('tagging two agents in one message runs their turns at the same time and la
     };
   });
   await page.locator('.nav-item').filter({ hasText: 'Compare branch' }).click();
-  await page.locator('.ai-rail-strip').click();
+  await page.locator('.ai-rail-strip:visible').click();
   await page.getByRole('textbox', { name: 'Ask AI' }).fill('@branch-diff-reviewer @e2e-qa say hello');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 

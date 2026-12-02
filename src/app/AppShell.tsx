@@ -76,11 +76,14 @@ const SIDEBAR_WIDTH_KEY = 'pigry:sidebar-width';
 const MIN_SIDEBAR_WIDTH = 160;
 const MAX_SIDEBAR_WIDTH = 420;
 
-/** Workspace screens that show the shared AI Agent rail. Every nav menu has
- * the agent — explorer/commit-graph embed their own panel, 'ai-agent' (the
- * Copilot team) is a full-screen one, the rest share this rail. */
+const EMBEDDED_AI_SCREENS = new Set<NavId>([
+  'explorer', 'commit-graph', 'ai-agent', 'diagram', 'design', 'drawing', 'model3d', 'gameengine',
+  'videoeditor', 'audioeditor', 'sheet', 'docs', 'slides', 'notes', 'api', 'board', 'e2e',
+]);
+
+/** Screens without an embedded panel use the shell rail for their own chat. */
 const AI_RAIL_SCREENS = new Set<NavId>(
-  workspaceNav.map(({ id }) => id).filter(id => id !== 'explorer' && id !== 'commit-graph' && id !== 'ai-agent' && id !== 'diagram' && id !== 'design' && id !== 'drawing' && id !== 'model3d' && id !== 'gameengine' && id !== 'videoeditor' && id !== 'audioeditor' && id !== 'sheet' && id !== 'docs' && id !== 'slides' && id !== 'notes' && id !== 'api' && id !== 'board' && id !== 'e2e'),
+  workspaceNav.map(({ id }) => id).filter(id => !EMBEDDED_AI_SCREENS.has(id)),
 );
 
 /** The Tauri webview ignores target="_blank" links — route every external
@@ -365,7 +368,7 @@ function AppShellInner() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [visitedAgentScreens, setVisitedAgentScreens] = useState<NavId[]>([]);
-  const keepAgentScreen = screen === 'the-movie' || screen === 'explorer' || screen === 'ai-agent' || screen === 'commit-graph' || screen === 'diagram' || screen === 'design' || screen === 'drawing' || screen === 'model3d' || screen === 'gameengine' || screen === 'videoeditor' || screen === 'audioeditor' || screen === 'sheet' || screen === 'docs' || screen === 'slides' || screen === 'notes' || screen === 'api' || screen === 'board' || screen === 'e2e';
+  const keepAgentScreen = EMBEDDED_AI_SCREENS.has(screen) || screen === 'the-movie';
   // Adjusting state while rendering (not in an effect) keeps visited screens mounted without a cascading render.
   if (keepAgentScreen && !visitedAgentScreens.includes(screen)) setVisitedAgentScreens([...visitedAgentScreens, screen]);
   // Section the settings page should open on (null = default). Set by
@@ -494,6 +497,17 @@ function AppShellInner() {
   const [railOpen, setRailOpen] = useState(false);
   const [railWidth, setRailWidth] = useState(340);
   const repository = useRepository();
+  const workspacePath = repository.state?.activePath ?? repository.repository?.localPath;
+  const activeRail = repository.repository && railOpen && AI_RAIL_SCREENS.has(screen) ? screen : null;
+  const [visitedRails, setVisitedRails] = useState<{ workspace: string | undefined; screens: NavId[] }>({
+    workspace: workspacePath, screens: [],
+  });
+  // Preserve each opened chat and its running turn while navigating within this repository.
+  if (visitedRails.workspace !== workspacePath) {
+    setVisitedRails({ workspace: workspacePath, screens: activeRail ? [activeRail] : [] });
+  } else if (activeRail && !visitedRails.screens.includes(activeRail)) {
+    setVisitedRails({ workspace: workspacePath, screens: [...visitedRails.screens, activeRail] });
+  }
   const { mode } = repository;
   const readyReported = useRef(false);
   useEffect(() => {
@@ -865,13 +879,12 @@ function AppShellInner() {
                     onDelta={(dx) => setRailWidth((w) => Math.min(window.innerWidth * 0.65, Math.max(280, w - dx)))}
                   />
                 )}
-                {AI_RAIL_SCREENS.has(screen) &&
-                  (railOpen ? (
+                {visitedRails.screens.map(id => (
+                  <div key={`${workspacePath}:${id}`} style={{ display: id === activeRail ? 'contents' : 'none' }}>
                     <AiAgentPanel
-                      key={`${repository.state?.activePath ?? repository.repository?.localPath}:${screen}`}
                       width={railWidth}
                       fileName={repository.repository?.name ?? 'pigry'}
-                      defaultTeam={teamForScreen(screen)}
+                      defaultTeam={teamForScreen(id)}
                       onCollapse={() => setRailOpen(false)}
                       onOpenFile={(path, line) => {
                         setScreen('explorer');
@@ -888,7 +901,9 @@ function AppShellInner() {
                         );
                       }}
                     />
-                  ) : (
+                  </div>
+                ))}
+                {AI_RAIL_SCREENS.has(screen) && !railOpen && (
                     <button
                       type="button"
                       className="ai-rail-strip"
@@ -898,7 +913,7 @@ function AppShellInner() {
                       <ChevronLeft size={14} strokeWidth={1.5} />
                       <span>AI Agent</span>
                     </button>
-                  ))}
+                )}
               </div>
               <StatusBar editorStatus={editorStatus} terminalOpen={terminalOpen} onToggleTerminal={toggleTerminal}
                 onDisconnectSsh={() => {
