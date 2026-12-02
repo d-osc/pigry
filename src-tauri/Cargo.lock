@@ -3269,7 +3269,7 @@ dependencies = [
 
 [[package]]
 name = "pigry"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "async-tungstenite",
  "base64 0.22.1",
