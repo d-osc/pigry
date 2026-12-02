@@ -318,6 +318,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
     tips: [
       "Review the animatic using approved stills and guide dialogue before producing the motion takes.",
       "Mark steps reviewed as you complete production checks, then save the production.",
+      "The Movie and Film Director agents can create, read and edit productions, find workspace media, prepare prompts, check readiness and assemble Video Editor timelines.",
     ],
     cautions: [
       "Imports accept supported files up to 20 MB. Media generation and lip-sync assets come from your production tools.",

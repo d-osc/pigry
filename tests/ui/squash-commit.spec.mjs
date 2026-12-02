@@ -69,3 +69,62 @@ test('checks specific commits, keeps selection while searching, and submits the 
     message: 'Combined change',
   });
 });
+
+test('lists every branch commit past merges and pages older ones with Show more', async ({ page }) => {
+  const now = Math.floor(Date.now() / 1000);
+  const template = demoHistory.commits.find(commit => !commit.isMerge);
+  const commits = Array.from({ length: 230 }, (_, index) => {
+    const label = String(index).padStart(3, '0');
+    const oid = `${label}${'a'.repeat(37)}`;
+    return {
+      ...template,
+      oid,
+      shortOid: oid.slice(0, 7),
+      summary: index === 1 ? 'Merge feature into main' : `Commit ${label}`,
+      timeSeconds: now - index * 3600,
+      isMerge: index === 1,
+      pushed: false,
+      refs: [],
+    };
+  });
+  await installBackend(page, { branchHistory: { ...demoHistory, total: commits.length, truncated: false, commits } });
+  await openFixture(page);
+  await page.evaluate(() => {
+    const bridge = window.__TAURI_INTERNALS__;
+    const invoke = bridge.invoke;
+    window.branchLimits = [];
+    bridge.invoke = (cmd, args) => {
+      if (cmd === 'get_branch_commits') window.branchLimits.push(args.limit);
+      if (cmd === 'squash_commits') {
+        window.squashRequest = args;
+        return invoke('get_app_state');
+      }
+      return invoke(cmd, args);
+    };
+  });
+
+  await page.getByRole('button', { name: 'Squash Commit', exact: true }).click();
+  const list = page.getByRole('list', { name: 'Commits to squash' });
+  const rows = list.locator(':scope > li');
+  const showMore = page.getByRole('button', { name: 'Show more', exact: true });
+  await expect(rows).toHaveCount(40);
+  await expect(page.getByText('Showing 40 of 200 loaded commits · 230 on this branch')).toBeVisible();
+  await expect(list.getByRole('checkbox', { name: /Merge feature into main .* is a merge commit/ })).toBeDisabled();
+  await expect(list.getByRole('checkbox', { name: /Select Commit 002/ })).toBeEnabled();
+
+  for (const count of [80, 120, 160, 200]) {
+    await showMore.click();
+    await expect(rows).toHaveCount(count);
+  }
+  await showMore.click();
+  await expect(rows).toHaveCount(230);
+  await expect(showMore).toHaveCount(0);
+  await expect(page.getByText('Showing 230 of 230 commits', { exact: true })).toBeVisible();
+  expect([...new Set(await page.evaluate(() => window.branchLimits))]).toEqual([200, 400]);
+
+  await list.getByRole('checkbox', { name: /Select Commit 000/ }).check();
+  await list.getByRole('checkbox', { name: /Select Commit 229/ }).check();
+  await page.getByRole('button', { name: 'Squash selected commits' }).click();
+  await page.getByRole('button', { name: 'Confirm squash' }).click();
+  await expect.poll(() => page.evaluate(() => window.squashRequest?.oids)).toEqual([commits[0].oid, commits[229].oid]);
+});

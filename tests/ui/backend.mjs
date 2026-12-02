@@ -129,7 +129,9 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
             return structuredClone(state);
           case 'git_cli_status': return { found: true, version: 'git test' };
           case 'get_commit_history': return history;
-          case 'get_branch_commits': return branchHistory;
+          case 'get_branch_commits':
+            if (!args?.limit || branchHistory.commits.length <= args.limit) return branchHistory;
+            return { ...branchHistory, total: branchHistory.commits.length, truncated: true, commits: branchHistory.commits.slice(0, args.limit) };
           case 'get_commit_detail': return { ...detail, oid: args.oid };
           case 'get_file_tree': return tree;
           case 'read_worktree_file': return { ...content, path: args.path };

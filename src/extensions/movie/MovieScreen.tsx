@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { Check, ChevronDown, ChevronRight, Clapperboard, Film, Plus, Save } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
-import { getFileTree, readBinaryFile, readWorktreeFile, writeWorktreeBinary, writeWorktreeFile } from '../../lib/tauriClient';
-import { isMenuEnabled } from '../../lib/builtinExtensions';
-import { nameSlug, refKey, USER_OWNER } from '../../lib/ownedFiles';
-import { requestOpenVideo, saveVideo } from '../videoeditor/videoStore';
+import { readBinaryFile, writeWorktreeBinary } from '../../lib/tauriClient';
+import { nameSlug } from '../../lib/ownedFiles';
 import {
-  buildMovieTimeline, mediaPath, MOVIE_DIR, MOVIE_EXT, newMovie, newShot, parseMovie, shotPrompt, STEPS,
+  mediaPath, MOVIE_EXT, newMovie, newShot, shotPrompt, STEPS,
   type MediaKind, type MovieProject, type Reference, type Shot, type StepId,
 } from './movie';
+import { isMoviePath, movieFiles, moviePathFor, readMovie, registerMovieEditor, saveMovie, saveMovieTimeline } from './movieStore';
 import './MovieScreen.css';
 
 const basename = (path: string) => path.split('/').pop() ?? path;
@@ -112,62 +111,96 @@ function MovieWorkspace({ workspace }: { workspace: string }) {
   const [path, setPath] = useState('');
   const [project, setProject] = useState<MovieProject | null>(null);
   const [step, setStep] = useState<StepId>('story');
+  const [shotFocus, setShotFocus] = useState<{ id?: string; revision: number }>({ revision: 0 });
   const [dirty, setDirty] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [pending, updatePending] = useState(false);
+  const pendingRef = useRef(false);
+  const setPending = useCallback((value: boolean) => {
+    pendingRef.current = value;
+    updatePending(value);
+  }, []);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<MovieProject['kind']>('movie');
+  const snapshot = useRef({ path, project, dirty });
+  useLayoutEffect(() => { snapshot.current = { path, project, dirty }; }, [path, project, dirty]);
+  useLayoutEffect(() => registerMovieEditor({
+    workspace,
+    snapshot: () => ({ ...snapshot.current, pending: pendingRef.current }),
+    setPending,
+    saved: (savedPath, data) => {
+      setEntries(current => [...new Set([...(current ?? []), savedPath])]);
+      if (snapshot.current.path === savedPath) {
+        snapshot.current = { path: savedPath, project: data, dirty: false };
+        setProject(data);
+        setDirty(false);
+        setMessage('Production updated by the agent.');
+      }
+    },
+    open: (request) => {
+      snapshot.current = { path: request.path, project: request.project, dirty: false };
+      setEntries(current => [...new Set([...(current ?? []), request.path])]);
+      setPath(request.path);
+      setProject(request.project);
+      setStep(request.step);
+      setShotFocus(current => ({ id: request.shot, revision: current.revision + 1 }));
+      setDirty(false);
+      setError('');
+      setMessage('');
+    },
+  }), [setPending, workspace]);
 
   useEffect(() => {
     let active = true;
-    getFileTree().then(tree => { if (active) setEntries(tree.entries); },
+    movieFiles().then(files => { if (active) setEntries(files); },
       err => { if (active) setError(String(err)); });
     return () => { active = false; };
   }, [workspace, retry]);
 
   const open = async (next: string) => {
+    if (pendingRef.current) return;
     setPending(true); setError(''); setMessage('');
     try {
-      const file = await readWorktreeFile(next);
-      if (file.binary || file.tooLarge) throw new Error('The project file could not be read.');
-      setProject(parseMovie(file.content)); setPath(next); setStep('story'); setDirty(false);
+      setProject(await readMovie(next)); setPath(next); setStep('story'); setShotFocus({ revision: 0 }); setDirty(false);
     } catch (err) { setError(String(err)); }
     finally { setPending(false); }
   };
 
   const create = async () => {
-    if (!title.trim() || !entries || pending) return;
+    if (!title.trim() || !entries || pendingRef.current) return;
     setPending(true); setError(''); setMessage('');
-    const name = title.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 55) || 'production';
-    const next = `${MOVIE_DIR}${name}-${uid().slice(0, 8)}${MOVIE_EXT}`;
+    const next = moviePathFor(title);
     const data = newMovie(title.trim(), kind);
     try {
-      await writeWorktreeFile(next, JSON.stringify(data, null, 2));
+      await saveMovie(next, data);
       setEntries(previous => [...(previous ?? []), next]);
-      setPath(next); setProject(data); setStep('story'); setTitle(''); setDirty(false);
+      setPath(next); setProject(data); setStep('story'); setShotFocus({ revision: 0 }); setTitle(''); setDirty(false);
     } catch (err) { setError(String(err)); }
     finally { setPending(false); }
   };
 
   const save = async () => {
-    if (!project || pending) return;
+    if (!project || pendingRef.current) return;
     setPending(true); setError(''); setMessage('');
     try {
-      await writeWorktreeFile(path, JSON.stringify(project, null, 2));
+      await saveMovie(path, project);
       setDirty(false); setMessage('Production saved.');
     } catch (err) { setError(String(err)); }
     finally { setPending(false); }
   };
 
   const edit = (patch: Partial<MovieProject>) => {
-    setProject(current => current ? { ...current, ...patch } : current);
+    const current = snapshot.current.project;
+    if (!current || pendingRef.current) return;
+    snapshot.current = { path, project: { ...current, ...patch }, dirty: true };
+    setProject(snapshot.current.project);
     setDirty(true); setMessage('');
   };
 
   const importMedia: ImportMedia = async (file, mediaKind, attach) => {
-    if (pending) return;
+    if (pendingRef.current) return;
     setError(''); setMessage('');
     if (!mediaPath(file.name, mediaKind)) { setError(`Choose a supported ${mediaKind} file.`); return; }
     if (!file.size || file.size > 20_000_000) { setError('Imports must be between 1 byte and 20 MB.'); return; }
@@ -178,6 +211,7 @@ function MovieWorkspace({ workspace }: { workspace: string }) {
       if (!stageRef.current?.isConnected) return;
       await writeWorktreeBinary(destination, data);
       setEntries(previous => [...(previous ?? []), destination]);
+      setPending(false);
       attach(destination);
     } catch (err) { setError(String(err)); }
     finally { setPending(false); }
@@ -190,25 +224,20 @@ function MovieWorkspace({ workspace }: { workspace: string }) {
   };
 
   const handoff = async (shots: Shot[], roughCut: boolean) => {
-    if (!project || pending) return;
+    if (!project || pendingRef.current) return;
     setPending(true); setError(''); setMessage('');
     try {
-      if (!isMenuEnabled('videoeditor')) throw new Error('Enable Video Editor in Settings to open the timeline.');
-      const label = roughCut ? 'Rough cut' : 'Animatic';
-      const video = buildMovieTimeline(`${project.title} · ${label}`, shots, roughCut, project.delivery);
-      const ref = { owner: USER_OWNER, slug: `${nameSlug(project.title)}-${roughCut ? 'cut' : 'animatic'}-${uid().slice(0, 8)}` };
       if (dirty) {
-        await writeWorktreeFile(path, JSON.stringify(project, null, 2));
+        await saveMovie(path, project);
         setDirty(false);
       }
       if (!stageRef.current?.isConnected) return;
-      await saveVideo(ref, video);
-      if (stageRef.current?.isConnected) requestOpenVideo(refKey(ref));
+      await saveMovieTimeline(project, shots, roughCut, true);
     } catch (err) { setError(String(err)); }
     finally { setPending(false); }
   };
 
-  const projects = entries?.filter(file => file.startsWith(MOVIE_DIR) && file.endsWith(MOVIE_EXT)).sort() ?? [];
+  const projects = entries?.filter(isMoviePath).sort() ?? [];
   const activeStep = STEPS.find(item => item.id === step)!;
   const nextStep = STEPS[STEPS.findIndex(item => item.id === step) + 1];
 
@@ -258,7 +287,7 @@ function MovieWorkspace({ workspace }: { workspace: string }) {
             {step === 'visual' && <References project={project} edit={edit} entries={entries} onImport={importMedia} />}
             {step === 'script' && <Field label="Script" rows={5} value={project.script} onChange={script => edit({ script })} />}
             {(step === 'script' || step === 'frames' || step === 'motion' || step === 'sound') && (
-              <Shots key={step} step={step} project={project} edit={edit} entries={entries} onImport={importMedia} copy={copy} />
+              <Shots key={`${step}:${shotFocus.revision}`} focusShot={shotFocus.id} step={step} project={project} edit={edit} entries={entries} onImport={importMedia} copy={copy} />
             )}
             {(step === 'frames' || step === 'post') && <Handoff project={project} edit={edit} roughCut={step === 'post'} onOpen={handoff} />}
             <div className="mv-step-footer">
@@ -354,11 +383,11 @@ function References({ project, edit, entries, onImport }: EditorProps & { entrie
 type ShotStep = 'script' | 'frames' | 'motion' | 'sound';
 type ShotMediaProps = { entries: string[]; onImport: ImportMedia };
 
-function Shots({ step, project, edit, entries, onImport, copy }: EditorProps & ShotMediaProps & {
-  step: ShotStep; copy: (prompt: string) => Promise<void>;
+function Shots({ step, project, edit, entries, onImport, copy, focusShot }: EditorProps & ShotMediaProps & {
+  step: ShotStep; copy: (prompt: string) => Promise<void>; focusShot?: string;
 }) {
-  const [open, setOpen] = useState('');
-  const [episode, setEpisode] = useState(project.episodes[0]?.id ?? '');
+  const [open, setOpen] = useState(focusShot ?? '');
+  const [episode, setEpisode] = useState(() => project.shots.find(shot => shot.id === focusShot)?.episode ?? project.episodes[0]?.id ?? '');
   const currentEpisode = project.episodes.some(item => item.id === episode) ? episode : project.episodes[0]?.id ?? '';
   const shots = project.kind === 'series' ? project.shots.filter(shot => shot.episode === currentEpisode) : project.shots;
 

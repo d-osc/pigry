@@ -39,10 +39,11 @@ pub fn squash_commits(
     let mut commit = repo.find_commit(expected).map_err(err)?;
     let original_tree = commit.tree_id();
     loop {
-        if commit.parent_count() > 1 {
-            return Err("Squashing across a merge commit is unsupported. Choose commits above the latest merge.".into());
+        let chosen = selected.contains(&commit.id());
+        if chosen && commit.parent_count() > 1 {
+            return Err("Merge commits can't be squashed. Uncheck the merge commit and try again.".into());
         }
-        remaining -= usize::from(selected.contains(&commit.id()));
+        remaining -= usize::from(chosen);
         if remaining == 0 {
             span.push(commit);
             break;
@@ -90,8 +91,12 @@ pub fn squash_commits(
         let message = commit
             .message()
             .ok_or_else(|| format!("Commit {} has a non-UTF-8 message.", commit.id()))?;
+        // Unchecked merges stay merges: the rewritten first parent plus the
+        // original merged-in parents.
+        let merged: Vec<_> = commit.parents().skip(1).collect();
+        let parents: Vec<_> = std::iter::once(&tip).chain(merged.iter()).collect();
         let oid = repo
-            .commit(None, &commit.author(), &signature, message, &tree, &[&tip])
+            .commit(None, &commit.author(), &signature, message, &tree, &parents)
             .map_err(err)?;
         tip = repo.find_commit(oid).map_err(err)?;
     }

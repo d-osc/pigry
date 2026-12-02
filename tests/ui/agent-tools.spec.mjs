@@ -50,7 +50,7 @@ test('workspace tools run for default and tagged agents and honor the Tools swit
     };
   });
   await page.locator('.nav-item').filter({ hasText: 'Compare branch' }).click();
-  await page.locator('.ai-rail-strip').click();
+  await page.locator('.ai-rail-strip:visible').click();
 
   const send = async (text) => {
     await page.getByRole('textbox', { name: 'Ask AI' }).fill(text);
@@ -79,8 +79,10 @@ test('workspace tools run for default and tagged agents and honor the Tools swit
   const firstTools = payloads[0].tools.map(({ function: tool }) => tool.name);
   expect(firstTools).toEqual(expect.arrayContaining(['compare_branches', 'read_history', 'read_commit', 'git_status']));
   expect(firstTools).not.toContain('delete_file');
-  expect(payloads[2].tools.map(({ function: tool }) => tool.name)).toEqual(['compare_branches']);
-  expect(payloads[4].tools).toEqual([]);
+  // An agent restricted to one tool still gets the team tools to reach its teammates.
+  const team = ['agent_contacts', 'agent_lookup', 'send_message'];
+  expect(payloads[2].tools.map(({ function: tool }) => tool.name).sort()).toEqual(['compare_branches', ...team].sort());
+  expect(payloads[4].tools.map(({ function: tool }) => tool.name).sort()).toEqual(team);
   const results = payloads.map(payload => payload.messages.at(-1)).filter(message => message.role === 'tool');
   expect(results.map(result => result.content)).toEqual([
     JSON.stringify({ original: 'before\n', modified: 'after\n' }),

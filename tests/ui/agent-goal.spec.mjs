@@ -32,7 +32,7 @@ test('Goal continues past summaries and partial blockers until the work is verif
     };
   });
   const composer = page.getByRole('textbox', { name: 'Ask AI' });
-  if (await composer.count() === 0) await page.locator('.ai-rail-strip').click();
+  if (await composer.count() === 0) await page.locator('.ai-rail-strip:visible').click();
   const mode = page.getByRole('combobox', { name: 'Chat mode' });
   await expect(mode).toHaveValue('normal');
   await mode.selectOption('goal');

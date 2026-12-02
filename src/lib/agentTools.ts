@@ -7,7 +7,7 @@
 export interface AgentTool {
   id: string;
   name: string;
-  group: 'Files' | 'Search' | 'Terminal' | 'Git' | 'GitHub' | 'Web' | 'Diagram' | 'Design' | 'Drawing' | '3D Model' | 'Game Engine' | 'Video Editor' | 'Audio Editor' | 'Sheet' | 'Docs' | 'Slides' | 'Notes' | 'RESTful API' | 'Board' | 'E2E' | 'Agents';
+  group: 'Files' | 'Search' | 'Terminal' | 'Git' | 'GitHub' | 'Web' | 'Diagram' | 'Design' | 'Drawing' | '3D Model' | 'Game Engine' | 'The Movie' | 'Video Editor' | 'Audio Editor' | 'Sheet' | 'Docs' | 'Slides' | 'Notes' | 'RESTful API' | 'Board' | 'E2E' | 'Agents';
   description: string;
 }
 
@@ -161,7 +161,17 @@ export const AGENT_TOOLS: AgentTool[] = [
   { id: 'api_run', name: 'api_run', group: 'RESTful API', description: 'Run a collection or folder and collect the test results' },
   { id: 'api_export', name: 'api_export', group: 'RESTful API', description: 'Export Postman Collection v2.1 JSON or a request as cURL, fetch or Python code' },
   { id: 'api_open', name: 'api_open', group: 'RESTful API', description: 'Open a collection or a request in the RESTful API menu' },
-  // Video Editor (the Video Editor — CapCut-style projects under .pigry/videos/<agent>/)
+  // The Movie productions and Video Editor timelines
+  { id: 'movie_list', name: 'movie_list', group: 'The Movie', description: 'List productions and identify the active one' },
+  { id: 'movie_read', name: 'movie_read', group: 'The Movie', description: 'Read the production and its shot, reference and episode IDs' },
+  { id: 'movie_create', name: 'movie_create', group: 'The Movie', description: 'Create and open a film or series' },
+  { id: 'movie_edit', name: 'movie_edit', group: 'The Movie', description: 'Update story, script, episodes, references, shots, media and review status' },
+  { id: 'movie_save', name: 'movie_save', group: 'The Movie', description: 'Save the active production draft when requested' },
+  { id: 'movie_open', name: 'movie_open', group: 'The Movie', description: 'Open a production at a specified workflow step' },
+  { id: 'movie_media', name: 'movie_media', group: 'The Movie', description: 'Find workspace media for references or shots' },
+  { id: 'movie_prompt', name: 'movie_prompt', group: 'The Movie', description: 'Build a keyframe or motion prompt for a shot' },
+  { id: 'movie_review', name: 'movie_review', group: 'The Movie', description: 'Find missing assets and review production readiness' },
+  { id: 'movie_timeline', name: 'movie_timeline', group: 'The Movie', description: 'Create an animatic or rough-cut timeline for Video Editor' },
   { id: 'video_list', name: 'video_list', group: 'Video Editor', description: 'List the video projects saved in the workspace' },
   { id: 'video_read', name: 'video_read', group: 'Video Editor', description: 'Read a video project: format, media, tracks, clips and review warnings' },
   { id: 'video_write', name: 'video_write', group: 'Video Editor', description: 'Create a video project (blank, promo or title template) and build it with operations' },
@@ -192,6 +202,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   // Agents (agent_lookup — registry introspection for the agent itself)
   { id: 'agents-lookup', name: 'agent_lookup', group: 'Agents', description: "Look up agent profiles — list every agent or read one agent's full details by @username" },
   { id: 'agents-contacts', name: 'agent_contacts', group: 'Agents', description: 'The workspace contact book — every enabled agent grouped by team, one line each' },
+  { id: 'agent-message', name: 'send_message', group: 'Agents', description: 'Send a teammate a task or question and get its reply in the same turn' },
   { id: 'gh-wiki', name: 'github_wiki', group: 'GitHub', description: 'List wiki pages or read a page and its history' },
 ];
 
@@ -246,7 +257,10 @@ export function saveEnabledTools(enabled: Set<string>) {
 }
 
 /** Groups in display order. */
-export const TOOL_GROUPS: AgentTool['group'][] = ['Files', 'Search', 'Terminal', 'Git', 'GitHub', 'Web', 'Diagram', 'Design', 'Drawing', '3D Model', 'Game Engine', 'Video Editor', 'Audio Editor', 'Sheet', 'Docs', 'Slides', 'Notes', 'RESTful API', 'Board', 'E2E', 'Agents'];
+export const TOOL_GROUPS: AgentTool['group'][] = ['Files', 'Search', 'Terminal', 'Git', 'GitHub', 'Web', 'Diagram', 'Design', 'Drawing', '3D Model', 'Game Engine', 'The Movie', 'Video Editor', 'Audio Editor', 'Sheet', 'Docs', 'Slides', 'Notes', 'RESTful API', 'Board', 'E2E', 'Agents'];
+
+/** Teamwork tools every agent gets: look up, list and message other agents. */
+const TEAM_TOOL_IDS = ['agents-lookup', 'agents-contacts', 'agent-message'];
 
 export function selectAgentTools(
   tools: ToolSpec[],
@@ -255,6 +269,9 @@ export function selectAgentTools(
 ): ToolSpec[] {
   const enabled = loadEnabledTools();
   const allowed = new Set(allowlist.map(agentToolId));
+  // Every agent can find and message its teammates, whatever its own tool list
+  // (the Tools switches still apply). send_message has no registry entry.
+  if (allowed.size > 0) for (const id of TEAM_TOOL_IDS) allowed.add(id);
   return tools.filter(tool => {
     const registeredId = toolIdsByName.get(tool.name);
     return (!registeredId || enabled.has(registeredId))

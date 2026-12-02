@@ -1,6 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMovieTimeline, mediaPath, newMovie, newShot, parseMovie, shotPrompt } from '../src/extensions/movie/movie.ts';
+import { editMovie, reviewMovie } from '../src/extensions/movie/movieOps.ts';
+
+test('agent edits preserve locked references and validate the entire batch', () => {
+  const project = editMovie(newMovie('Signal', 'series'), [
+    { op: 'episode_set', id: 'e1', values: { title: 'Night' } },
+    { op: 'reference_set', id: 'mira', values: { name: 'Mira', images: ['mira.png'], locked: true } },
+    { op: 'shot_set', id: 's1', values: { episode: 'e1', references: ['mira'], keyframe: 'station.png', approved: true } },
+    { op: 'shot_set', id: 's2', values: { episode: 'e1' } },
+    { op: 'shot_order', ids: ['s2', 's1'] },
+  ]);
+  assert.deepEqual(project.shots.map(shot => shot.id), ['s2', 's1']);
+  assert.throws(() => editMovie(project, [{ op: 'reference_set', id: 'mira', values: { name: 'Other' } }]), /Unlock reference/);
+  assert.throws(() => editMovie(project, [{ op: 'episode_remove', id: 'e1' }]), /invalid episode/);
+  const revised = editMovie(project, [{ op: 'shot_set', id: 's1', values: { keyframe: 'street.png' } }]);
+  assert.equal(project.shots[1].approved, true);
+  assert.equal(revised.shots[1].approved, false);
+  assert.ok(reviewMovie(revised, new Set(['mira.png'])).includes('Missing or invalid image: street.png'));
+});
 
 test('Movie project round-trips series metadata and gives shot prompts only locked references', () => {
   const movie = newMovie('The Last Signal', 'series');

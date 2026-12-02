@@ -377,14 +377,14 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
   "squash-commit": {
     summary: "Combine selected commits on the checked-out branch into one commit.",
     overview: [
-      "Check any two or more commits above the latest merge on your current branch. Pigry moves their changes together at the oldest checked commit and replays unchecked commits in order.",
+      "Every commit on your current branch is listed. Check any two or more non-merge commits. Pigry moves their changes together at the oldest checked commit and replays unchecked commits in order, keeping merge commits as merges.",
       "Pigry updates the branch only if every change applies and the final files match the original tip.",
     ],
     features: [
       { title: "Checkboxes", text: "Check each commit you want to combine." },
       { title: "Commit details", text: "Expand a commit to read its details and open a changed file in the Split or Unified diff." },
       { title: "Search", text: "Filter by message, SHA, or author while keeping your selection." },
-      { title: "More commits", text: "Use Show more to display the next batch." },
+      { title: "More commits", text: "Use Show more to display the next 40 older commits; Pigry loads further history as you reach the end." },
       { title: "Commit message", text: "Edit the proposed message before confirming." },
     ],
     tutorial: [

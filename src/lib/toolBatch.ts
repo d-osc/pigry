@@ -4,6 +4,7 @@ const READ_ONLY_TOOLS = new Set([
   'read_file', 'list_files', 'search_code', 'read_diff', 'git_status', 'read_history', 'read_commit', 'read_image',
   'read_pdf', 'read_word', 'read_excel', 'compare_branches', 'preview_sync_commits', 'preview_merge', 'preview_stash',
   'check_duplicate_commit', 'repo_insights', 'web_search', 'agent_lookup', 'agent_contacts',
+  'movie_list', 'movie_read', 'movie_media', 'movie_prompt', 'movie_review',
 ]);
 
 const READ_ONLY_COMMANDS = new Set([

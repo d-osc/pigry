@@ -34,7 +34,7 @@ async function setup(page, { usable = true } = {}) {
     };
   }, usable);
   await page.locator('.nav-item').filter({ hasText: 'Edit commit' }).click();
-  await page.locator('.ai-rail-strip').click();
+  await page.locator('.ai-rail-strip:visible').click();
 }
 
 test('the Claude subscription (Claude Code CLI) is listed in the model picker and used for chat', async ({ page }) => {
@@ -114,7 +114,7 @@ test('a fresh cache is used as is and the machine is not scanned again', async (
   await openFixture(page);
   await countDetects(page);
   await page.locator('.nav-item').filter({ hasText: 'Edit commit' }).click();
-  await page.locator('.ai-rail-strip').click();
+  await page.locator('.ai-rail-strip:visible').click();
   await page.locator('.explorer-ai__model-pill-name').first().click();
   await expect(page.getByRole('dialog', { name: 'Select model' }).getByRole('button', { name: /Claude subscription · cached/ })).toBeVisible();
   expect(await page.evaluate(() => window.__detects)).toBe(0);
@@ -126,7 +126,7 @@ test('an old cache is shown at once and refreshed in the background', async ({ p
   await openFixture(page);
   await countDetects(page);
   await page.locator('.nav-item').filter({ hasText: 'Edit commit' }).click();
-  await page.locator('.ai-rail-strip').click();
+  await page.locator('.ai-rail-strip:visible').click();
   await expect.poll(() => page.evaluate(() => window.__detects)).toBe(1);
   await page.locator('.explorer-ai__model-pill-name').first().click();
   await expect(page.getByRole('dialog', { name: 'Select model' }).getByRole('button', { name: /Claude subscription · Claude Code 2\.1\.306/ })).toBeVisible();

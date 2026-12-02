@@ -25,7 +25,7 @@ for (const [team, prefix] of [['Explorer', ''], ['Copilot', 'copilot-']]) {
     }
     const composer = page.getByRole('textbox', { name: 'Ask AI' });
     if (team === 'Explorer' && await composer.count() === 0) {
-      await page.locator('.ai-rail-strip').click();
+      await page.locator('.ai-rail-strip:visible').click();
     }
     const specialists = [
       ['coder', 'code-implementation', ['write_file', 'run_command']],
@@ -102,7 +102,7 @@ for (const providerType of CLI_PROVIDERS_ENABLED ? ['custom', 'codex'] : ['custo
     }, { skillPath, projectPath, providerType });
 
     await page.locator('.nav-item').filter({ hasText: 'Edit commit' }).click();
-    await page.locator('.ai-rail-strip').click();
+    await page.locator('.ai-rail-strip:visible').click();
     const composer = page.getByRole('textbox', { name: 'Ask AI' });
     await composer.fill('#edit-commit');
     await page.getByRole('listbox', { name: 'Use a skill' })

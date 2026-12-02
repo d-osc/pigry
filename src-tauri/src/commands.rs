@@ -580,15 +580,21 @@ pub async fn get_branch_commits(
     state: State<'_, Mutex<AppState>>,
     refName: String,
     first_parent: Option<bool>,
+    limit: Option<usize>,
 ) -> Result<git_state::CommitHistory, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
         repo_path_str(&state)?.to_path_buf()
     };
-    if first_parent.unwrap_or(false) {
-        git_state::build_ref_commits(&repo_path, &refName, true)
-    } else {
-        git_state::build_branch_commits(&repo_path, &refName)
+    match limit {
+        Some(limit) => git_state::build_ref_commits_limited(
+            &repo_path,
+            &refName,
+            first_parent.unwrap_or(false),
+            limit.min(100_000),
+        ),
+        None if first_parent.unwrap_or(false) => git_state::build_ref_commits(&repo_path, &refName, true),
+        None => git_state::build_branch_commits(&repo_path, &refName),
     }
 }
 

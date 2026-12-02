@@ -1008,6 +1008,18 @@ pub fn build_branch_commits(repo_path: &Path, ref_name: &str) -> Result<CommitHi
 }
 
 pub fn build_ref_commits(repo_path: &Path, ref_name: &str, first_parent: bool) -> Result<CommitHistory> {
+    build_ref_commits_limited(repo_path, ref_name, first_parent, MAX_HISTORY_ROWS)
+}
+
+/// Like `build_ref_commits`, but returns up to `limit` rows so a screen can
+/// page further back than the default cap.
+pub fn build_ref_commits_limited(
+    repo_path: &Path,
+    ref_name: &str,
+    first_parent: bool,
+    limit: usize,
+) -> Result<CommitHistory> {
+    let limit = limit.max(1);
     let repo = Repository::discover(repo_path).map_err(err)?;
     let tip = repo
         .revparse_single(ref_name)
@@ -1027,7 +1039,7 @@ pub fn build_ref_commits(repo_path: &Path, ref_name: &str, first_parent: bool) -
     for oid in revwalk {
         let oid = oid.map_err(err)?;
         total += 1;
-        if commits.len() >= MAX_HISTORY_ROWS {
+        if commits.len() >= limit {
             truncated = true;
             continue;
         }

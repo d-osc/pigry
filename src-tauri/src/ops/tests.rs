@@ -1390,6 +1390,10 @@ fn branch_commits_list_one_ref_only() {
     assert_eq!(base.total, 2);
     assert_eq!(base.commits[0].summary, "main work");
 
+    // A limit pages the list while still counting every commit.
+    let page = crate::git_state::build_ref_commits_limited(&dir, &base_branch, true, 1).unwrap();
+    assert_eq!((page.total, page.truncated, page.commits.len()), (2, true, 1));
+
     // Unknown ref reports a clear error.
     let missing = crate::git_state::build_branch_commits(&dir, "nope");
     assert!(missing.unwrap_err().contains("unknown ref"));
@@ -1758,6 +1762,50 @@ fn squash_commits_keeps_unchecked_commits_and_the_final_tree() {
 
     assert_eq!(run_git(&dir, &["log", "--format=%s"]).unwrap().lines().collect::<Vec<_>>(),
                ["Keep tip", "Keep middle", "Combined"]);
+    assert_eq!(run_git(&dir, &["rev-parse", "HEAD^{tree}"]).unwrap(), tree);
+    assert!(run_git(&dir, &["status", "--porcelain=v1"]).unwrap().is_empty());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn squash_commits_below_a_merge_keeps_the_merge() {
+    use crate::gitcli::run_git;
+    let dir = edit_commit_fixture("squash-below-merge");
+    for name in ["Older one", "Older two"] {
+        fs::write(dir.join(name), format!("{name}
+")).unwrap();
+        git_cli(&dir, &["add", "."]);
+        git_cli(&dir, &["commit", "-m", name]);
+    }
+    let older = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+    let oldest = run_git(&dir, &["rev-parse", "HEAD^"]).unwrap();
+    git_cli(&dir, &["checkout", "-b", "side"]);
+    fs::write(dir.join("side.txt"), "side
+").unwrap();
+    git_cli(&dir, &["add", "."]);
+    git_cli(&dir, &["commit", "-m", "Side"]);
+    let side = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+    git_cli(&dir, &["checkout", "main"]);
+    fs::write(dir.join("main.txt"), "main
+").unwrap();
+    git_cli(&dir, &["add", "."]);
+    git_cli(&dir, &["commit", "-m", "Main"]);
+    git_cli(&dir, &["merge", "--no-ff", "-m", "Merge side", "side"]);
+    let merge = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+    fs::write(dir.join("tip.txt"), "tip
+").unwrap();
+    git_cli(&dir, &["add", "."]);
+    git_cli(&dir, &["commit", "-m", "Tip"]);
+    let tip = run_git(&dir, &["rev-parse", "HEAD"]).unwrap();
+    let tree = run_git(&dir, &["rev-parse", "HEAD^{tree}"]).unwrap();
+
+    let error = super::squash_commits(&dir, "main", &tip, &[merge, tip.clone()], "Combined").unwrap_err();
+    assert!(error.contains("Merge commits can't be squashed"), "{error}");
+    super::squash_commits(&dir, "main", &tip, &[older, oldest], "Combined").unwrap();
+
+    assert_eq!(run_git(&dir, &["log", "--first-parent", "--format=%s", "-4"]).unwrap().lines().collect::<Vec<_>>(),
+               ["Tip", "Merge side", "Main", "Combined"]);
+    assert_eq!(run_git(&dir, &["rev-parse", "HEAD^^2"]).unwrap(), side);
     assert_eq!(run_git(&dir, &["rev-parse", "HEAD^{tree}"]).unwrap(), tree);
     assert!(run_git(&dir, &["status", "--porcelain=v1"]).unwrap().is_empty());
     fs::remove_dir_all(&dir).unwrap();

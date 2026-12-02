@@ -140,9 +140,10 @@ export async function getCommitHistory(
   return invoke('get_commit_history', { includeRemotes });
 }
 
-export async function getBranchCommits(refName: string, firstParent?: boolean): Promise<CommitHistory> {
+/** `limit` raises (or lowers) the default 500-row cap so a screen can page further back. */
+export async function getBranchCommits(refName: string, firstParent?: boolean, limit?: number): Promise<CommitHistory> {
   if (!isTauri()) return demoHistory;
-  return invoke('get_branch_commits', { refName, firstParent });
+  return invoke('get_branch_commits', { refName, firstParent, limit });
 }
 
 export type ResetMode = 'soft' | 'mixed' | 'hard';

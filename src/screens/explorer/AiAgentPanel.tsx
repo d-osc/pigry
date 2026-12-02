@@ -14,6 +14,7 @@ import { MODEL_TOOLS } from '../../extensions/model3d/model3dTools';
 import { GAME_TOOLS } from '../../extensions/gameengine/gameTools';
 import { getOpenGame } from '../../extensions/gameengine/gameStore';
 import { VIDEO_TOOLS } from '../../extensions/videoeditor/videoTools';
+import { MOVIE_TOOLS } from '../../extensions/movie/movieTools';
 import { AUDIO_TOOLS } from '../../extensions/audioeditor/audioTools';
 import { SHEET_TOOLS } from '../../extensions/sheet/sheetTools';
 import { getOpenSheet, getOpenSheetSelection } from '../../extensions/sheet/sheetStore';
@@ -95,7 +96,7 @@ import { detectZcodeGlm } from '../../lib/zcode';
 import { selectAgentTools, type ToolSpec } from '../../lib/agentTools';
 import { WORKSPACE_AGENT_TOOLS } from '../../lib/workspaceAgentTools';
 import { loadMcpServers } from '../../lib/mcpServers';
-import { loadAgents, readInstructions, runEventHooks, type AgentEntry } from '../../lib/agentExtras';
+import { readInstructions, runEventHooks, type AgentEntry } from '../../lib/agentExtras';
 import {
   MentionMenu,
   applyMention,
@@ -184,7 +185,7 @@ const reportLocation = (username: string): string => {
   return `\n\nSave agent-generated reports, test cases, and handoff documents as Markdown under .pigry/reports/${folder}/ in the current workspace (your own report folder; "<your-username>" in any instruction means "${folder}") unless the user specifies another path. When creating a report, give its workspace-relative path.`;
 };
 
-const goalContext = '\n\nGoal mode: use your tools to carry out all feasible parts of the original request. If one check or tool is blocked, finish independent deliverables and try viable alternatives before asking the user. Do not ask the user to choose among actions that are already in scope. Check the result against the original requirements and report verification evidence. End with one standalone line: "Goal status: complete" only when the outcome is verified, "Goal status: continue" when there is a concrete next step you can take, or "Goal status: blocked" only when all remaining work requires outside input. Stop for intrusion, exploit development, or offensive security automation.';
+const goalContext = '\n\nGoal mode: use your tools to carry out all feasible parts of the original request. If one check or tool is blocked, finish independent deliverables and try viable alternatives before asking the user. Do not ask the user to choose among actions that are already in scope. When part of the work belongs to a teammate, delegate it with send_message (agent_contacts lists them) and continue with their reply; @mentions in a Goal reply do not start other agents. Check the result against the original requirements and report verification evidence. End with one standalone line: "Goal status: complete" only when the outcome is verified, "Goal status: continue" when there is a concrete next step you can take, or "Goal status: blocked" only when all remaining work requires outside input. Stop for intrusion, exploit development, or offensive security automation.';
 
 /** Identity block for a tagged agent — prepended to the payload so the
  * model answers in character as that agent. */
@@ -1362,7 +1363,7 @@ const BROWSER_EXTRAS: ToolSpec[] = [
 
 const RUNTIME_AGENT_TOOLS = [
   ...FILE_TOOLS, ...WORKSPACE_AGENT_TOOLS, READ_IMAGE_TOOL, ...DOC_TOOLS, ...WEB_TOOLS,
-  ...DEVTOOLS_TOOLS, ...E2E_TOOLS, ...BROWSER_EXTRAS, ...DIAGRAM_TOOLS, ...DESIGN_TOOLS, ...DRAWING_TOOLS, ...MODEL_TOOLS, ...GAME_TOOLS, ...VIDEO_TOOLS, ...AUDIO_TOOLS, ...SHEET_TOOLS, ...DOCS_TOOLS, ...SLIDES_TOOLS, ...NOTES_TOOLS, ...API_TOOLS, ...BOARD_TOOLS, ...E2E_RUNNER_TOOLS, AGENT_CONTACTS_TOOL, AGENT_LOOKUP_TOOL,
+  ...DEVTOOLS_TOOLS, ...E2E_TOOLS, ...BROWSER_EXTRAS, ...DIAGRAM_TOOLS, ...DESIGN_TOOLS, ...DRAWING_TOOLS, ...MODEL_TOOLS, ...GAME_TOOLS, ...MOVIE_TOOLS, ...VIDEO_TOOLS, ...AUDIO_TOOLS, ...SHEET_TOOLS, ...DOCS_TOOLS, ...SLIDES_TOOLS, ...NOTES_TOOLS, ...API_TOOLS, ...BOARD_TOOLS, ...E2E_RUNNER_TOOLS, AGENT_CONTACTS_TOOL, AGENT_LOOKUP_TOOL,
 ];
 
 /** Short label shown as a tool-activity chip in the chat bubble. */
@@ -1741,6 +1742,11 @@ async function buildMessageContext({text, team, target, repositoryPath, activeSe
           'After each change run the game with game_run and fix every ERROR, and use game_preview to look at it before reporting it done.' +
           (openGame ? `\nThe user currently has the game "${openGame}" open in the editor (read it with game_read before changing it).` : '');
       }
+    }
+    if (team === 'The Movie') {
+      context += '\n\n[The Movie]\nUse movie_list and movie_read for the active production. Create or edit with movie_create and movie_edit. '
+        + 'Use movie_media for workspace assets, movie_prompt for generation prompts, movie_review before reporting readiness, and movie_timeline to hand off to Video Editor. '
+        + 'Use production tools rather than editing JSON by hand. Assets must already exist in the workspace. Prompts do not generate media.';
     }
     {
       const openVideo = getOpenVideo();
@@ -2216,6 +2222,40 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
           reply.text ?? '',
           target.team ?? team,
         ).catch(() => {});
+      }
+      // Agent-to-agent: @mentions in the tagged agents' replies bring other agents
+      // into the thread, as in a single-agent turn. Budget-capped; each agent speaks once.
+      const registry = allAgents().filter((agent) => agent.enabled && agent.username);
+      const handoffs = targets.flatMap((target) => {
+        const reply = replies.get(target.username);
+        return reply && !reply.error && reply.text ? mentionedAgents(reply.text, registry).map((next) => ({ from: target.username, next })) : [];
+      });
+      if (handoffs.length > 0) {
+        let working: ChatMessage[] = [...history, ...targets.flatMap((target) => replies.get(target.username) ?? [])];
+        const spoke = new Set(targets.map((target) => target.username));
+        let chainLeft = 3;
+        try {
+          for (const { from, next } of handoffs) {
+            if (chainLeft <= 0) break;
+            if (spoke.has(next.username)) continue;
+            signal?.throwIfAborted();
+            spoke.add(next.username);
+            chainLeft -= 1;
+            working = [...working, {
+              role: 'user',
+              text: `@${next.username} was tagged by @${from} — your turn to respond.`,
+              time: now(),
+              owner: ownerName,
+              agent: next.username,
+            }];
+            setMessages(working);
+            setReplyingAs(next.username);
+            working = await runTurn(working, next, chainLeft - 1);
+          }
+        } catch (error) {
+          if (!signal?.aborted) throw error;
+          return;
+        }
       }
       // after-reply hooks run once for the whole parallel batch.
       try {
@@ -2986,7 +3026,7 @@ function createAgentTurnRunner({allProviders, active, ownerName, agentUsername, 
     // thread. Budget-capped and each agent speaks once per chain — no loops.
     signal?.throwIfAborted();
     if (!replyError && chainLeft > 0 && assistantText) {
-      const registry = loadAgents().filter((agent) => agent.enabled && agent.username);
+      const registry = allAgents().filter((agent) => agent.enabled && agent.username);
       const spoke = new Set([repliedAs]);
       for (const next of mentionedAgents(assistantText, registry)) {
         if (chainLeft <= 0) break;

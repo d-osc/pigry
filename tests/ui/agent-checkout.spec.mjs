@@ -34,7 +34,7 @@ test('checkout keeps the running agent and asks it to revalidate stale edits', a
     };
   });
   const composer = page.getByRole('textbox', { name: 'Ask AI' });
-  if (await composer.count() === 0) await page.locator('.ai-rail-strip').click();
+  if (await composer.count() === 0) await page.locator('.ai-rail-strip:visible').click();
   await composer.fill('@coder Update the README.');
   await composer.press('Enter');
   await expect.poll(() => page.evaluate(() => typeof window.testBackend.resumeAfterCheckout)).toBe('function');

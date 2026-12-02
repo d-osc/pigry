@@ -328,6 +328,7 @@ const NOTES_TOOL_NAMES = ['notes_list', 'notes_read', 'notes_search', 'notes_wri
 
 /** The Video Editor tools (src/extensions/videoeditor/videoTools.ts). */
 const VIDEO_TOOL_NAMES = ['video_list', 'video_read', 'video_write', 'video_edit', 'video_preview', 'video_export', 'video_open'];
+const MOVIE_TOOL_NAMES = ['movie_list', 'movie_read', 'movie_create', 'movie_edit', 'movie_save', 'movie_open', 'movie_media', 'movie_prompt', 'movie_review', 'movie_timeline'];
 const GAME_TOOL_NAMES = ['game_list', 'game_read', 'game_write', 'game_edit', 'game_run', 'game_preview', 'game_export', 'game_open'];
 /** The 3D Model editor tools (src/extensions/model3d/model3dTools.ts). */
 const MODEL_TOOL_NAMES = ['model_list', 'model_read', 'model_write', 'model_edit', 'model_preview', 'model_export', 'model_open'];
@@ -438,8 +439,8 @@ const WORKSPACE_AGENT_SPECS: Record<WorkspaceNavId, Omit<BuiltinSpec, 'name' | '
     role: 'Film production assistant',
     description: 'Plans films and series from Story Bible to delivery. Drafts episode arcs, shot lists and media prompts, then reviews continuity and prepares Video Editor handoffs.',
     emoji: '🎬',
-    tools: ['read_file', 'list_files', 'read_image', ...VIDEO_TOOL_NAMES],
-    skills: ['movie-production', 'video-editor'],
+    tools: [...MOVIE_TOOL_NAMES, 'read_image', ...VIDEO_TOOL_NAMES],
+    skills: ['movie-production', 'movie-continuity', 'movie-delivery', 'video-editor'],
   },
   videoeditor: {
     username: 'videoeditor',
@@ -841,8 +842,8 @@ const WORKSPACE_BASE_AGENT_SPECS: Record<WorkspaceNavId, [WorkspaceBaseAgentSpec
     role: 'Story and continuity reviewer',
     description: 'Checks character identity, wardrobe, framing, screen direction, episode pacing and shot continuity before footage is handed off.',
     emoji: '🎞️',
-    tools: ['read_file', 'list_files', 'read_image', 'video_read', 'video_preview'],
-    skills: ['movie-production', 'video-editor'],
+    tools: [...MOVIE_TOOL_NAMES, 'read_image', 'video_list', 'video_read', 'video_preview', 'video_open', 'video_export'],
+    skills: ['movie-production', 'movie-continuity', 'movie-delivery'],
   }],
   videoeditor: [{
     username: 'filmmaker',
