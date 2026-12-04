@@ -5,9 +5,7 @@
   align-items: safe center;
   justify-items: center;
   overflow-y: auto;
-  background:
-    radial-gradient(ellipse at 12% 18%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 55%),
-    var(--bg-workspace);
+  background: var(--bg-workspace);
 }
 
 .workspace-picker__wrap {
@@ -19,6 +17,30 @@
 
 .workspace-picker__wrap:has(.home__card--server .home__ssh-session) {
   width: min(960px, calc(100vw - 48px));
+}
+
+/* As a dialog over a tab that already holds a repository: the card is the dialog
+   surface, as tall as its content and scrolling when the window is short. */
+.workspace-picker--dialog {
+  display: block;
+  width: min(560px, 100%);
+  max-height: 100%;
+  background: none;
+}
+
+/* Weighs the same as the :has() rule above and comes later, so the SSH session
+   takes the dialog's width rather than the page's. */
+.workspace-picker.workspace-picker--dialog .workspace-picker__wrap {
+  width: 100%;
+  padding: 0;
+}
+
+.workspace-picker--dialog:has(.home__card--server .home__ssh-session) {
+  width: min(960px, 100%);
+}
+
+.workspace-picker--dialog .home__card {
+  box-shadow: var(--surface-shadow);
 }
 
 .workspace-picker__app {
@@ -37,7 +59,6 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 18px;
-  box-shadow: 0 20px 60px rgb(0 0 0 / 14%);
 }
 
 .home__card-top {
@@ -302,7 +323,7 @@
 }
 
 .home__recent-item:hover:not(:disabled) .home__recent-go {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .home__recent-icon {
@@ -312,7 +333,7 @@
   height: 34px;
   border-radius: 10px;
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .home__recent-text {
@@ -339,7 +360,7 @@
   border: 1px solid var(--accent-tint-3);
   border-radius: var(--radius-pill);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: var(--font-sans, inherit);
   font-size: var(--fs-2xs);
   font-style: normal;
@@ -371,4 +392,81 @@
   .home__actions {
     grid-template-columns: 1fr;
   }
+}
+
+/* "User": the user's own workspace in ~/.pigry/users/<username>. */
+.workspace-user {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.workspace-user__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.workspace-user__avatar {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.workspace-user__avatar--icon {
+  display: grid;
+  place-items: center;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+.workspace-user__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workspace-user__text strong {
+  font-size: var(--fs-md, 14px);
+  color: var(--text-primary);
+}
+
+.workspace-user__text span {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.workspace-user__paths {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  font-size: var(--fs-xs);
+}
+
+.workspace-user__paths dt {
+  color: var(--text-muted);
+}
+
+.workspace-user__paths dd {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-user__hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-muted);
 }

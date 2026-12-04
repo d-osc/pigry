@@ -51,7 +51,7 @@
   padding: 0 8px;
   border-radius: var(--radius-xs);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-2xs);
   font-weight: 600;
   flex-shrink: 0;

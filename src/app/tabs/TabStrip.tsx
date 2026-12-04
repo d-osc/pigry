@@ -44,6 +44,11 @@ interface TabStripProps {
   onDetach: (id: string, at?: ScreenPoint) => void;
   onNewTab: () => void;
   aiOpen: boolean;
+  /** Whether the chat can open now: a repository is open, or an extension
+   * application is in front (those run without one). */
+  aiAvailable: boolean;
+  /** The Copilot application is in front: its tab is the chat, so there is no side panel to open. */
+  aiPillHidden?: boolean;
   onToggleAi: () => void;
   onOpenPalette: () => void;
   onOpenSettings: (section?: SectionId) => void;
@@ -90,11 +95,13 @@ export function TabStrip({
   onDetach,
   onNewTab,
   aiOpen,
+  aiAvailable,
+  aiPillHidden = false,
   onToggleAi,
   onOpenPalette,
   onOpenSettings,
 }: TabStripProps) {
-  const { notify, repository } = useRepository();
+  const { notify } = useRepository();
   const stripRef = useRef<HTMLElement | null>(null);
   const tabsBoxRef = useRef<HTMLDivElement | null>(null);
   // Width the tabs may share; the strip's other controls take the rest.
@@ -413,18 +420,20 @@ export function TabStrip({
         >
           <Search size={14} strokeWidth={1.5} />
         </button>
-        <button
-          type="button"
-          className={`strip-pill${aiOpen ? ' strip-pill--on' : ''}`}
-          aria-pressed={aiOpen}
-          disabled={!repository}
-          aria-label={aiOpen ? 'Hide AI chat' : 'Show AI chat'}
-          title={repository ? (aiOpen ? 'Hide AI chat' : 'Show AI chat') : 'Open a repository to use the AI chat'}
-          onClick={onToggleAi}
-        >
-          <Sparkles size={14} strokeWidth={1.5} />
-          <span className="strip-pill__label">Copilot</span>
-        </button>
+        {!aiPillHidden && (
+          <button
+            type="button"
+            className={`strip-pill${aiOpen ? ' strip-pill--on' : ''}`}
+            aria-pressed={aiOpen}
+            disabled={!aiAvailable}
+            aria-label={aiOpen ? 'Hide AI chat' : 'Show AI chat'}
+            title={aiAvailable ? (aiOpen ? 'Hide AI chat' : 'Show AI chat') : 'Open a repository to use the AI chat'}
+            onClick={onToggleAi}
+          >
+            <Sparkles size={14} strokeWidth={1.5} />
+            <span className="strip-pill__label">Copilot</span>
+          </button>
+        )}
         <WindowControls
           menu={titleMenu}
           onMenuChange={(next) => {

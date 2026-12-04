@@ -6,17 +6,6 @@
   color: var(--text-muted);
 }
 
-.insights-screen__range {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
-.insights-screen__range-sub {
-  font-size: var(--fs-2xs);
-}
-
 .insights-screen__tabs {
   display: flex;
   align-items: center;
@@ -39,9 +28,9 @@
 }
 
 .insights-screen__branches {
-  margin-left: auto;
   font-size: var(--fs-xs);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .insights-screen__scroll {
@@ -433,7 +422,7 @@
   display: inline-block;
   margin-top: 10px;
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---- Focus ---- */
@@ -479,7 +468,7 @@
 
 .insights-focus__card span {
   font-size: var(--fs-xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---- Real-data additions ---- */
@@ -489,10 +478,19 @@
   color: var(--red);
 }
 
-/* Range selector in the header */
+/* Range selector at the end of the tabs row */
 .insights-range {
   position: relative;
   display: inline-flex;
+}
+
+.insights-range__note {
+  margin: 4px 4px 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
 }
 
 .insights-range__menu {
@@ -524,7 +522,7 @@
 }
 
 .insights-range__item--active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Centered message when there is nothing to show */

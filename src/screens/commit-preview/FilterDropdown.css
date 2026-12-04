@@ -24,7 +24,7 @@
 }
 
 .filter-pill--active {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
@@ -68,7 +68,7 @@
 
 .filter-dd__item--active,
 .filter-dd__item--active:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .filter-dd__menu--right {

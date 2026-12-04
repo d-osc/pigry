@@ -288,7 +288,7 @@ export function GithubSidebar({
                 size={10.5}
                 className="nav-branch__icon"
                 strokeWidth={1.25}
-                style={{ color: branch.isHead ? 'var(--accent)' : laneColor(index) }}
+                style={{ color: branch.isHead ? 'var(--accent-text)' : laneColor(index) }}
               />
               <span className="nav-branch__name">{branch.name}</span>
               {branch.isHead && <Check size={10} className="nav-branch__check" />}

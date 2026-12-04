@@ -473,7 +473,7 @@ export function AppSettingsScreen({
   const rowMatch = (...texts: string[]) => !q || texts.some((text) => text.toLowerCase().includes(q));
   const showSection = (id: SectionId, matched: boolean) => (q ? matched : activeSection === id);
 
-  const themeMatch = rowMatch('theme', 'appearance dark light auto daytime night clock neumorphism soft shadows');
+  const themeMatch = rowMatch('theme', 'appearance dark light auto daytime night clock');
   const appearanceMatch =
     rowMatch('default screen', 'startup shown when the app launches') ||
     themeMatch ||
@@ -586,17 +586,13 @@ export function AppSettingsScreen({
               {themeMatch && (
                 <div className="app-settings__row">
                   <strong>Theme</strong>
-                  <span>
-                    Auto uses Light from 06:00 to 18:00 and Dark overnight. Neumorphism uses soft
-                    shadows and recessed controls.
-                  </span>
+                  <span>Auto uses Light from 06:00 to 18:00 and Dark overnight.</span>
                   <div className="app-settings__seg" role="radiogroup" aria-label="Theme">
                     {(
                       [
                         { value: 'auto', label: 'Auto' },
                         { value: 'dark', label: 'Dark' },
                         { value: 'light', label: 'Light' },
-                        { value: 'neumorphism', label: 'Neumorphism' },
                       ] as Array<{ value: ThemePreference; label: string }>
                     ).map((choice) => (
                       <button
@@ -1192,7 +1188,7 @@ export function AppSettingsScreen({
 
               <div className="app-settings__row">
                 <strong>Credits</strong>
-                <span>Tauri · React · Monaco Editor · git2 (libgit2) · GitHub CLI · Fira Code · Material Icon Theme</span>
+                <span>Tauri · React · Monaco Editor · git2 (libgit2) · GitHub CLI · Fira Code · Lucide · Font Awesome</span>
               </div>
             </section>
           )}

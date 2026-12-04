@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
 import { installE2eEnvironment, installTestBrowser } from './e2e-helpers.mjs';
 
 const INSTALLED = [
@@ -34,8 +34,10 @@ async function setup(page) {
     '.pigry/e2e/specs/user/ff.cy.js': SPEC_FIREFOX,
   });
   await page.evaluate((installed) => { window.__installedBrowsers = installed; localStorage.removeItem('pigry.e2e.browser'); }, INSTALLED);
-  await page.getByRole('button', { name: 'E2E Testing', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'E2E Testing', exact: true })).toBeVisible();
+  await page.keyboard.press('Control+t');
+  await page.locator('.home__app[data-app="e2e"]').click();
+  await pickWorkspace(page);
+  await expect(page.getByRole('complementary', { name: 'Specs, runs and settings' })).toBeVisible();
 }
 
 const tool = (page, name, input) => page.evaluate(async ({ name, input }) => {

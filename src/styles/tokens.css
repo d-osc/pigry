@@ -1,56 +1,63 @@
-/* Semantic palette shared by the shell, workspace tools and editor chrome. */
+/* Semantic palette shared by the shell, workspace tools and editor chrome.
+   The colors are those of VS Code's default themes: Default Dark Modern on
+   :root, Default Light Modern under [data-theme='light']. */
 
 :root {
-  --nav-indicator: #66d6cb;
-  --button-primary: #16736d;
-  --button-primary-hover: #1a8178;
-  --button-primary-border: #4bc6b354;
-  --button-default: #182733;
-  --button-default-hover: #223643;
-  --on-accent: #0a2427;
+  --nav-indicator: #0078d4;
+  --button-primary: #0078d4;
+  --button-primary-hover: #026ec1;
+  --button-primary-border: #ffffff1a;
+  --button-default: #00000000;
+  --button-default-hover: #2b2b2b;
+  --on-accent: #ffffff;
   --text-on-accent: var(--on-accent);
   color-scheme: dark;
 
-  /* ---- Layered backgrounds (darkest → raised) ---- */
-  --bg-statusbar: #0e171e;
-  --bg-sidebar: #101c25;
-  --bg-titlebar: #101b23;
-  --bg-panel: #162630;
-  --bg-workspace: #111e27;
-  --bg-card: #1d303c;
-  --bg-input: #101c24;
-  --bg-code: #0f1b24;
-  --bg-code-alt: #15252f;
+  /* ---- Layered backgrounds (shell → editor → raised) ---- */
+  --bg-statusbar: #181818;
+  --bg-sidebar: #181818;
+  --bg-titlebar: #181818;
+  --bg-panel: #1f1f1f;
+  --bg-workspace: #1f1f1f;
+  --bg-card: #2b2b2b;
+  --bg-input: #313131;
+  --bg-code: #1f1f1f;
+  --bg-code-alt: #2b2b2b;
 
   /* ---- Surfaces ---- */
-  --border: #2b424f;
-  --border-strong: #456171;
-  --border-hover: #718e9f;
-  --border-subtle: #233844; /* faint separators inside raised panels */
+  --border: #3c3c3c;
+  --border-strong: #454545;
+  --border-hover: var(--accent);
+  --border-subtle: #2b2b2b; /* faint separators inside raised panels */
+  --selection: #264f78; /* selected text */
 
   /* ---- Text ---- */
-  --text-primary: #edf4f7;
-  --text-secondary: #bacad4;
-  --text-muted: #a1b4c2;
-  --text-mid: #d6e2e9;
+  --text-primary: #d4d4d4;
+  --text-secondary: #aaaaaa;
+  --text-muted: #8c8c8c;
+  --text-mid: #bbbbbb;
 
-  /* ---- Accent (teal) ---- */
-  --accent: #70ddd2;
-  --accent-tint-1: #193840; /* selected rows, subtle fills */
-  --accent-tint-2: #264852; /* hover fills */
-  --accent-tint-3: #487a83; /* borders on tinted surfaces */
+  /* ---- Accent (VS Code blue) ---- */
+  --accent: #0078d4; /* fills, focus borders and indicators */
+  --accent-text: #4daafc; /* links, icons and labels: too small to read in the darker blue */
+  --accent-tint-1: #233c54; /* selected rows, subtle fills */
+  --accent-tint-2: rgb(255 255 255 / 8%); /* hover fills */
+  --accent-tint-3: #0078d499; /* borders on tinted surfaces */
 
-  /* ---- Semantic ---- */
-  --green: #7edda8;
-  --green-tint: #19382d;
-  --red: #ff9a9c;
-  --red-tint: #3b242b;
-  --orange: #ebc070;
-  --orange-tint: #3a3124;
-  --cyan: #83cfff;
-  --purple: #b9a7ff;
-  --purple-bright: #d0c1fd;
-  --purple-tint: #302a46;
+  /* ---- Semantic (VS Code's git decorations; the tints are its diff line colors) ---- */
+  --green: #81b88b;
+  --green-tint: #9bb95533;
+  --red: #f85149;
+  --red-tint: #ff000033;
+  --orange: #e2c08d;
+  --orange-tint: #bb800933;
+  --cyan: #4ec9b0;
+  --purple: #c586c0;
+  --purple-bright: #d7a7e0;
+  --purple-tint: #c586c029;
+  --success: var(--green);
+  --warning: var(--orange);
+  --danger: var(--red);
 
   /* ---- Typography ---- */
   --font-ui: 'Inter', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -77,103 +84,113 @@
   --file-list-width: 360px;
   --tabstrip-height: 40px;
 
+  /* ---- Scrollbars ---- */
+  --scrollbar-thumb: rgb(121 121 121 / 40%);
+  --scrollbar-thumb-hover: rgb(100 100 100 / 70%);
+
   /* ---- Tab strip (browser-style) ---- */
-  --tabstrip-bg: #05070a;
-  --tabstrip-fg: #9198a1;
-  --tab-hover: rgb(255 255 255 / 8%);
-  --tab-drag-bg: #21262d;
-  --tab-close-hover: rgb(255 255 255 / 14%);
-  --tab-active-bg: #0d1117;
-  --strip-chip-hover: rgb(255 255 255 / 10%);
-  --strip-pill-bg: #21262d;
-  --strip-pill-hover: #30363d;
-  --strip-pill-fg: #e6edf3;
+  --tabstrip-bg: #181818;
+  --tabstrip-fg: #9d9d9d;
+  --tab-hover: rgb(255 255 255 / 5%);
+  --tab-drag-bg: #2b2b2b;
+  --tab-close-hover: rgb(255 255 255 / 12%);
+  --tab-active-bg: #1f1f1f;
+  --strip-chip-hover: rgb(255 255 255 / 8%);
+  --strip-pill-bg: #2b2b2b;
+  --strip-pill-hover: #3c3c3c;
+  --strip-pill-fg: #cccccc;
   --strip-pill-shadow: none;
 
   /* ---- Sidebar accents (per-branch lane colors, cycled) ---- */
-  --lane-1: #70ddd2; /* accent teal */
-  --lane-2: #b9a7ff; /* purple */
-  --lane-3: #83cfff; /* cyan */
-  --lane-4: #ebc070; /* orange */
-  --nav-active-bg: #193840;
+  --lane-1: #4daafc; /* blue */
+  --lane-2: #c586c0; /* purple */
+  --lane-3: #4ec9b0; /* cyan */
+  --lane-4: #e2c08d; /* orange */
+  --nav-active-bg: #ffffff22;
 
   /* ---- Motion ---- */
   --transition-fast: 120ms ease;
 }
 
 /*
- * Common light palette used by Light and Neumorphism.
+ * Light palette.
  * The default (dark) palette above stays on :root, so an absent attribute is
  * equivalent to data-theme="dark".
  */
-:is([data-theme='light'], [data-theme='neumorphism']) {
-  --button-primary: #09665f;
-  --button-primary-hover: #075952;
-  --button-primary-border: #0b524c33;
-  --button-default: #f3f8fa;
-  --button-default-hover: #e4eff2;
-  --nav-indicator: #087d75;
+[data-theme='light'] {
+  --button-primary: #005fb8;
+  --button-primary-hover: #0258a8;
+  --button-primary-border: #0000001a;
+  --button-default: #e5e5e5;
+  --button-default-hover: #cccccc;
+  --nav-indicator: #005fb8;
   --on-accent: #ffffff;
   color-scheme: light;
 
-  /* ---- Layered backgrounds (lightest → raised) ---- */
-  --bg-statusbar: #edf4f6;
-  --bg-sidebar: #f2f7f9;
-  --bg-titlebar: #f5f9fa;
-  --bg-panel: #f7fbfc;
+  /* ---- Layered backgrounds (shell → editor → raised) ---- */
+  --bg-statusbar: #f8f8f8;
+  --bg-sidebar: #f8f8f8;
+  --bg-titlebar: #f8f8f8;
+  --bg-panel: #ffffff;
   --bg-workspace: #ffffff;
-  --bg-card: #eaf2f5;
+  --bg-card: #f3f3f3;
   --bg-input: #ffffff;
   --bg-code: #ffffff;
-  --bg-code-alt: #f1f6f8;
+  --bg-code-alt: #f2f2f2;
 
   /* ---- Surfaces ---- */
-  --border: #cedce2;
-  --border-strong: #aebfc8;
-  --border-hover: #75909c;
-  --border-subtle: #e4edf1;
+  --border: #cecece;
+  --border-strong: #b6b6b6;
+  --border-hover: var(--accent);
+  --border-subtle: #e5e5e5;
+  --selection: #add6ff;
 
   /* ---- Text ---- */
-  --text-primary: #172b36;
-  --text-secondary: #435d6c;
-  --text-muted: #506a78;
-  --text-mid: #314d5e;
+  --text-primary: #3b3b3b;
+  --text-secondary: #616161;
+  --text-muted: #6e7681;
+  --text-mid: #1f1f1f;
 
-  /* ---- Accent (teal, darkened for contrast on light) ---- */
-  --accent: #096b64;
-  --accent-tint-1: #e1f4f0;
-  --accent-tint-2: #caeae4;
-  --accent-tint-3: #8bc2b8;
+  /* ---- Accent: Light Modern uses one blue for both ---- */
+  --accent: #005fb8;
+  --accent-text: #005fb8;
+  --accent-tint-1: #e4e6f1;
+  --accent-tint-2: rgb(0 0 0 / 5%);
+  --accent-tint-3: #005fb88c;
 
-  /* ---- Semantic (darkened for contrast on light) ---- */
-  --green: #216c48;
-  --green-tint: #e3f4e9;
-  --red: #a7263d;
-  --red-tint: #fcecef;
-  --orange: #80530d;
-  --orange-tint: #fff3db;
-  --cyan: #16648e;
-  --purple: #6947b3;
-  --purple-bright: #5e3fa4;
-  --purple-tint: #f1ecfc;
+  /* ---- Semantic ---- */
+  --green: #587c0c;
+  --green-tint: #9bb95533;
+  --red: #a1260d;
+  --red-tint: #ff000033;
+  --orange: #895503;
+  --orange-tint: #bb800933;
+  --cyan: #267f99;
+  --purple: #af00db;
+  --purple-bright: #c026d3;
+  --purple-tint: #af00db1f;
 
-  /* ---- Sidebar accents ---- */
-  --lane-1: #096b64;
-  --lane-2: #6947b3;
-  --lane-3: #16648e;
-  --lane-4: #80530d;
-  --nav-active-bg: #e1f4f0;
+  /* ---- Scrollbars ---- */
+  --scrollbar-thumb: rgb(100 100 100 / 40%);
+  --scrollbar-thumb-hover: rgb(100 100 100 / 70%);
 
   /* ---- Tab strip (browser-style) ---- */
-  --tabstrip-bg: #dee1e6;
-  --tabstrip-fg: #444746;
-  --tab-hover: rgb(0 0 0 / 7%);
-  --tab-drag-bg: #ffffff;
+  --tabstrip-bg: #f8f8f8;
+  --tabstrip-fg: #616161;
+  --tab-hover: rgb(0 0 0 / 4%);
+  --tab-drag-bg: #e5e5e5;
   --tab-close-hover: rgb(0 0 0 / 10%);
   --tab-active-bg: #ffffff;
-  --strip-chip-hover: rgb(0 0 0 / 8%);
-  --strip-pill-bg: #ffffff;
-  --strip-pill-hover: #f0f2f4;
-  --strip-pill-fg: #1f2328;
-  --strip-pill-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  --strip-chip-hover: rgb(0 0 0 / 6%);
+  --strip-pill-bg: #e5e5e5;
+  --strip-pill-hover: #cccccc;
+  --strip-pill-fg: #3b3b3b;
+  --strip-pill-shadow: none;
+
+  /* ---- Sidebar accents ---- */
+  --lane-1: #005fb8;
+  --lane-2: #af00db;
+  --lane-3: #267f99;
+  --lane-4: #895503;
+  --nav-active-bg: #e4e6f1;
 }

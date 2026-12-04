@@ -1539,7 +1539,7 @@ function now(): number {
 }
 
 /** Full store entry for a detected CLI agent (no HTTP config). */
-function cliEntry(id: string, name: string, type: 'claude-code' | 'codex', model: string): AiProviderEntry {
+export function cliEntry(id: string, name: string, type: 'claude-code' | 'codex', model: string): AiProviderEntry {
   return {
     id,
     name,
@@ -1598,7 +1598,13 @@ export interface EditorPrompt {
   id: number;
   text: string;
   selection: { path: string; text: string; startLine: number; endLine: number } | null;
+  /** Chat mode to send it in (the New Tab composer's choice); the current one when absent. */
+  mode?: ChatMode;
+  /** Images (data URLs) sent with it. */
+  images?: string[];
 }
+
+export type ChatMode = 'ask' | 'normal' | 'goal';
 
 /** One selected canvas item: identity plus an outline of it for the model. */
 export interface CanvasItem { id: string; name: string; type: string; outline: string }
@@ -3245,7 +3251,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
-  const [chatMode, setChatMode] = useState<'ask' | 'normal' | 'goal'>('normal');
+  const [chatMode, setChatMode] = useState<ChatMode>('normal');
   const composerHistory = useRef<{ offset: number; draft: string } | null>(null);
   const [sending, setSending] = useState(false);
   const pauseGate = useRef(new PauseGate()).current;
@@ -3737,7 +3743,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
 
   /** Sends the composer text, or `request` (a prompt from the editor's AI actions with its own selection;
    * the composer draft is left as it is). */
-  const send = async (editorRequest?: { text: string; selection: AiAgentPanelProps['selection'] }) => {
+  const send = async (editorRequest?: { text: string; selection: AiAgentPanelProps['selection']; images?: string[] }) => {
     const text = (editorRequest?.text ?? input).trim();
     const sendSelection = editorRequest ? editorRequest.selection ?? null : activeSelection;
     const sendRailSelection = editorRequest ? null : activeRailSelection;
@@ -3821,7 +3827,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
               text: sendRailSelection.text.slice(0, 8000),
             }
           : null,
-      images: editorRequest ? [] : images.map((image) => image.dataUrl),
+      images: editorRequest ? (editorRequest.images ?? []) : images.map((image) => image.dataUrl),
       ...(activeLayers ? { layers: activeLayers.items.map(({ id, name, type }) => ({ id, name, type })) } : {}),
     };
     const history = [...messages, userMessage];
@@ -3892,19 +3898,24 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
 
   // Editor AI actions hand their prompt over once; it goes out on the next tick.
   const sendEditorPrompt = useEffectEvent((prompt: EditorPrompt) => {
+    // A prompt asking for another chat mode switches first; the effect sends it once the mode is in.
+    if (prompt.mode && prompt.mode !== chatMode && !sending) {
+      setChatMode(prompt.mode);
+      return;
+    }
     onEditorPromptSent?.(prompt.id);
     if (sending || startingProject) {
       setInput(prompt.text);
       return;
     }
-    void send({ text: prompt.text, selection: prompt.selection });
+    void send({ text: prompt.text, selection: prompt.selection, images: prompt.images });
   });
   useEffect(() => {
     // wait for the chat restore: a restore landing after the send would replace the new message
     if (!editorPrompt || !restoreDone) return;
     const timer = window.setTimeout(() => sendEditorPrompt(editorPrompt), 0);
     return () => window.clearTimeout(timer);
-  }, [editorPrompt, restoreDone]);
+  }, [editorPrompt, restoreDone, chatMode]);
 
   const handoffStartupFailure = useEffectEvent(() => {
     const failure = startupFailures[0];
@@ -4996,7 +5007,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
 
 /** Full-screen dialog: pick a provider on the left, a model on the right.
  * Models with reasoning levels get an inline Effort selector under their row. */
-function ModelPickerDialog({
+export function ModelPickerDialog({
   providers,
   activeId,
   activeModel,

@@ -80,26 +80,20 @@ export function ReportsScreen() {
 
   return (
     <div className="screen wiki-screen reports-screen">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Reports</h1>
-        <span className="screen-header__count">{reports.length}</span>
-        <span className="screen-header__meta">Reports your agents saved under .pigry/reports/</span>
-        <button
-          type="button"
-          className="outline-button wiki-screen__new"
-          onClick={() => void loadList()}
-          disabled={refreshing}
-          title="Look for new reports"
-        >
-          <RefreshCw size={12} strokeWidth={1.25} className={refreshing ? 'spin' : ''} />
-          Refresh
-        </button>
-      </header>
-
       <div className="screen-body wiki-screen__body">
         <aside className="wiki-pages" style={{ width: listWidth }}>
           <div className="wiki-pages__head">
             <span>Reports</span>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Refresh"
+              onClick={() => void loadList()}
+              disabled={refreshing}
+              title="Look for new reports"
+            >
+              <RefreshCw size={13} strokeWidth={1.25} className={refreshing ? 'spin' : ''} />
+            </button>
           </div>
           <div className="wiki-pages__search">
             <Search size={13} strokeWidth={1.25} />

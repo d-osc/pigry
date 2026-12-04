@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, CheckSquare, ChevronDown, ChevronLeft, Eraser, FileText, Highlighter, ImagePlus, IndentDecrease, IndentIncrease,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, CheckSquare, ChevronDown, Eraser, FileText, Highlighter, ImagePlus, IndentDecrease, IndentIncrease,
   Italic, Keyboard, Link2, List, ListOrdered, ListTree, MessageSquarePlus, Minus, Paintbrush, PenLine, Plus, Printer, Redo2, Strikethrough, Trash2, Type, Underline, Undo2, X,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinary, writeWorktreeFile } from '../../lib/tauriClient';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
@@ -80,7 +77,7 @@ const caretRange = (pos: Pos): DocRange => ({ from: pos, to: pos });
 const runAtOffset = (runs: Run[], o: number): Run | undefined => { let at = 0; for (const r of runs) { const len = isTextRun(r) ? r.t.length : 1; if (o >= at && o < at + len) return r; at += len; } return undefined; };
 
 export function DocsScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
@@ -111,8 +108,6 @@ export function DocsScreen() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [ctx, setCtx] = useState<{ entries: MenuEntry[]; x: number; y: number } | null>(null);
   const [focusFn, setFocusFn] = useState<string | null>(null);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
@@ -1189,44 +1184,41 @@ export function DocsScreen() {
   const g = geometry;
   const date = today();
 
+  // The document picker: at the end of the menubar while a document is open, in the welcome row otherwise.
+  const documentPicker = (
+    <div className="dc__menu">
+      <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => { setFilesOpen((o) => !o); setConfirmDelete(null); }}>
+        <FileText size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Documents'} <ChevronDown size={11} />
+      </button>
+      {filesOpen && (
+        <div className="dc__popup dc__popup--list" role="menu" aria-label="Documents">
+          {refs.length === 0 && <p className="dc-note dc-pad">No documents yet — create one, or ask the Writer agent.</p>}
+          {grouped.map(([owner, items]) => (
+            <div key={owner}>
+              <div className="dc__owner">{owner}</div>
+              {items.map((ref) => {
+                const key = refKey(ref);
+                return (
+                  <div key={key} className={`dc__file${key === current ? ' dc__file--on' : ''}`}>
+                    <button type="button" role="menuitem" className="dc__file-main" title={docsPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openDocFile(key); }}>{ref.slug}</button>
+                    {confirmDelete === key ? (
+                      <>
+                        <button type="button" className="dc-icon dc-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
+                        <button type="button" className="dc-icon" aria-label="Keep document" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                      </>
+                    ) : <button type="button" className="dc-icon dc__file-del" aria-label={`Delete ${ref.slug}`} title="Delete document" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="screen dc">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Docs</h1>
-        <span className="screen-header__meta">Google Docs-style documents — the Writer agent works on the same files</span>
-        {current && <span className={`dc__save dc__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="dc__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => { setFilesOpen((o) => !o); setConfirmDelete(null); }}>
-            <FileText size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Documents'} <ChevronDown size={11} />
-          </button>
-          {filesOpen && (
-            <div className="dc__popup dc__popup--list" role="menu" aria-label="Documents">
-              {refs.length === 0 && <p className="dc-note dc-pad">No documents yet — create one, or ask the Writer agent.</p>}
-              {grouped.map(([owner, items]) => (
-                <div key={owner}>
-                  <div className="dc__owner">{owner}</div>
-                  {items.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`dc__file${key === current ? ' dc__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="dc__file-main" title={docsPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openDocFile(key); }}>{ref.slug}</button>
-                        {confirmDelete === key ? (
-                          <>
-                            <button type="button" className="dc-icon dc-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
-                            <button type="button" className="dc-icon" aria-label="Keep document" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : <button type="button" className="dc-icon dc__file-del" aria-label={`Delete ${ref.slug}`} title="Delete document" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="secondary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New document</button>
-      </header>
-
       <div className="screen-body dc__body">
         <div className="dc__main" onPointerDown={(e) => { const t = e.target as HTMLElement; if (!t.closest('.dc__menu, .dc-toolwrap, .dc__popup')) { if (menu) setMenu(null); if (tool) setTool(null); } if (ctx && !t.closest('.dc-ctx')) setCtx(null); }}>
           {doc ? (
@@ -1256,6 +1248,11 @@ export function DocsScreen() {
                 ))}
                 <span className="dc-grow" />
                 <TB label="Keyboard shortcuts" icon={<Keyboard size={15} />} onClick={() => setHelpOpen(true)} title="Keyboard shortcuts (Ctrl+/)" />
+                <div className="screen-tools screen-tools--compact">
+              {current && <span className={`dc__save dc__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+          {documentPicker}
+              <button type="button" className="secondary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New document</button>
+                </div>
               </nav>
               <div className="dc__toolbar" role="toolbar" aria-label="Formatting toolbar">
                 <TB label="Undo" icon={<Undo2 size={15} />} onClick={undo} disabled={hist.undo === 0} title="Undo (Ctrl+Z)" />
@@ -1423,6 +1420,7 @@ export function DocsScreen() {
                 ))}
               </div>
               <div className="dc-row">
+                {documentPicker}
                 <button type="button" className="primary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New document</button>
                 <button type="button" className="secondary-button" onClick={() => fileInput.current?.click()}><FileText size={12} strokeWidth={1.5} /> Import Markdown, HTML or Word</button>
               </div>
@@ -1434,15 +1432,6 @@ export function DocsScreen() {
           <input ref={imageInput} type="file" hidden aria-label="Insert an image file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImageFile(f); }} />
         </div>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('docs')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {dialog?.kind === 'new' && <NewDocDialog initial={dialog.template} onCreate={(n, t) => void newDocument(n, t)} onClose={() => setDialog(null)} />}

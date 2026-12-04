@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
-  AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, BarChart3, Bold, Check, ChevronDown, ChevronLeft, DollarSign, Filter, Grid3x3, Italic, Keyboard, Link2,
+  AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, BarChart3, Bold, Check, ChevronDown, DollarSign, Filter, Grid3x3, Italic, Keyboard, Link2,
   ListPlus, Menu, MessageSquare, Minus, Paintbrush, PaintBucket, Percent, Plus, Printer, Redo2, Sheet as SheetIcon, Sigma, Strikethrough, Table2, Trash2, Type, Underline, Undo2, WrapText, X,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinary, writeWorktreeFile } from '../../lib/tauriClient';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
@@ -74,7 +71,7 @@ function enclosingFn(text: string): string | null {
 }
 
 export function SheetScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
@@ -103,8 +100,6 @@ export function SheetScreen() {
   const [nameBox, setNameBox] = useState<string | null>(null);
   const [dctx, setDctx] = useState<{ region: Rect; main: string; ranges: string; headers: { col: string; label: string }[]; sortRange: Rect; sortHeaders: { col: string; label: string }[] } | null>(null);
   const [importChoice, setImportChoice] = useState<'new' | 'insert' | 'replace'>('insert');
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
 
   const docRef = useRef<Doc | null>(null);
   const currentRef = useRef<string | null>(null);
@@ -957,6 +952,7 @@ export function SheetScreen() {
     return {
       File: [
         { label: 'New spreadsheet…', onSelect: () => openDialog({ kind: 'new' }) },
+        { label: 'Open spreadsheet…', onSelect: () => setFilesOpen(true) },
         { label: 'Import…', onSelect: () => openDialog({ kind: 'import' }) },
         { label: 'Rename…', disabled: !has, onSelect: () => openDialog({ kind: 'prompt', title: 'Rename spreadsheet', label: 'Title', initial: wb?.title ?? '', onOk: (v) => { run([{ op: 'workbook', title: v }], 'Rename'); setDialog(null); } }) },
         { label: 'Save now', keys: 'Ctrl+S', disabled: !has, onSelect: () => void saveNow() },
@@ -1138,44 +1134,41 @@ export function SheetScreen() {
   const toolPopup = (id: string, content: React.ReactNode) => (tool === id ? <div className="sh-pop sh-toolpop" role="menu" aria-label={id} onPointerLeave={() => undefined}>{content}</div> : null);
   const borderOps = (where: string, style = 'solid', color = '#000000'): void => { run(sel.ranges.map((x) => ({ op: 'border', range: rectA1(x), where, style, color })), 'Borders'); };
 
+  // The document picker: at the end of the menubar while a document is open, in the welcome row otherwise.
+  const documentPicker = (
+    <div className="sh__menu">
+      <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => { setFilesOpen((o) => !o); setConfirmDelete(null); }}>
+        <Table2 size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Spreadsheets'} <ChevronDown size={11} />
+      </button>
+      {filesOpen && (
+        <div className="sh__popup sh__popup--list" role="menu" aria-label="Spreadsheets">
+          {refs.length === 0 && <p className="sh-note sh-pad">No spreadsheets yet — create one, or ask the Data Analyst agent.</p>}
+          {grouped.map(([owner, list]) => (
+            <div key={owner}>
+              <div className="sh__owner">{owner}</div>
+              {list.map((ref) => {
+                const key = refKey(ref);
+                return (
+                  <div key={key} className={`sh__file${key === current ? ' sh__file--on' : ''}`}>
+                    <button type="button" role="menuitem" className="sh__file-main" title={sheetPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openSheetFile(key); }}>{ref.slug}</button>
+                    {confirmDelete === key ? (
+                      <>
+                        <button type="button" className="sh-icon sh-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
+                        <button type="button" className="sh-icon" aria-label="Keep spreadsheet" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                      </>
+                    ) : <button type="button" className="sh-icon sh__file-del" aria-label={`Delete ${ref.slug}`} title="Delete spreadsheet" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="screen sh">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Sheet</h1>
-        <span className="screen-header__meta">Google Sheets-style spreadsheets — the Data Analyst agent works on the same files</span>
-        {current && <span className={`sh__save sh__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="sh__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => { setFilesOpen((o) => !o); setConfirmDelete(null); }}>
-            <Table2 size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Spreadsheets'} <ChevronDown size={11} />
-          </button>
-          {filesOpen && (
-            <div className="sh__popup sh__popup--list" role="menu" aria-label="Spreadsheets">
-              {refs.length === 0 && <p className="sh-note sh-pad">No spreadsheets yet — create one, or ask the Data Analyst agent.</p>}
-              {grouped.map(([owner, list]) => (
-                <div key={owner}>
-                  <div className="sh__owner">{owner}</div>
-                  {list.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`sh__file${key === current ? ' sh__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="sh__file-main" title={sheetPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openSheetFile(key); }}>{ref.slug}</button>
-                        {confirmDelete === key ? (
-                          <>
-                            <button type="button" className="sh-icon sh-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
-                            <button type="button" className="sh-icon" aria-label="Keep spreadsheet" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : <button type="button" className="sh-icon sh__file-del" aria-label={`Delete ${ref.slug}`} title="Delete spreadsheet" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="secondary-button" onClick={() => openDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New spreadsheet</button>
-      </header>
-
       <div className="screen-body sh__body">
         <div className="sh__main" onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.sh__menu, .sh-toolwrap, .sh-pop')) { if (menu) setMenu(null); if (tool) setTool(null); } if (ctx && !(e.target as HTMLElement).closest('.sh-ctx')) setCtx(null); }}>
           {doc && wb && sheet ? (
@@ -1193,6 +1186,11 @@ export function SheetScreen() {
                 ))}
                 <span className="sh-grow" />
                 <TB label={'Keyboard shortcuts'} icon={<Keyboard size={15} />} onClick={() => setHelpOpen(true)} on={false} disabled={false} title={'Keyboard shortcuts (Ctrl+/)'} />
+                <div className="screen-tools screen-tools--compact">
+              {current && <span className={`sh__save sh__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+          {documentPicker}
+              <button type="button" className="secondary-button" onClick={() => openDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New spreadsheet</button>
+                </div>
               </nav>
               <div className="sh__toolbar" role="toolbar" aria-label="Formatting toolbar">
                 <TB label={'Undo'} icon={<Undo2 size={15} />} onClick={undo} on={false} disabled={hist.undo === 0} title={'Undo (Ctrl+Z)'} />
@@ -1288,6 +1286,7 @@ export function SheetScreen() {
               <h2>Sheet</h2>
               <p>Spreadsheets the Google Sheets way: formulas with more than 200 functions, cross-sheet references, number formats, conditional formatting, dropdowns and checkboxes, filters, pivot tables, charts, CSV and Excel import/export — saved as files in your repository. Start from a template or a blank sheet, import a file, or ask the Data Analyst agent to build one.</p>
               <div className="sh-row">
+                {documentPicker}
                 <button type="button" className="primary-button" onClick={() => openDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New spreadsheet</button>
                 <button type="button" className="secondary-button" onClick={() => { importMode.current = 'new'; fileInput.current?.click(); }}><ListPlus size={12} strokeWidth={1.5} /> Import CSV / Excel</button>
               </div>
@@ -1298,15 +1297,6 @@ export function SheetScreen() {
           <input ref={fileInput} type="file" hidden aria-label="Import a CSV, TSV or Excel file" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
         </div>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('sheet')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {dialog?.kind === 'new' && <NewSheetDialog onCreate={(n, t) => void newBook(n, t)} onClose={() => setDialog(null)} />}

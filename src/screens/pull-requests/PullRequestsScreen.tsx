@@ -332,30 +332,6 @@ export function PullRequestsScreen() {
 
   return (
     <div className="screen pr-screen">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Pull requests</h1>
-        <span className="screen-header__count">
-          {openCount} open · {prs.length} total
-        </span>
-        {live && <span className="screen-header__chip">via gh</span>}
-        <span className="screen-header__meta">
-          {syncedAt ? `Synced ${relativeTime(new Date(syncedAt).toISOString())}` : 'Not synced yet'}
-        </span>
-        <button
-          type="button"
-          className="outline-button"
-          onClick={() => void loadList(true)}
-          disabled={refreshing}
-        >
-          <RefreshCw size={12} strokeWidth={1.25} className={refreshing ? 'spin' : ''} />
-          Refresh
-        </button>
-        <button type="button" className="primary-button" onClick={() => setNewPrOpen(true)}>
-          <GitPullRequest size={12} strokeWidth={1.25} />
-          New pull request
-        </button>
-      </header>
-
       {newPrOpen && repository ? (
         <NewPullRequest
           repository={repository}
@@ -456,6 +432,24 @@ export function PullRequestsScreen() {
             Oldest updated
           </button>
         </PrDropdown>
+        <div className="screen-tools">
+          <span className="screen-tools__meta">
+            {syncedAt ? `Synced ${relativeTime(new Date(syncedAt).toISOString())}` : 'Not synced yet'}
+          </span>
+          <button
+            type="button"
+            className="outline-button"
+            onClick={() => void loadList(true)}
+            disabled={refreshing}
+          >
+            <RefreshCw size={12} strokeWidth={1.25} className={refreshing ? 'spin' : ''} />
+            Refresh
+          </button>
+          <button type="button" className="primary-button" onClick={() => setNewPrOpen(true)}>
+            <GitPullRequest size={12} strokeWidth={1.25} />
+            New pull request
+          </button>
+        </div>
       </div>
 
       <div className="screen-body">

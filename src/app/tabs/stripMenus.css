@@ -64,7 +64,7 @@
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--accent-tint-2);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-sm);
   font-weight: 700;
 }

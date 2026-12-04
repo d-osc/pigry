@@ -40,6 +40,12 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
         },
       };
     };
+    const userProfile = () => {
+      const login = localStorage.getItem('test:gh-login');
+      const username = login ? login.toLowerCase() : 'tester';
+      const storagePath = `/home/tester/.pigry/users/${username}`;
+      return { login, username, storagePath, workspacePath: `${storagePath}/workspace` };
+    };
     let sshConnection = null;
     let sshPath = null;
     let workspace = null;
@@ -64,6 +70,9 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
     const callbacks = new Map();
     const eventHandlers = new Map();
     let callbackId = 0;
+    // App-owned files (.pigry/…) written during the test are read back as written,
+    // so an application can reopen what it just saved.
+    const written = new Map();
     const control = { failures: {}, calls: [], settled: [], delay: {}, commitFails: false };
     control.emit = (event, payload) => {
       for (const id of eventHandlers.get(event) ?? []) {
@@ -176,8 +185,12 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
             const extra = repoMap.get(activeRepoPath);
             return extra ? { ...tree, entries: extra.entries } : tree;
           }
-          case 'read_worktree_file': return { ...content, path: args.path };
+          case 'read_worktree_file':
+            return written.has(args.path)
+              ? { content: written.get(args.path), path: args.path, binary: false, tooLarge: false, language: 'plaintext' }
+              : { ...content, path: args.path };
           case 'write_worktree_file':
+            if (String(args.path).startsWith('.pigry/')) written.set(args.path, args.content);
             if (state.repository.commitEdit) {
               state.repository.files = [{ ...changedFile, path: args.path, name: args.path.split('/').at(-1) }];
             }
@@ -187,6 +200,13 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
           case 'verify_commit_sig': return 'unsigned';
           case 'gh_auth_status': return { loggedIn: true, account: 'validation' };
           case 'gh_account_list': return [];
+          // The Pigry user: the gh login (test:gh-login in localStorage) names ~/.pigry/users/<username>.
+          case 'user_profile': return userProfile();
+          case 'ensure_user_workspace': {
+            const path = userProfile().workspacePath;
+            if (!repoMap.has(path)) repoMap.set(path, { path, name: 'workspace', entries: ['README.md'] });
+            return path;
+          }
           case 'gh_pr_list': return [{ number: 42, title: 'Private repository pull request', state: 'OPEN', draft: false, branch: 'feature', baseRef: 'main', author: 'validation', updatedAt: '2026-11-15T00:00:00Z', url: '', review: 'APPROVED', checksTotal: 1, checksOk: 1, comments: 0, labels: [] }];
           case 'gh_pr_detail': return { number: args.number, title: 'Private repository pull request', body: [
             `Reviewable private PR body ${args.number}`,
@@ -352,6 +372,14 @@ export async function pickPullRequestRef(page, label, name, query = name) {
 export const stripTabs = (page) => page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab');
 
 /** Brings a tab of application `app` to the front. */
+/** "Open your workspace" in the tab in front: keeps the repository already open (the first recent one). */
+export async function pickWorkspace(page) {
+  await page.locator('.tab-pane:not(.tab-pane--hidden) .home__recent-item').first().click();
+  await page.locator('.tab-pane:not(.tab-pane--hidden) .workspace-picker').waitFor({ state: 'detached' });
+  // The application mounts once the tab's repository has loaded, with its status bar.
+  await page.locator('.tab-pane:not(.tab-pane--hidden) .status-bar').waitFor();
+}
+
 export async function showApp(page, app) {
   await stripTabs(page).and(page.getByRole('tab', { name: new RegExp(`${app}$`) })).first().click();
 }

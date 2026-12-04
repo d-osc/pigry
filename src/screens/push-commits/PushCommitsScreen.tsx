@@ -223,12 +223,9 @@ export function PushCommitsScreen() {
   return (
     <div className="push-screen">
       <section className="push__section push__header">
-        <div className="push__title-row">
-          <h3 className="push__title">
-            <CloudUpload size={14} strokeWidth={1.5} />
-            Push Commits
-          </h3>
+        <div className="push__meta-row">
           <span className="push__branch">
+            <CloudUpload size={14} strokeWidth={1.5} />
             {preview.branch} {hasUpstream ? `→ ${preview.upstream}` : '→ (no upstream yet)'}
           </span>
         </div>

@@ -6,7 +6,6 @@
   padding: 24px clamp(12px, 2.5vw, 32px) 40px;
   color: var(--text-primary);
 }
-.mv-header,
 .mv-bar,
 .mv-subhead,
 .mv-step-footer,
@@ -17,12 +16,8 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-.mv-header { margin-bottom: 20px; }
-.mv-header > svg { color: var(--accent); }
-.mv h2 { font-size: 25px; line-height: 1.2; }
 .mv h3 { font-size: var(--fs-md); }
 .mv h4 { font-size: var(--fs-sm); }
-.mv-header p,
 .mv-note {
   color: var(--text-secondary);
   font-size: var(--fs-sm);
@@ -109,7 +104,7 @@
   height: 22px;
   border-radius: 50%;
   border: 1px solid var(--border-strong);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .mv-stage,

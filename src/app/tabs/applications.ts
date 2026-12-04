@@ -19,9 +19,9 @@ export type ExtensionAppId =
   | 'e2e'
   | 'reports';
 
-/** The applications a tab can show. The AI chat is not one of them — it is
- * the side panel next to whatever tab is open. */
-export type AppId = 'editor' | 'github' | 'settings' | 'extensions' | ExtensionAppId;
+/** The applications a tab can show. Copilot is the AI chat at full width; on
+ * every other tab the same chat is the side panel next to whatever is open. */
+export type AppId = 'editor' | 'github' | 'settings' | 'extensions' | 'copilot' | ExtensionAppId;
 
 /** One screen inside an application that has several. */
 export interface AppSection {
@@ -83,6 +83,12 @@ export const applications: readonly AppDefinition[] = [
       { id: 'wiki', label: 'Wiki', group: 'GitHub' },
       { id: 'insights', label: 'Insights', group: 'GitHub' },
     ],
+  },
+  {
+    id: 'copilot',
+    label: 'Copilot',
+    description: 'The AI chat at full width: ask, plan and let your agents work.',
+    category: 'workspace',
   },
   {
     id: 'settings',
@@ -224,6 +230,12 @@ export const SINGLETON_APPS: readonly AppId[] = applications
   .filter((app) => !app.sections?.length)
   .map((app) => app.id);
 
+/** Applications that work in a repository of their own, picked per tab on "Open your
+ * workspace" (Local, Server or User). Settings and the Extension Store need none. */
+export function isWorkspaceApp(app: AppId): boolean {
+  return app !== 'settings' && app !== 'extensions';
+}
+
 export function isSingleton(app: AppId): boolean {
   return SINGLETON_APPS.includes(app);
 }
@@ -243,7 +255,7 @@ export function defaultSection(app: AppId, section?: string): string | undefined
 export function appForNav(nav: NavId): { app: AppId; section?: string } | null {
   if (nav === 'explorer') return { app: 'editor' };
   if (nav === 'app-settings') return { app: 'settings' };
-  if (nav === 'ai-agent') return null;
+  if (nav === 'ai-agent') return { app: 'copilot' };
   if (isAppId(nav)) return { app: nav };
   const githubSections = appById('github').sections ?? [];
   if (githubSections.some((item) => item.id === nav)) return { app: 'github', section: nav };
@@ -255,6 +267,7 @@ export function appForNav(nav: NavId): { app: AppId; section?: string } | null {
 export function navForApp(app: AppId, section?: string): NavId {
   if (app === 'editor') return 'explorer';
   if (app === 'settings') return 'app-settings';
+  if (app === 'copilot') return 'ai-agent';
   if (app === 'github') return (defaultSection('github', section) ?? 'working-changes') as NavId;
   return app;
 }

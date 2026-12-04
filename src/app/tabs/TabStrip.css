@@ -107,7 +107,7 @@
 }
 
 .tab__icon--editor {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tab__icon--copilot {

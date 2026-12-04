@@ -21,7 +21,7 @@
 }
 
 .command-palette__item--active .ref-picker__icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ref-picker .ref-picker__name {

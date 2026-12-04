@@ -749,10 +749,23 @@ export function InsightsScreen() {
 
   return (
     <div className="screen insights-screen">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Insights</h1>
-        <span className="screen-header__count">Repository activity, delivery and code health.</span>
-        <span className="screen-header__meta insights-screen__range">
+      <div className="insights-screen__tabs">
+        {TABS.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={`insights-tab${tab === entry.id ? ' insights-tab--active' : ''}`}
+            onClick={() => setTab(entry.id)}
+          >
+            {entry.label}
+          </button>
+        ))}
+        <div className="screen-tools">
+          <span className="insights-screen__branches">
+            {data
+              ? `${data.headBranch || '(no branch)'} · UTC`
+              : '… · UTC'}
+          </span>
           <div className="insights-range" ref={rangeRef}>
             <button
               type="button"
@@ -783,34 +796,16 @@ export function InsightsScreen() {
                     Last {option} days
                   </button>
                 ))}
+                {data && (
+                  <p className="insights-range__note">
+                    Compared with {fmtDay(data.nowSeconds - days * DAY * 2)} →{' '}
+                    {fmtDay(data.nowSeconds - days * DAY)} · previous {days} days
+                  </p>
+                )}
               </div>
             )}
           </div>
-          {data && (
-            <span className="insights-screen__range-sub">
-              Compared with {fmtDay(data.nowSeconds - days * DAY * 2)} →{' '}
-              {fmtDay(data.nowSeconds - days * DAY)} · previous {days} days
-            </span>
-          )}
-        </span>
-      </header>
-
-      <div className="insights-screen__tabs">
-        {TABS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            className={`insights-tab${tab === entry.id ? ' insights-tab--active' : ''}`}
-            onClick={() => setTab(entry.id)}
-          >
-            {entry.label}
-          </button>
-        ))}
-        <span className="insights-screen__branches">
-          {data
-            ? `${data.headBranch || '(no branch)'} · UTC`
-            : '… · UTC'}
-        </span>
+        </div>
       </div>
 
       <div className="insights-screen__scroll">

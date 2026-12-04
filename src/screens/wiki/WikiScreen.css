@@ -2,10 +2,6 @@
   font-style: italic;
 }
 
-.wiki-screen__new {
-  margin-left: auto;
-}
-
 .wiki-screen__body {
   min-height: 0;
 }
@@ -32,6 +28,31 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+/* Refresh and New page live in the head row (Reports keeps only its refresh icon there). */
+.wiki-pages__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wiki-pages__newpage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.wiki-pages__newpage:hover:not(:disabled) {
+  background: var(--bg-card);
 }
 
 .wiki-pages__search {
@@ -103,7 +124,7 @@
 
 .wiki-page--active {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wiki-pages__foot {
@@ -135,7 +156,7 @@
 
 .wiki-article__crumbs {
   font-size: var(--fs-xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wiki-article__crumbs span {
@@ -238,7 +259,7 @@
 }
 
 .wiki-cmd {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wiki-callout {
@@ -280,7 +301,7 @@
   display: flex;
   gap: 18px;
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---- TOC rail ---- */
@@ -309,7 +330,7 @@
 }
 
 .wiki-toc__link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wiki-toc__link--active {
@@ -483,7 +504,7 @@
 }
 
 .wiki-md a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -577,7 +598,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-sm);
 }
 

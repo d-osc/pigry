@@ -4,6 +4,7 @@ import { AppIcon } from '../../app/tabs/AppIcon';
 import { applications, type AppDefinition, type AppId } from '../../app/tabs/applications';
 import { EXTENSIONS_GROUP_LABEL } from '../../app/navigation';
 import { useDisabledMenus } from '../../hooks/useExtensions';
+import { StartChatComposer, type StartChatRequest } from './StartChatComposer';
 import './HomeScreen.css';
 
 interface HomeScreenProps {
@@ -13,17 +14,21 @@ interface HomeScreenProps {
   onOpenApp: (app: AppId) => void;
   /** Applications that already have a tab in this window. */
   openApps?: readonly AppId[];
+  /** A message from the start-a-chat box: Copilot opens in this tab's place and sends it. */
+  onStartChat?: (request: StartChatRequest) => void;
 }
 
 /**
- * The new-tab page: a grid of every application (Workspace apps and every
- * enabled Extensions-group app). Opening a repository lives inside the Editor
- * and Github applications, not on this page.
+ * The new-tab page: a box that starts a Copilot chat, then a grid of every
+ * application (Workspace apps and every enabled Extensions-group app).
+ * Opening a repository lives inside the Editor and Github applications, not
+ * on this page.
  */
 export function HomeScreen({
   onBackToWorkspace,
   onOpenApp,
   openApps = [],
+  onStartChat,
 }: HomeScreenProps) {
   const disabledMenus = useDisabledMenus();
 
@@ -77,6 +82,11 @@ export function HomeScreen({
             </button>
           )}
         </header>
+
+        <section className="home__chat" aria-label="Start a chat">
+          <StartChatComposer onStart={(request) => onStartChat?.(request)} />
+          <p className="home__chat-hint">Enter starts a Copilot chat · Shift+Enter adds a line</p>
+        </section>
 
         <section className="home__apps" aria-label="Applications">
           <div className="home__apps-heading">

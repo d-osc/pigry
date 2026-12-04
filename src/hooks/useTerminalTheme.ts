@@ -1,54 +1,38 @@
 import { useEffect, useState } from 'react';
 
-// --- xterm theme from the app tokens (Primer dark, light-aware) ------------
+// --- xterm theme: VS Code's terminal colors for the theme in use ---------------
+
+/** The ANSI palette of VS Code's Default Dark Modern and Default Light Modern. */
+const ANSI = {
+  dark: {
+    black: '#000000', red: '#cd3131', green: '#0dbc79', yellow: '#e5e510',
+    blue: '#2472c8', magenta: '#bc3fbc', cyan: '#11a8cd', white: '#e5e5e5',
+    brightBlack: '#666666', brightRed: '#f14c4c', brightGreen: '#23d18b', brightYellow: '#f5f543',
+    brightBlue: '#3b8eea', brightMagenta: '#d670d6', brightCyan: '#29b8db', brightWhite: '#e5e5e5',
+  },
+  light: {
+    black: '#000000', red: '#cd3131', green: '#107c10', yellow: '#949800',
+    blue: '#0451a5', magenta: '#bc05bc', cyan: '#0598bc', white: '#555555',
+    brightBlack: '#666666', brightRed: '#f14c4c', brightGreen: '#14ce14', brightYellow: '#b5ba00',
+    brightBlue: '#3b8eea', brightMagenta: '#d670d6', brightCyan: '#29b8db', brightWhite: '#a5a5a5',
+  },
+} as const;
 
 function terminalTheme(): Record<string, string> {
   const root = document.documentElement;
   const style = getComputedStyle(root);
   const v = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-  const bg = v('--bg-panel', '#161b22');
-  const fg = v('--text-primary', '#e6edf3');
-  const accent = v('--accent', '#4493f8');
-  const theme = {
+  const light = root.dataset.theme === 'light';
+  const bg = v('--bg-panel', light ? '#ffffff' : '#1f1f1f');
+  const fg = v('--text-primary', light ? '#3b3b3b' : '#cccccc');
+  return {
     background: bg,
     foreground: fg,
     cursor: fg,
     cursorAccent: bg,
-    selectionBackground: `${accent}55`,
-    // Primer dark ANSI palette.
-    black: '#484f58',
-    red: v('--red', '#f85149'),
-    green: v('--green', '#3fb950'),
-    yellow: '#d29922',
-    blue: accent,
-    magenta: '#db61a2',
-    cyan: '#39c5cf',
-    white: '#e6edf3',
-    brightBlack: '#6e7681',
-    brightRed: '#ff6a60',
-    brightGreen: '#61d176',
-    brightYellow: '#e3b341',
-    brightBlue: '#6cb6ff',
-    brightMagenta: '#f7a5cb',
-    brightCyan: '#6fd7e0',
-    brightWhite: '#ffffff',
-  };
-  if (root.dataset.theme !== 'neumorphism') return theme;
-  return {
-    ...theme,
-    black: '#33445c',
-    yellow: v('--orange', '#80530d'),
-    magenta: v('--purple', '#6947b3'),
-    cyan: v('--cyan', '#16648e'),
-    white: '#3e5069',
-    brightBlack: '#4d5e76',
-    brightRed: '#982843',
-    brightGreen: '#21634b',
-    brightYellow: '#765014',
-    brightBlue: '#264f9e',
-    brightMagenta: '#6c438e',
-    brightCyan: '#1a617b',
-    brightWhite: fg,
+    // VS Code's terminal selection is its editor selection.
+    selectionBackground: light ? '#add6ff' : '#264f78',
+    ...ANSI[light ? 'light' : 'dark'],
   };
 }
 

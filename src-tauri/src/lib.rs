@@ -51,6 +51,7 @@ mod commands;
 mod config;
 mod memory_vector;
 mod project_store;
+mod user_account;
 mod devtools;
 mod web;
 mod http_client;
@@ -145,6 +146,8 @@ pub fn run() {
         })
         .invoke_handler(with_ssh_routing(tauri::generate_handler![
             commands::get_app_state,
+            user_account::user_profile,
+            user_account::ensure_user_workspace,
             launch::get_launch_folder,
             launch::install_launch_command,
             validation_ready,

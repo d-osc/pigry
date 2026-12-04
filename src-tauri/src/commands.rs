@@ -235,6 +235,24 @@ fn repo_path_str(state: &AppState) -> Result<&Path, String> {
         .ok_or_else(|| "no repository open".to_string())
 }
 
+/// `.pigry/…` data has a home even with no repository open: the user's own workspace,
+/// whose data lives in `~/.pigry/users/<username>/data`. Anything else needs a repository.
+fn repo_path_for(state: &AppState, path: &str) -> Result<PathBuf, String> {
+    if state.repo_path.is_none() && state.ssh_workspace.is_none() && crate::project_store::is_project_path(path) {
+        return crate::project_store::ensure_user_workspace(&crate::user_account::current_username());
+    }
+    repo_path_str(state).map(Path::to_path_buf)
+}
+
+/// Like `repo_path_for`, for a move or copy: both ends must be `.pigry` data to use the user's.
+fn repo_path_for_both(state: &AppState, from: &str, to: &str) -> Result<PathBuf, String> {
+    if crate::project_store::is_project_path(from) && crate::project_store::is_project_path(to) {
+        repo_path_for(state, from)
+    } else {
+        repo_path_str(state).map(Path::to_path_buf)
+    }
+}
+
 /// Auth-level gh commands (login status, accounts, device flow) work without
 /// an open repository -- gh auth is machine-level, so they fall back to the
 /// home directory as the gh subprocess working dir.
@@ -1476,7 +1494,7 @@ pub async fn list_worktree_directory(
 ) -> Result<Vec<String>, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     tauri::async_runtime::spawn_blocking(move || git_state::list_worktree_directory(&repo_path, &path))
         .await
@@ -1490,7 +1508,7 @@ pub async fn read_worktree_file(
 ) -> Result<git_state::WorktreeFileContent, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::read_worktree_file(&repo_path, &path)
 }
@@ -1502,7 +1520,7 @@ pub async fn read_binary_file(
 ) -> Result<git_state::BinaryFileContent, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::read_binary_file(&repo_path, &path)
 }
@@ -1524,7 +1542,7 @@ pub async fn write_worktree_file(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::write_worktree_file(&repo_path, &path, &content)
 }
@@ -1537,7 +1555,7 @@ pub async fn write_worktree_binary(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::write_worktree_binary(&repo_path, &path, &data)
 }
@@ -1551,7 +1569,7 @@ pub async fn write_worktree_binary_chunk(
 ) -> Result<u64, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::write_worktree_binary_chunk(&repo_path, &path, &data, append)
 }
@@ -1565,7 +1583,7 @@ pub async fn read_binary_chunk(
 ) -> Result<git_state::BinaryChunk, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::read_binary_chunk(&repo_path, &path, offset, length)
 }
@@ -1577,7 +1595,7 @@ pub async fn delete_worktree_file(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::delete_worktree_file(&repo_path, &path)
 }
@@ -1589,7 +1607,7 @@ pub async fn delete_worktree_folder(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::delete_worktree_folder(&repo_path, &path)
 }
@@ -1602,7 +1620,7 @@ pub async fn rename_worktree_folder(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for_both(&state, &oldPath, &newPath)?
     };
     git_state::rename_worktree_folder(&repo_path, &oldPath, &newPath)
 }
@@ -1615,7 +1633,7 @@ pub async fn rename_worktree_file(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for_both(&state, &oldPath, &newPath)?
     };
     git_state::rename_worktree_file(&repo_path, &oldPath, &newPath)
 }
@@ -1628,7 +1646,7 @@ pub async fn copy_worktree_path(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for_both(&state, &oldPath, &newPath)?
     };
     git_state::copy_worktree_path(&repo_path, &oldPath, &newPath)
 }
@@ -3053,7 +3071,7 @@ pub async fn memory_list(
 ) -> Result<Vec<memory_vector::MemoryEntry>, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, ".pigry")?
     };
     memory_vector::memory_list(&repo_path, scope.as_deref())
 }
@@ -3066,7 +3084,7 @@ pub async fn memory_add(
 ) -> Result<memory_vector::MemoryEntry, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, ".pigry")?
     };
     memory_vector::memory_add(&repo_path, scope.as_deref(), &text)
 }
@@ -3079,7 +3097,7 @@ pub async fn memory_remove(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, ".pigry")?
     };
     memory_vector::memory_remove(&repo_path, scope.as_deref(), &id)
 }
@@ -3093,7 +3111,7 @@ pub async fn memory_search(
 ) -> Result<Vec<memory_vector::MemoryHit>, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, ".pigry")?
     };
     memory_vector::memory_search(&repo_path, scope.as_deref(), &query, limit.unwrap_or(5))
 }

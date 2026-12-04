@@ -67,7 +67,7 @@
 
 .branches__selected-ref {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .branches__count {
@@ -139,7 +139,7 @@
 }
 
 .branches__icon--local {
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 
@@ -187,7 +187,7 @@
 
 .branches__checkout-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .branches__rows {
@@ -223,7 +223,7 @@
 
 .branches__row-sha {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -259,7 +259,7 @@
 
 .branches__detail-sha {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   margin-right: 8px;
 }
@@ -345,7 +345,7 @@
 }
 
 .branches__file-status--R {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .branches__file-path {
@@ -414,7 +414,7 @@
 
 .branches__view-mode button.is-active {
   background: var(--accent-tint-1, rgba(139, 157, 255, 0.15));
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .branches__empty {
@@ -455,7 +455,7 @@
 
 .branches__show-more:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Row hover actions (checkout / download / rename / delete). */
@@ -489,7 +489,7 @@
 
 .branches__act:hover {
   background: var(--bg-card);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--border);
 }
 
@@ -515,7 +515,7 @@
 
 .branches__new-branch:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .branches__new-branch:disabled {
@@ -583,7 +583,7 @@
 
 .bdlg__ref {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .bdlg__input {

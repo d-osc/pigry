@@ -13,17 +13,11 @@
   gap: 6px;
   padding: 3px 6px;
   border-radius: var(--radius-sm);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .npr-back:hover {
   background: var(--accent-tint-1);
-}
-
-.npr-title {
-  margin: 10px 0 4px;
-  font-size: 24px;
-  font-weight: 600;
 }
 
 .npr-lead {
@@ -328,7 +322,7 @@
 .npr-side__link {
   display: block;
   margin-top: 6px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-xs);
 }
 
@@ -354,7 +348,7 @@
   padding: 2px 4px 2px 9px;
   border-radius: 999px;
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-xs);
 }
 
@@ -506,7 +500,7 @@
 }
 
 .npr-generate svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .npr-generate:hover:not(:disabled) {
@@ -560,7 +554,7 @@
 }
 
 .npr-gen--busy svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .npr-gen--error {
@@ -645,7 +639,7 @@
 
 .npr-suggest > svg {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .npr-suggest__text {
@@ -662,7 +656,7 @@
 
 .npr-suggest button:not([aria-label]) {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 

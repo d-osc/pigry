@@ -27,7 +27,7 @@
   padding: 0 7px;
   border-radius: 999px;
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-2xs);
 }
 
@@ -64,7 +64,7 @@
 
 .ext-card__icon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ext-card__main {
@@ -260,7 +260,7 @@
   padding: 8px 12px;
   border-radius: var(--radius);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ext-errors {
@@ -428,7 +428,7 @@
 .store-cat--on {
   border-color: var(--accent);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -463,7 +463,7 @@
   padding: 2px 4px;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-xs);
   cursor: pointer;
 }
@@ -551,7 +551,7 @@
   height: 84px;
   border-radius: var(--radius-lg);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ext-detail__titles {

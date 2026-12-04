@@ -1,7 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Undo2 } from 'lucide-react';
 import { useAppUpdate } from '../hooks/useAppUpdate';
 import { OPEN_SETTINGS_EVENT } from '../lib/builtinExtensions';
+import { workspaceTypeFor } from '../lib/userProfile';
+import type { StartChatRequest } from '../screens/home/StartChatComposer';
+import type { WorkspaceType } from '../screens/home/WorkspacePicker';
 import { requestOpenExtension } from '../lib/extensions';
 import { teamForScreen } from '../lib/agentExtras';
 import type { AppStatePayload } from '../types/repository';
@@ -20,11 +24,14 @@ import { ResizeHandle } from './ResizeHandle';
 import { ErrorBoundary } from './ErrorBoundary';
 import { GithubApp } from './github/GithubApp';
 import { AiDock } from './tabs/AiDock';
+import { CanvasPublishProvider, CanvasTabProvider } from './tabs/chatCanvas';
 import { TabStrip } from './tabs/TabStrip';
-import { defaultSection, navForApp, type AppId, type ExtensionAppId } from './tabs/applications';
+import { defaultSection, isWorkspaceApp, navForApp, type AppId, type ExtensionAppId } from './tabs/applications';
 import { isAppTab, tabTitle, type AppTab, type Tab } from './tabs/tabSession';
 import { useAiDock } from './tabs/useAiDock';
 import { useTabSession } from './tabs/useTabSession';
+import type { CanvasSelection, EditorPrompt } from '../screens/explorer/AiAgentPanel';
+import { AiAgentPanel } from '../screens/explorer/AiAgentPanel';
 import type { EditorChatContext } from '../screens/explorer/ExplorerScreen';
 import { useRepository, RepositoryProvider, type RepositoryContextValue } from '../hooks/useRepository';
 import './AppShell.css';
@@ -70,6 +77,10 @@ const EXTENSION_SCREENS: Record<ExtensionAppId | 'extensions', () => ReactElemen
   reports: () => <ReportsScreen />,
   extensions: () => <ExtensionsScreen />,
 };
+
+/** The applications an extension contributes — the only screens that run without a repository. */
+const isExtensionApp = (app: AppId | undefined): boolean =>
+  app !== undefined && app !== 'editor' && app !== 'github' && app !== 'settings' && app !== 'extensions' && app !== 'copilot';
 
 const OPEN_EXTENSION_EVENTS: ReadonlyArray<readonly [string, AppId]> = [
   ['pigry:open-diagram', 'diagram'],
@@ -263,18 +274,25 @@ function RebaseBanner({
   );
 }
 
+/** Stands in for the tab when the SSH command asks for the picker from outside Editor and Github. */
+const ANY_TAB = Symbol('any tab');
+
 interface TabWorkspacePaneProps {
-  tab: AppTab & { app: 'editor' | 'github' };
+  tab: AppTab;
+  /** The body of any application other than Editor and Github, once the tab has its repository. */
+  renderApp?: () => ReactNode;
   isActive: boolean;
+  /** This tab asked for the repository picker (its status bar or the SSH command). */
   pickingWorkspace: boolean;
-  homeWorkspace: 'local' | 'server';
-  onWorkspaceTypeChange: (type: 'local' | 'server') => void;
+  homeWorkspace: WorkspaceType;
+  onWorkspaceTypeChange: (type: WorkspaceType) => void;
+  /** Opens the repository picker for this tab, on its Local or Server side. */
+  onPickWorkspace: (mode: WorkspaceType) => void;
   onFinishWorkspacePick: () => void;
   onCancelWorkspacePick: () => void;
   onNavigateScreen: (screen: NavId) => void;
   // Editor props
   jumpToCommit: (oid: string) => void;
-  handleOpenFilePalette: () => void;
   terminalOpen: boolean;
   toggleTerminal: () => void;
   editorStatus: EditorStatusInfo | null;
@@ -294,19 +312,116 @@ interface TabWorkspacePaneProps {
   onOpenRepoSettings: () => void;
 }
 
-/** Body of one Editor or Github tab, running inside its own RepositoryProvider
- * so two tabs can keep two completely different repositories open side by side. */
+/** The Copilot application's page: the chat at full width, on this tab's repository. */
+function CopilotPage({
+  onCollapse,
+  onOpenFile,
+  onStartProject,
+  prompt,
+  onPromptSent,
+}: {
+  onCollapse: () => void;
+  onOpenFile: (path: string, line?: number) => void;
+  onStartProject: EditorChatContext['onStartProject'];
+  prompt: EditorPrompt | null;
+  onPromptSent: (id: number) => void;
+}) {
+  const { repository } = useRepository();
+  return (
+    <div className="copilot-page">
+      <AiAgentPanel
+        fileName={repository?.name ?? 'pigry'}
+        width={0}
+        onCollapse={onCollapse}
+        selection={null}
+        defaultTeam={teamForScreen('ai-agent')}
+        onOpenFile={onOpenFile}
+        historySelection={null}
+        onStartProject={onStartProject}
+        editorPrompt={prompt}
+        onEditorPromptSent={onPromptSent}
+      />
+    </div>
+  );
+}
+
+/** "Switch repository" dialog over a tab that already holds a repository: the picker of
+ * the provider around it, portalled past the app, which steps back until it closes. */
+function RepoSwitchDialog({
+  app,
+  tabId,
+  workspaceType,
+  onWorkspaceTypeChange,
+  onWorkspaceReady,
+  onClose,
+}: {
+  app: AppId;
+  tabId: string;
+  workspaceType: WorkspaceType;
+  onWorkspaceTypeChange: (type: WorkspaceType) => void;
+  onWorkspaceReady: () => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    // The dialog is portalled past the app, so the app steps back — no clicks, focus
+    // or screen-reader access — until the dialog closes.
+    const root = document.getElementById('root');
+    if (root) root.inert = true;
+    // Escape closes it, except inside the SSH terminal, where vim and friends need the key.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest('.xterm, .home__ssh-terminal')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      if (root) root.inert = false;
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [onClose]);
+
+  return createPortal(
+    // A press on the dimmed area outside the card closes the dialog.
+    <div
+      className="repo-dialog"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <ErrorBoundary key={`switcher:${tabId}`}>
+        <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
+          <WorkspacePicker
+            app={app}
+            title="Switch repository"
+            workspaceType={workspaceType}
+            onWorkspaceTypeChange={onWorkspaceTypeChange}
+            onWorkspaceReady={onWorkspaceReady}
+            onClose={onClose}
+          />
+        </Suspense>
+      </ErrorBoundary>
+    </div>,
+    document.body,
+  );
+}
+
+/** Body of one workspace tab (Editor, Github, Copilot or an extension), running inside its
+ * own RepositoryProvider so two tabs can keep two completely different repositories open
+ * side by side. Until the tab has one, it shows "Open your workspace". */
 function TabWorkspacePane({
   tab,
+  renderApp,
   isActive,
   pickingWorkspace,
   homeWorkspace,
   onWorkspaceTypeChange,
+  onPickWorkspace,
   onFinishWorkspacePick,
   onCancelWorkspacePick,
   onNavigateScreen,
   jumpToCommit,
-  handleOpenFilePalette,
   terminalOpen,
   toggleTerminal,
   editorStatus,
@@ -326,9 +441,13 @@ function TabWorkspacePane({
 }: TabWorkspacePaneProps) {
   const tabRepo = useRepository();
   const hasRepo = Boolean(tab.repoPath) && tabRepo.repository !== null;
-  const showPicker = !tab.repoPath || Boolean(tab.needsWorkspace) || (pickingWorkspace && isActive);
+  // A tab that already holds a repository keeps it mounted under the picker dialog,
+  // so closing the dialog returns to the editor exactly as it was (open files, terminal, scroll).
+  const switching = pickingWorkspace && hasRepo && !tab.needsWorkspace;
+  const showPicker = !tab.repoPath || Boolean(tab.needsWorkspace) || (pickingWorkspace && !hasRepo);
   const screen: NavId = navForApp(tab.app, tab.section);
 
+  // This is the picker only while the tab has no repository of its own yet.
   if (showPicker) {
     return (
       <ErrorBoundary key={`picker:${tab.app}:${tab.id}`}>
@@ -338,7 +457,6 @@ function TabWorkspacePane({
             workspaceType={homeWorkspace}
             onWorkspaceTypeChange={onWorkspaceTypeChange}
             onWorkspaceReady={onFinishWorkspacePick}
-            onBack={hasRepo && !tab.needsWorkspace ? onCancelWorkspacePick : undefined}
           />
         </Suspense>
       </ErrorBoundary>
@@ -368,7 +486,6 @@ function TabWorkspacePane({
             <Suspense fallback={<div className="screen-loading" role="status">Loading editor…</div>}>
               <ExplorerScreen
                 onJumpToCommit={jumpToCommit}
-                onOpenFilePalette={handleOpenFilePalette}
                 terminalOpen={terminalOpen}
                 onToggleTerminal={toggleTerminal}
                 onEditorStatus={isActive ? setEditorStatus : undefined}
@@ -381,7 +498,7 @@ function TabWorkspacePane({
               />
             </Suspense>
           </ErrorBoundary>
-        ) : (
+        ) : tab.app === 'github' ? (
           <GithubApp
             section={(tab.section ?? defaultSection('github')) as NavId}
             active={isActive}
@@ -392,12 +509,25 @@ function TabWorkspacePane({
             onStartRebase={onStartRebase}
             onOpenSettings={onOpenRepoSettings}
           />
+        ) : (
+          <ErrorBoundary key={`${tab.app}:${tab.id}:${boundaryKey}`}>
+            <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
+              {renderApp?.()}
+            </Suspense>
+          </ErrorBoundary>
         )}
       </div>
       <StatusBar
         editorStatus={tab.app === 'editor' && isActive ? editorStatus : null}
         terminalOpen={terminalOpen}
         onToggleTerminal={toggleTerminal}
+        onSwitchRepository={() => {
+          if (unsavedCount > 0) {
+            tabRepo.notify('Save or close unsaved files before switching repositories.', 'error');
+            return;
+          }
+          onPickWorkspace(workspaceTypeFor(tabRepo.state?.activePath, Boolean(tabRepo.state?.sshWorkspace)));
+        }}
         onDisconnectSsh={() => {
           if (unsavedCount > 0) {
             tabRepo.notify('Save or close unsaved files before disconnecting.', 'error');
@@ -406,6 +536,16 @@ function TabWorkspacePane({
           void tabRepo.closeRepository();
         }}
       />
+      {switching && (
+        <RepoSwitchDialog
+          app={tab.app}
+          tabId={tab.id}
+          workspaceType={homeWorkspace}
+          onWorkspaceTypeChange={onWorkspaceTypeChange}
+          onWorkspaceReady={onFinishWorkspacePick}
+          onClose={onCancelWorkspacePick}
+        />
+      )}
     </>
   );
 }
@@ -426,8 +566,11 @@ function AppShellInner() {
   const [readyEditors, setReadyEditors] = useState<Record<string, true>>({});
   const [seedPayloads, setSeedPayloads] = useState<Record<string, AppStatePayload>>({});
   const readyReported = useRef(false);
-  const [homeWorkspace, setHomeWorkspace] = useState<'local' | 'server'>('local');
-  const [pickingWorkspace, setPickingWorkspace] = useState(false);
+  const [homeWorkspace, setHomeWorkspace] = useState<WorkspaceType>('local');
+  // The tab whose repository picker is open, so it stays with that tab when another one
+  // comes to the front — or ANY_TAB, when the SSH command asked from elsewhere.
+  const [pickingWorkspaceFor, setPickingWorkspaceFor] = useState<typeof ANY_TAB | string | null>(null);
+  const cancelWorkspacePick = useCallback(() => setPickingWorkspaceFor(null), []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SectionId | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -445,6 +588,15 @@ function AppShellInner() {
 
   // ---- AI chat dock ----------------------------------------------------------
   const dock = useAiDock();
+  // Text sent from the new-tab page's chat box: the Copilot application sends
+  // it once it is open, then hands the id back so a remount cannot send it twice.
+  const [startPrompt, setStartPrompt] = useState<EditorPrompt | null>(null);
+  // What the canvas applications (Design, Diagram, Board) have selected, kept
+  // per tab — the dock attaches the selection of the tab in front.
+  const [canvasByTab, setCanvasByTab] = useState<Record<string, CanvasSelection | null>>({});
+  const publishCanvas = useCallback((tabId: string, selection: CanvasSelection | null) => {
+    setCanvasByTab((current) => (current[tabId] === selection ? current : { ...current, [tabId]: selection }));
+  }, []);
 
   // ---- Tabs ---------------------------------------------------------------
   const unsavedByTabRef = useRef<Record<string, number>>({});
@@ -490,6 +642,26 @@ function AppShellInner() {
   useEffect(() => {
     unsavedByTabRef.current = unsavedByTab;
   }, [unsavedByTab]);
+
+  /** The new-tab page's chat box: Copilot opens in that page's place and sends the text. */
+  const startChat = useCallback(
+    (request: StartChatRequest, from: string) => {
+      const prompt = request.text.trim();
+      if (!prompt) return;
+      setStartPrompt((previous) => ({
+        id: (previous?.id ?? 0) + 1,
+        text: prompt,
+        selection: null,
+        mode: request.mode,
+        images: request.images,
+      }));
+      launchApp('copilot', undefined, from, true);
+    },
+    [launchApp],
+  );
+  const startPromptSent = useCallback((id: number) => {
+    setStartPrompt((current) => (current?.id === id ? null : current));
+  }, []);
 
   const titleOf = useCallback(
     (tab: Tab) => tabTitle(tab, isAppTab(tab) && tab.app === 'editor' ? (editorPaths[tab.id] ?? null) : null),
@@ -546,7 +718,6 @@ function AppShellInner() {
     if (mode !== 'commands') setFilesRequestId((id) => id + 1);
     setPaletteOpen(true);
   }, []);
-  const handleOpenFilePalette = useCallback(() => openPalette('files'), [openPalette]);
 
   const openSettings = useCallback(
     (section?: SectionId) => {
@@ -556,15 +727,13 @@ function AppShellInner() {
     [launchApp],
   );
 
+  /** A screen id from the palette or an agent: the tab that already shows its
+   * application, otherwise a new one. */
   const navigateScreen = useCallback(
     (screen: NavId) => {
-      if (screen === 'ai-agent') {
-        dock.show();
-        return;
-      }
       navigate(screen);
     },
-    [dock, navigate],
+    [navigate],
   );
 
   // Integrated terminal lives inside the Editor.
@@ -733,7 +902,11 @@ function AppShellInner() {
     document.title = active ? `${titleOf(active)} — pigry` : 'pigry';
   }, [active, titleOf]);
 
-  const dockVisible = dock.open && repoOpen;
+  // Extension applications work without a repository, so their chat does too.
+  const extensionInFront = isExtensionApp(activeApp?.app);
+  // The Copilot application is the chat itself at full width — no second copy at the side.
+  const copilotInFront = activeApp?.app === 'copilot';
+  const dockVisible = dock.open && !copilotInFront && (repoOpen || extensionInFront);
   const chatFile =
     activeApp?.app === 'editor' && activeEditorPath
       ? fileNameOf(activeEditorPath)
@@ -746,14 +919,16 @@ function AppShellInner() {
       : undefined;
 
   const openWorkspacePicker = useCallback(
-    (mode: 'local' | 'server') => {
+    (mode: WorkspaceType) => {
       setHomeWorkspace(mode);
-      setPickingWorkspace(true);
-      if (activeApp?.app !== 'editor' && activeApp?.app !== 'github') {
-        goHome();
-      }
+      // From a workspace tab the picker belongs to that tab and switches its repository;
+      // from anywhere else (Settings, the Extension Store) it waits for a workspace tab.
+      const activeAppKind = activeApp?.app;
+      const holdsWorkspace = activeAppKind !== undefined && isWorkspaceApp(activeAppKind);
+      setPickingWorkspaceFor(holdsWorkspace ? activeAppId : ANY_TAB);
+      if (!holdsWorkspace) goHome();
     },
-    [activeApp?.app, goHome],
+    [activeAppId, activeApp?.app, goHome],
   );
 
   const commands = useMemo(
@@ -781,14 +956,36 @@ function AppShellInner() {
             onBackToWorkspace={appTabs.length > 0 ? backToWorkspace : undefined}
             onOpenApp={(app) => launchApp(app, undefined, tab.id)}
             openApps={appTabs.map((item) => item.app)}
+            onStartChat={(request) => startChat(request, tab.id)}
           />
         </section>
       );
     }
     if (!session.mounted.includes(tab.id)) return null;
 
-    if (tab.app === 'editor' || tab.app === 'github') {
-      const workspaceTab = tab as AppTab & { app: 'editor' | 'github' };
+    if (isWorkspaceApp(tab.app)) {
+      const workspaceTab = tab;
+      const extensionRenderer = tab.app in EXTENSION_SCREENS ? EXTENSION_SCREENS[tab.app as ExtensionAppId] : undefined;
+      // Copilot: the chat panel at the full width of its tab, its header button leaving the
+      // page like the Back button of Settings. An extension: its own screen.
+      const renderApp =
+        tab.app === 'copilot'
+          ? () => (
+              <CopilotPage
+                onCollapse={() => closeTab(tab.id)}
+                onOpenFile={openFile}
+                onStartProject={editorContext.onStartProject}
+                prompt={startPrompt}
+                onPromptSent={startPromptSent}
+              />
+            )
+          : extensionRenderer
+            ? () => (
+                <CanvasPublishProvider value={publishCanvas}>
+                  <CanvasTabProvider value={tab.id}>{extensionRenderer()}</CanvasTabProvider>
+                </CanvasPublishProvider>
+              )
+            : undefined;
       const seedPayload =
         seedPayloads[tab.id] ??
         (tab.repoPath && repository.state?.activePath === tab.repoPath ? repository.state : null);
@@ -797,6 +994,7 @@ function AppShellInner() {
           key={tab.id}
           className={`tab-pane${isActive ? '' : ' tab-pane--hidden'}`}
           aria-hidden={!isActive}
+          aria-label={tab.app === 'copilot' ? 'Copilot' : undefined}
         >
           <RepositoryProvider
             tabScope={{
@@ -812,24 +1010,27 @@ function AppShellInner() {
                   if (isActive || path !== null) syncState(payload);
                 }
                 assignTabRepo(tab.id, path);
-                if (path !== null) setPickingWorkspace(false);
+                // Only a different folder ends the pick: this tab stays mounted under the
+                // picker, so a refresh of the repository already open must not close it.
+                if (path !== null && path !== tab.repoPath) setPickingWorkspaceFor(null);
               },
             }}
           >
             <TabWorkspacePane
               tab={workspaceTab}
+              renderApp={renderApp}
               isActive={isActive}
-              pickingWorkspace={pickingWorkspace}
+              pickingWorkspace={pickingWorkspaceFor === tab.id || (pickingWorkspaceFor === ANY_TAB && isActive)}
               homeWorkspace={homeWorkspace}
               onWorkspaceTypeChange={setHomeWorkspace}
+              onPickWorkspace={openWorkspacePicker}
               onFinishWorkspacePick={() => {
                 markWorkspaceReady(tab.id);
-                setPickingWorkspace(false);
+                setPickingWorkspaceFor(null);
               }}
-              onCancelWorkspacePick={() => setPickingWorkspace(false)}
+              onCancelWorkspacePick={cancelWorkspacePick}
               onNavigateScreen={navigateScreen}
               jumpToCommit={jumpToCommit}
-              handleOpenFilePalette={handleOpenFilePalette}
               terminalOpen={terminalOpen}
               toggleTerminal={toggleTerminal}
               editorStatus={editorStatus}
@@ -864,7 +1065,8 @@ function AppShellInner() {
       );
     }
 
-    const extensionRenderer = tab.app !== 'settings' ? EXTENSION_SCREENS[tab.app] : undefined;
+    // Settings and the Extension Store: no repository of their own.
+    const extensionRenderer = tab.app === 'extensions' ? EXTENSION_SCREENS.extensions : undefined;
     return (
       <section
         key={tab.id}
@@ -885,7 +1087,11 @@ function AppShellInner() {
         {extensionRenderer && (
           <ErrorBoundary key={`ext:${tab.app}:${repository.repository?.localPath ?? ''}`}>
             <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
-              {extensionRenderer()}
+              <CanvasPublishProvider value={publishCanvas}>
+                <CanvasTabProvider value={tab.id}>
+                  {extensionRenderer()}
+                </CanvasTabProvider>
+              </CanvasPublishProvider>
             </Suspense>
           </ErrorBoundary>
         )}
@@ -907,6 +1113,8 @@ function AppShellInner() {
         onDetach={(id, at) => void detachTab(id, at)}
         onNewTab={newTab}
         aiOpen={dock.open}
+        aiAvailable={repoOpen || extensionInFront}
+        aiPillHidden={copilotInFront}
         onToggleAi={dock.toggle}
         onOpenPalette={() => openPalette('quick')}
         onOpenSettings={openSettings}
@@ -930,6 +1138,7 @@ function AppShellInner() {
                 fileName={chatFile}
                 defaultTeam={activeTeam}
                 context={editorContext}
+                canvasSelection={active ? canvasByTab[active.id] ?? null : null}
                 onOpenFile={openFile}
               />
             )}

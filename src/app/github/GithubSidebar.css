@@ -56,14 +56,14 @@
 
 .nav-item--active {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: inset 3px 0 0 var(--accent);
   font-weight: 600;
 }
 
 .nav-item--active:hover {
   background: var(--accent-tint-2);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .nav-item__icon {
@@ -96,7 +96,7 @@
 }
 
 .nav-item--active .nav-item__badge {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---- Refs (branches / remotes / tags / stashes) ---- */
@@ -223,7 +223,7 @@
 }
 
 .nav-branch__check {
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 
@@ -279,7 +279,7 @@
 
 .nav-stash__btn:hover:not(:disabled) {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .nav-stash__btn--danger:hover:not(:disabled) {
@@ -390,7 +390,7 @@
 }
 
 .sidebar-strip:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-1);
 }
 

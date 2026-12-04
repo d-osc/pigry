@@ -15,15 +15,6 @@
   gap: 8px;
 }
 
-.stashes__title {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  color: var(--text-primary);
-}
-
 .stashes__create {
   display: flex;
   gap: 8px;
@@ -53,7 +44,7 @@
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   font-size: var(--fs-xs);
   cursor: pointer;
@@ -86,7 +77,7 @@
 
 .stashes__quick-btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stashes__quick-btn:disabled {
@@ -138,7 +129,7 @@
 
 .stashes__entry-index {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -173,7 +164,7 @@
 
 .stashes__action-btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stashes__action-btn:disabled {
@@ -188,7 +179,7 @@
 
 .stashes__action-btn--pop {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stashes__action-btn--drop {
@@ -319,7 +310,7 @@
 
 .stashes__view-mode button.is-active {
   background: var(--accent-tint-1, rgba(139, 157, 255, 0.15));
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stats-add {

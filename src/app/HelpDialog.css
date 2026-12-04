@@ -19,7 +19,7 @@
 
 .help-dialog__icon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .help-dialog__heading {
@@ -69,7 +69,7 @@
 
 .help-dialog__toc-link:hover {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .help-dialog__body {
@@ -192,7 +192,7 @@
   height: 26px;
   border-radius: 50%;
   background: var(--accent-tint-2, var(--accent-tint-1));
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);
 }

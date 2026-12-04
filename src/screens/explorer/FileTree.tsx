@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { buildTree, flattenVisibleTree, type TreeNode } from '../../lib/fileTree';
+import { fileIcon, folderIcon } from '../../lib/fileTreeIcons';
 import type { FileTree as FileTreeData } from '../../types/repository';
 import './FileTree.css';
 
@@ -31,76 +32,14 @@ interface FileTreeProps {
   revealPath?: string | null;
 }
 
-/**
- * File/folder icons from the Material Icon Theme (MIT)
- * https://github.com/material-extensions/vscode-material-icon-theme
- */
-const FILE_ICONS: Record<string, string> = {
-  '.gitignore': 'git',
-  tsx: 'react_ts',
-  ts: 'typescript',
-  jsx: 'react',
-  js: 'javascript',
-  css: 'css',
-  md: 'markdown',
-  rs: 'rust',
-  json: 'json',
-  yaml: 'yaml',
-  yml: 'yaml',
-  toml: 'toml',
-  lock: 'lock',
-  html: 'html',
-  svg: 'svg',
-  png: 'image',
-  jpg: 'image',
-  jpeg: 'image',
-  gif: 'image',
-  webp: 'image',
-  ico: 'image',
-  sh: 'console',
-  txt: 'license',
-};
-
-/** Special whole-name overrides (checked before the extension). */
-const FILE_NAME_ICONS: Record<string, string> = {
-  'package.json': 'npm',
-  'package-lock.json': 'npm',
-  'pnpm-lock.yaml': 'pnpm',
-  'yarn.lock': 'yarn',
-  'vite.config.ts': 'vite',
-  'webpack.config.js': 'webpack',
-  'webpack.config.ts': 'webpack',
-  'readme.md': 'readme',
-  'license': 'license',
-  'license.md': 'license',
-};
-
-function fileIcon(name: string): string {
-  const lower = name.toLowerCase();
-  const named = FILE_NAME_ICONS[lower];
-  if (named) return `/fileicons/${named}.svg`;
-  if (lower.startsWith('tsconfig')) return '/fileicons/tsconfig.svg';
-  const ext = lower.slice(lower.lastIndexOf('.') + 1);
-  const mapped = FILE_ICONS[ext];
-  return `/fileicons/${mapped ?? 'license'}.svg`;
-}
-
-const FOLDER_ICONS: Record<string, string> = {
-  src: 'folder-src',
-  'src-tauri': 'folder-src-tauri',
-  app: 'folder-app',
-  components: 'folder-components',
-  tests: 'folder-test',
-  test: 'folder-test',
-  lib: 'folder-lib',
-  utils: 'folder-utils',
-  config: 'folder-config',
-  dist: 'folder-dist',
-  public: 'folder-public',
-};
-
-function folderIcon(name: string): string {
-  return `/fileicons/${FOLDER_ICONS[name.toLowerCase()] ?? 'folder-base'}.svg`;
+/** Font Awesome glyph for a file or folder row; see lib/fileTreeIcons for the mapping. */
+function FileTreeIcon({ name, folder = false, open = false }: { name: string; folder?: boolean; open?: boolean }) {
+  const { icon, style, tint } = folder ? folderIcon(name, open) : fileIcon(name);
+  return (
+    <span className={`tree-icon tree-icon--${tint}`} aria-hidden="true">
+      <i className={`fa-${style} ${icon}`} />
+    </span>
+  );
 }
 
 /** Paths git ignores — their rows are drawn faded, like VS Code. */
@@ -158,7 +97,6 @@ function TreeRow({
   const ignored = ignoredPaths.has(node.path);
   const fileStatus = !isFolder ? statusMap.get(node.path) : undefined;
   const unpushed = !isFolder && unpushedSet.has(node.path);
-  const iconSrc = isFolder ? folderIcon(node.name) : fileIcon(node.name);
 
   // Reveal: scroll this row into view when it is the requested reveal target.
   useEffect(() => {
@@ -194,7 +132,7 @@ function TreeRow({
           ? <ChevronDown size={10} strokeWidth={1.75} />
           : <ChevronRight size={10} strokeWidth={1.75} />)}
       </span>
-      <img className="tree-row__fileicon" src={iconSrc} alt="" draggable={false} />
+      <FileTreeIcon name={node.name} folder={isFolder} open={isOpen} />
     </>
   );
   const indentStyle = { '--tree-depth': depth } as React.CSSProperties;
@@ -432,7 +370,7 @@ export function FileTree({
     >
       {(repoName || branch) && !filter && (
         <div className="tree-root">
-          <img className="tree-row__fileicon" src="/fileicons/folder-base.svg" alt="" draggable={false} />
+          <FileTreeIcon name="" folder />
           <span className="tree-root__name" title={(repoName ?? 'repository').toUpperCase()}>
             {(repoName ?? 'repository').toUpperCase()}
           </span>

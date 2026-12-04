@@ -47,7 +47,7 @@
 
 .prov-mgr__empty-state .prov-mgr__add:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .prov-mgr__header {
@@ -173,7 +173,7 @@
 .prov-mgr__item-icon--letter {
   font-size: var(--fs-2xs);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .prov-mgr__item-icon--lg {
@@ -302,7 +302,7 @@
 
 .prov-mgr__switch input:checked + span::after {
   transform: translateX(14px);
-  background: #10131c;
+  background: var(--on-accent);
 }
 
 /* overflow menu */
@@ -517,7 +517,7 @@ select.prov-mgr__control {
 
 .prov-mgr__spin {
   animation: prov-mgr-rotate 0.9s linear infinite;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .prov-mgr__test-ok {
@@ -635,7 +635,7 @@ select.prov-mgr__control {
 .amdlg__hint {
   margin: -6px 0 0;
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .amdlg__field {
@@ -876,7 +876,7 @@ select.prov-mgr__control {
 
 .amdlg__effort-add:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Plan subscription section (z.ai coding plan) */
@@ -927,7 +927,7 @@ select.prov-mgr__control {
 .prov-mgr__plan-value {
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .prov-mgr__plan-reset,
@@ -983,6 +983,6 @@ select.prov-mgr__control {
 .prov-mgr__cli-models { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .prov-mgr__cli-models button { padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: none; color: var(--text-secondary); font-size: var(--fs-xs); cursor: pointer; }
 .prov-mgr__cli-models button:hover { color: var(--text-primary); }
-.prov-mgr__cli-models button.is-on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent); }
+.prov-mgr__cli-models button.is-on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent-text); }
 .prov-mgr__spin { animation: prov-mgr-spin 0.9s linear infinite; }
 @keyframes prov-mgr-spin { to { transform: rotate(360deg); } }

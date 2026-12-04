@@ -4,7 +4,7 @@
  * dark at night; a minute-interval watcher keeps it in sync while running.
  */
 
-export type ResolvedTheme = 'dark' | 'light' | 'neumorphism';
+export type ResolvedTheme = 'dark' | 'light';
 export type ThemePreference = 'auto' | ResolvedTheme;
 
 /** Fired on window whenever the resolved theme changes. */
@@ -17,7 +17,7 @@ const LIGHT_FROM = 6;
 const LIGHT_TO = 18;
 
 function isResolvedTheme(value: unknown): value is ResolvedTheme {
-  return value === 'dark' || value === 'light' || value === 'neumorphism';
+  return value === 'dark' || value === 'light';
 }
 
 export function readThemePreference(): ThemePreference {
@@ -27,6 +27,7 @@ export function readThemePreference(): ThemePreference {
   } catch {
     // fall through
   }
+  // Nothing stored, unreadable storage, or a theme that has since been removed.
   return 'auto';
 }
 

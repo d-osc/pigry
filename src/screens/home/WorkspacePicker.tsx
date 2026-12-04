@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowUpRight,
   ChevronRight,
   Download,
@@ -8,48 +7,92 @@ import {
   GitBranch,
   History,
   Server,
+  UserRound,
+  X,
 } from 'lucide-react';
 import { AppIcon } from '../../app/tabs/AppIcon';
 import { appById, type AppId } from '../../app/tabs/applications';
 import { useRepository } from '../../hooks/useRepository';
 import { SshWorkspace } from './SshWorkspace';
+import { ensureUserWorkspace, isUserWorkspace, useUserProfile } from '../../lib/userProfile';
+import { readCachedProfile } from '../../lib/ghProfile';
 import './WorkspacePicker.css';
 
+/** Where a workspace comes from: a local repository, a server over SSH, or the user's own
+ * workspace in `~/.pigry/users/<username>`. */
+export type WorkspaceType = 'local' | 'server' | 'user';
+
 interface WorkspacePickerProps {
-  /** Application hosting this workspace picker (Editor or Github). */
-  app: Extract<AppId, 'editor' | 'github'>;
-  workspaceType?: 'local' | 'server';
-  onWorkspaceTypeChange?: (type: 'local' | 'server') => void;
+  /** Application hosting this workspace picker. */
+  app: AppId;
+  /** Heading of the card. */
+  title?: string;
+  workspaceType?: WorkspaceType;
+  onWorkspaceTypeChange?: (type: WorkspaceType) => void;
   /** Called once the user picks or confirms a workspace in this tab. */
   onWorkspaceReady?: () => void;
-  /** Shown when a repository is already open and the user can return to it. */
-  onBack?: () => void;
+  /** Turns the card into a dialog over a tab that already holds a repository. */
+  onClose?: () => void;
+}
+
+/** `folder` + separator + `name`, with the separator the folder already uses. */
+function joinPath(folder: string, name: string): string {
+  const separator = folder.includes('\\') && !folder.includes('/') ? '\\' : '/';
+  return folder.replace(/[\\/]+$/, '') + separator + name;
 }
 
 /**
  * Repository picker shown inside Editor and Github until a workspace is chosen
- * for that tab (or when switching repositories / connecting over SSH).
+ * for that tab — or, as a dialog, when switching repositories / connecting over SSH.
  */
 export function WorkspacePicker({
   app,
+  title = 'Open your workspace',
   workspaceType = 'local',
   onWorkspaceTypeChange,
   onWorkspaceReady,
-  onBack,
+  onClose,
 }: WorkspacePickerProps) {
   const [cloneUrl, setCloneUrl] = useState('');
   const [cloneTarget, setCloneTarget] = useState('');
   const [cloneOpen, setCloneOpen] = useState(false);
-  const { state, pickRepository, openRepository, cloneRepo, busy, error, refresh } =
+  const titleId = useId();
+  const { state, pickRepository, openRepository, cloneRepo, busy, error, refresh, notify } =
     useRepository();
+  const profile = useUserProfile();
+  // The gh account's name and avatar, when the cache holds the account that names the folder.
+  const cachedGh = readCachedProfile();
+  const ghUser = profile?.login && cachedGh?.login === profile.login ? cachedGh : null;
+  const [openingUser, setOpeningUser] = useState(false);
 
   const recent = state?.recent ?? [];
   const activePath = state?.activePath ?? null;
   const appDef = appById(app);
 
   const repoName = (path: string) => {
+    if (isUserWorkspace(path, profile)) return `My workspace (${profile?.username})`;
     const parts = path.split(/[\\/]/).filter(Boolean);
     return parts[parts.length - 1] ?? path;
+  };
+
+  const userOpen = isUserWorkspace(activePath, profile);
+
+  // The user's own workspace opens like any repository; it is created on first use.
+  const handleOpenUser = async () => {
+    if (userOpen) {
+      onWorkspaceReady?.();
+      onClose?.();
+      return;
+    }
+    setOpeningUser(true);
+    try {
+      const path = await ensureUserWorkspace();
+      if (await openRepository(path)) onWorkspaceReady?.();
+    } catch (failure) {
+      notify(failure instanceof Error ? failure.message : String(failure), 'error');
+    } finally {
+      setOpeningUser(false);
+    }
   };
 
   const handlePick = async () => {
@@ -66,7 +109,7 @@ export function WorkspacePicker({
   const handleOpenRecent = async (path: string, isOpen: boolean) => {
     if (isOpen) {
       onWorkspaceReady?.();
-      onBack?.();
+      onClose?.();
       return;
     }
     const ok = await openRepository(path);
@@ -74,7 +117,12 @@ export function WorkspacePicker({
   };
 
   return (
-    <div className="workspace-picker">
+    <div
+      className={`workspace-picker${onClose ? ' workspace-picker--dialog' : ''}`}
+      role={onClose ? 'dialog' : undefined}
+      aria-modal={onClose ? true : undefined}
+      aria-labelledby={onClose ? titleId : undefined}
+    >
       <div className="workspace-picker__wrap">
         <div className={`home__card${workspaceType === 'server' ? ' home__card--server' : ''}`}>
           <div className="home__card-top">
@@ -83,21 +131,26 @@ export function WorkspacePicker({
                 <AppIcon app={app} size={13} />
                 {appDef.label.toUpperCase()}
               </span>
-              <h2>Open your workspace</h2>
+              <h2 id={onClose ? titleId : undefined}>{title}</h2>
               <p>
                 {workspaceType === 'local'
                   ? 'Open or clone a local repository.'
-                  : 'Connect over SSH and choose a server folder.'}
+                  : workspaceType === 'user'
+                    ? 'Work in your own workspace, with your data kept under your name.'
+                    : 'Connect over SSH and choose a server folder.'}
               </p>
             </div>
-            {onBack && (
+            {onClose && (
+              // The app behind the dialog is inert, so the dialog takes the focus when it opens.
               <button
                 type="button"
-                className="outline-button home__back"
-                onClick={onBack}
+                className="icon-button"
+                aria-label="Close"
+                title="Close"
+                autoFocus
+                onClick={onClose}
               >
-                <ArrowLeft size={12} strokeWidth={1.5} />
-                Back to {appDef.label}
+                <X size={14} strokeWidth={1.5} />
               </button>
             )}
           </div>
@@ -120,11 +173,62 @@ export function WorkspacePicker({
               >
                 <Server size={14} /> Server
               </button>
+              <button
+                type="button"
+                className={`segmented__item${workspaceType === 'user' ? ' is-active' : ''}`}
+                aria-pressed={workspaceType === 'user'}
+                onClick={() => onWorkspaceTypeChange('user')}
+              >
+                <UserRound size={14} /> User
+              </button>
             </div>
           )}
 
           {workspaceType === 'server' ? (
             <SshWorkspace onWorkspaceReady={onWorkspaceReady} />
+          ) : workspaceType === 'user' ? (
+            <div className="workspace-user">
+              <div className="workspace-user__who">
+                {ghUser?.avatarUrl ? (
+                  <img className="workspace-user__avatar" src={ghUser.avatarUrl} alt="" />
+                ) : (
+                  <span className="workspace-user__avatar workspace-user__avatar--icon">
+                    <UserRound size={16} strokeWidth={1.5} />
+                  </span>
+                )}
+                <span className="workspace-user__text">
+                  <strong>{ghUser?.name || profile?.login || profile?.username || 'You'}</strong>
+                  <span>
+                    {profile?.login
+                      ? `GitHub · ${profile.login}`
+                      : 'Not signed in to GitHub — using your computer account name'}
+                  </span>
+                </span>
+              </div>
+              <dl className="workspace-user__paths">
+                <dt>Workspace</dt>
+                <dd title={profile?.workspacePath}>{profile?.workspacePath ?? '…'}</dd>
+                <dt>Data</dt>
+                <dd title={profile ? joinPath(profile.storagePath, 'data') : undefined}>
+                  {profile ? joinPath(profile.storagePath, 'data') : '…'}
+                </dd>
+              </dl>
+              <p className="workspace-user__hint">
+                Chats, notes, drawings and everything else Pigry keeps go to your data folder whenever no
+                repository is selected, too.
+              </p>
+              <div className="home__actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => void handleOpenUser()}
+                  disabled={busy || openingUser || !profile}
+                >
+                  <UserRound size={13} strokeWidth={1.5} />
+                  {userOpen ? 'Keep my workspace' : 'Open my workspace'} <ArrowUpRight size={15} />
+                </button>
+              </div>
+            </div>
           ) : (
             <>
               <div className="home__actions">

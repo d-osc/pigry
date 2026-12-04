@@ -21,7 +21,7 @@
 .sh-btn:hover:not(:disabled) { border-color: var(--accent-tint-3); }
 .sh-btn:disabled { opacity: 0.45; cursor: default; }
 .sh-btn--primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent, #fff); }
-.sh-link { border: none; background: none; padding: 2px 0; color: var(--accent); font-size: var(--fs-2xs); cursor: pointer; }
+.sh-link { border: none; background: none; padding: 2px 0; color: var(--accent-text); font-size: var(--fs-2xs); cursor: pointer; }
 .sh-grow { flex: 1; }
 .sh-note { margin: 4px 0; font-size: var(--fs-2xs); line-height: 1.5; color: var(--text-muted); }
 .sh-pad { padding: 8px 10px; }
@@ -34,7 +34,7 @@
 .sh-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
 .sh-chip-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: none; color: var(--text-secondary); font-size: var(--fs-2xs); cursor: pointer; font-family: inherit; }
 .sh-chip-btn:hover { color: var(--text-primary); border-color: var(--accent-tint-3); }
-.sh-chip-btn--on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent); }
+.sh-chip-btn--on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent-text); }
 .sh-swatch { width: 36px; height: 26px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; }
 .sh-swatch--band { display: inline-flex; flex-direction: column; padding: 0; overflow: hidden; width: 40px; }
 .sh-swatch--band i { flex: 1; display: block; }
@@ -59,7 +59,7 @@
 .sh__file:hover { background: var(--bg-card); }
 .sh__file--on { background: var(--accent-tint-1); }
 .sh__file-main { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: none; background: none; color: var(--text-primary); font-size: var(--fs-xs); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh__file--on .sh__file-main { color: var(--accent); font-weight: 600; }
+.sh__file--on .sh__file-main { color: var(--accent-text); font-weight: 600; }
 .sh__file-del { opacity: 0; }
 .sh__file:hover .sh__file-del, .sh__file-del:focus-visible { opacity: 1; }
 .sh-ctx { position: fixed; z-index: 60; }
@@ -78,7 +78,7 @@
 .sh-tb { position: relative; display: inline-grid; place-items: center; min-width: 26px; height: 28px; padding: 0 3px; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); cursor: pointer; }
 .sh-tb:hover:not(:disabled) { background: var(--bg-hover, rgba(127, 127, 127, 0.14)); color: var(--text-primary); }
 .sh-tb:disabled { opacity: 0.38; cursor: default; }
-.sh-tb--on { background: var(--accent-tint-1); color: var(--accent); }
+.sh-tb--on { background: var(--accent-tint-1); color: var(--accent-text); }
 .sh-tbtext { display: inline-flex; align-items: center; gap: 1px; font-size: 12px; font-weight: 600; font-family: var(--font-mono); }
 .sh-tbselect { height: 26px; padding: 0 2px; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); font-size: var(--fs-xs); cursor: pointer; }
 .sh-tbselect:hover { background: var(--bg-hover, rgba(127, 127, 127, 0.14)); }
@@ -149,7 +149,7 @@
 .sh__tablist { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; min-width: 0; height: 32px; }
 .sh__tab { display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-radius: 4px 4px 0 0; font-size: var(--fs-xs); color: var(--text-secondary); cursor: pointer; white-space: nowrap; user-select: none; }
 .sh__tab:hover { background: var(--bg-card); }
-.sh__tab--on { background: var(--accent-tint-1); color: var(--accent); font-weight: 600; }
+.sh__tab--on { background: var(--accent-tint-1); color: var(--accent-text); font-weight: 600; }
 .sh__tabmenu { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: none; border-radius: 3px; background: none; color: inherit; cursor: pointer; opacity: 0.6; }
 .sh__tabmenu:hover { opacity: 1; background: var(--bg-card); }
 .sh__tabinput { width: 110px; height: 22px; border: 1px solid var(--accent-tint-3); border-radius: 3px; background: var(--bg-input); color: var(--text-primary); font-size: var(--fs-xs); padding: 0 4px; }

@@ -309,30 +309,6 @@ export function IssuesScreen() {
 
   return (
     <div className="screen issues-screen">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Issues</h1>
-        <span className="screen-header__count">
-          {openCount} open · {issues.length} total
-        </span>
-        {live && <span className="screen-header__chip">via gh</span>}
-        <span className="screen-header__meta">
-          {syncedAt ? `Synced ${relativeTime(new Date(syncedAt).toISOString())}` : 'Not synced yet'}
-        </span>
-        <button
-          type="button"
-          className="outline-button"
-          onClick={() => void loadList(true)}
-          disabled={refreshing}
-        >
-          <RefreshCw size={12} strokeWidth={1.25} className={refreshing ? 'spin' : ''} />
-          Refresh
-        </button>
-        <button type="button" className="primary-button" onClick={() => setNewIssueOpen(true)}>
-          <Plus size={12} strokeWidth={1.25} />
-          New issue
-        </button>
-      </header>
-
       <div className="screen-toolbar">
         <div className="screen-search issues-screen__search">
           <Search size={14} strokeWidth={1.25} />
@@ -433,6 +409,24 @@ export function IssuesScreen() {
         >
           <SlidersHorizontal size={14} strokeWidth={1.25} />
         </button>
+        <div className="screen-tools">
+          <span className="screen-tools__meta">
+            {syncedAt ? `Synced ${relativeTime(new Date(syncedAt).toISOString())}` : 'Not synced yet'}
+          </span>
+          <button
+            type="button"
+            className="outline-button"
+            onClick={() => void loadList(true)}
+            disabled={refreshing}
+          >
+            <RefreshCw size={12} strokeWidth={1.25} className={refreshing ? 'spin' : ''} />
+            Refresh
+          </button>
+          <button type="button" className="primary-button" onClick={() => setNewIssueOpen(true)}>
+            <Plus size={12} strokeWidth={1.25} />
+            New issue
+          </button>
+        </div>
       </div>
 
       <div className="screen-body">

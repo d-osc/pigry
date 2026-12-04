@@ -74,8 +74,6 @@ interface ExplorerScreenProps {
   openPath?: string | null;
   /** Opens the commit graph focused on the given commit. */
   onJumpToCommit: (oid: string) => void;
-  /** Opens the command palette in file mode (⌘P). */
-  onOpenFilePalette: () => void;
   /** Integrated terminal panel visibility (rendered in the editor column). */
   terminalOpen?: boolean;
   onToggleTerminal?: () => void;
@@ -115,7 +113,6 @@ function languageTag(path: string): string {
 export function ExplorerScreen({
   openPath,
   onJumpToCommit,
-  onOpenFilePalette,
   terminalOpen,
   onToggleTerminal,
   onEditorStatus,
@@ -1184,31 +1181,6 @@ export function ExplorerScreen({
 
   return (
     <div className="explorer-screen">
-      <header className="explorer-screen__bar">
-        <h1 className="explorer-screen__title">Editor</h1>
-        <span className="explorer-screen__subtitle">Browse and edit repository files</span>
-        <div className="explorer-screen__bar-actions">
-          {dirtyTabs.size > 0 && (
-            <span className="explorer-screen__unsaved">
-              <i />
-              {dirtyTabs.size} unsaved file{dirtyTabs.size === 1 ? '' : 's'}
-            </span>
-          )}
-          <span className="explorer-screen__count">
-            {tree ? `${tree.entries.length} files` : ''}
-          </span>
-          <button type="button" className="outline-button" onClick={onOpenFilePalette}>
-            Open file <kbd className="explorer-screen__kbd">⌘ P</kbd>
-          </button>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => window.dispatchEvent(new CustomEvent('pigry:save-file'))}
-          >
-            Save file <kbd className="explorer-screen__kbd explorer-screen__kbd--inverted">⌘ S</kbd>
-          </button>
-        </div>
-      </header>
       <div className="explorer-screen__body">
         {filesOpen ? (
         <aside className="explorer-screen__tree" style={{ width: treeWidth }} onKeyDown={handleTreeKeyDown}>

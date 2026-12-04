@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { installBackend, openFixture, showApp, stripTabs } from './backend.mjs';
+import { installBackend, openFixture, showApp, stripTabs, pickWorkspace } from './backend.mjs';
 import { applications } from '../../src/app/tabs/applications.ts';
 
 // A tab moved out of the strip gets a window of its own on the desktop; the
@@ -77,8 +77,8 @@ test('a new tab launches an application in its own new tab, even when already op
   // StatusBar is visible in Editor and Github, hidden on New tab, Settings and Extensions.
   await expect(visiblePane(page).locator('.status-bar')).toBeVisible();
   expect(await tabNames(page)).toEqual([EDITOR, WORKING]);
-  // The repository switcher chip is no longer shown in the tab strip.
-  await expect(page.getByRole('button', { name: 'Switch repository' })).toHaveCount(0);
+  // The title bar's repository switcher chip is gone — the status bar's path switches repositories now.
+  await expect(page.getByRole('button', { name: 'Switch repository', exact: true })).toHaveCount(0);
 
   await page.keyboard.press('Control+t');
   await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
@@ -251,6 +251,48 @@ test('the AI chat docks beside the tabs, resizes and expands', async ({ page }) 
   await expect(dock).toHaveCount(0);
 });
 
+test('an extension application has no chat of its own — Copilot opens the window’s chat for it', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await launchFromNewTab(page, 'diagram');
+  await pickWorkspace(page);
+  const pane = visiblePane(page);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Diagram');
+
+  // Wide as the window is, the application brings no chat panel and no "AI Agent" strip.
+  await expect(pane.locator('.explorer-ai')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show AI Agent panel' })).toHaveCount(0);
+  const dock = page.getByRole('complementary', { name: 'AI chat' });
+  await expect(dock).toHaveCount(0);
+
+  // Its tab holds the repository picked for it; Copilot opens the chat, and it is the only one.
+  await expect(pane.locator('.status-bar')).toContainText('/fixtures/workspace');
+  await page.getByRole('button', { name: 'Show AI chat' }).click();
+  await expect(dock).toBeVisible();
+  await expect(dock.locator('.explorer-ai')).toHaveCount(1);
+  await expect(page.locator('.explorer-ai')).toHaveCount(1);
+  // The chat answers as the application's own agent team.
+  await expect(dock).toContainText(/default\s*@diagram answers/);
+
+  // A shape selected in the application reaches that chat, and only while the application is in front.
+  await pane.locator('.dgm__template').first().click();
+  await pane.locator('svg [data-node]').first().click();
+  await expect(dock.locator('.ai-composer__sel-chip--layer')).toHaveCount(1);
+  await expect(pane.locator('.ai-composer__sel-chip--layer')).toHaveCount(0);
+  await page.keyboard.press('Control+1');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', EDITOR);
+  await expect(dock).toBeVisible();
+  await expect(dock.locator('.ai-composer__sel-chip--layer')).toHaveCount(0);
+  await page.keyboard.press('Control+3');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Diagram');
+  await expect(dock.locator('.ai-composer__sel-chip--layer')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Hide AI chat' }).click();
+  await expect(dock).toHaveCount(0);
+  await expect(pane.locator('.explorer-ai')).toHaveCount(0);
+});
+
 test('the tabs of the window come back after a restart', async ({ page }) => {
   await openFixture(page);
   await expect(page.locator('.monaco-editor').first()).toBeVisible();
@@ -311,11 +353,15 @@ test('every Extensions-group menu is an application on the new-tab page and open
   const extensionApps = applications.filter((app) => app.category === 'extension');
   await expect(page.locator('.home__app[data-category="extension"]')).toHaveCount(extensionApps.length);
 
-  // Opening an extension launches it in place of the new-tab page (without the Git status bar).
+  // Opening an extension launches it in place of the new-tab page, on "Open your workspace"
+  // like every application; once a repository is picked it has the status bar of that repository.
   await page.locator('.home__app[data-app="diagram"]').click();
   expect(await tabNames(page)).toEqual([EDITOR, WORKING, 'Diagram']);
   await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Diagram');
-  await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
+  await expect(visiblePane(page).locator('.workspace-picker')).toBeVisible();
+  await expect(visiblePane(page).getByRole('button', { name: 'User', exact: true })).toBeVisible();
+  await pickWorkspace(page);
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/workspace');
 
   // Opening the same extension from another new tab creates a new tab for it too.
   await page.keyboard.press('Control+t');
@@ -372,4 +418,82 @@ test('two Editor tabs keep independent repositories when opened on different fol
       window.testBackend.calls.filter((call) => call.cmd === 'select_repository').at(-1)?.args?.path,
     ),
   ).toBe('/fixtures/second-repo');
+});
+
+/** The repository path in the status bar of the tab in front. */
+const repoPath = (page) => visiblePane(page).getByRole('button', { name: /^Switch repository/ });
+const repoDialog = (page) => page.getByRole('dialog', { name: 'Switch repository' });
+/** Lets pending backend replies and the React renders they cause land. */
+const settle = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+/** Whether the status-bar path takes the focus: it cannot while the app behind the dialog is inert. */
+const pathTakesFocus = (page) => page.evaluate(() => {
+  const button = document.querySelector('.status-bar__path');
+  button.focus();
+  return document.activeElement === button;
+});
+
+test('the status-bar path opens a dialog that switches its tab to another repository', async ({ page }) => {
+  await installBackend(page, {
+    entries: ['alpha.ts'],
+    extraRepos: [{ path: '/fixtures/second-repo', name: 'second-repo', entries: ['beta.rs'] }],
+  });
+  await openFixture(page);
+  await visiblePane(page).locator('.tree-row[data-path="alpha.ts"]').click();
+  await expect(visiblePane(page).locator('.monaco-editor').first()).toBeVisible();
+
+  // A dialog over the tab: the app behind it steps back, while its editor stays mounted.
+  await repoPath(page).click();
+  const dialog = repoDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'second-repo' })).toBeVisible();
+  await expect(page.locator('#root')).toHaveAttribute('inert', '');
+  expect(await pathTakesFocus(page)).toBe(false);
+  await expect(visiblePane(page).locator('.monaco-editor')).toHaveCount(1);
+
+  // The window regaining focus re-syncs the folder already open; that is not a switch.
+  const syncs = () => page.evaluate(() => window.testBackend.calls.filter((call) => call.cmd === 'select_repository').length);
+  const before = await syncs();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(syncs).toBe(before + 1);
+  await settle(page);
+  await expect(dialog).toBeVisible();
+
+  // Escape closes it, and the editor is exactly as it was: the file opened before is still open.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#root')).not.toHaveAttribute('inert');
+  expect(await pathTakesFocus(page)).toBe(true);
+  await expect(visiblePane(page).locator('.monaco-editor').first()).toBeVisible();
+
+  // So does a press on the dimmed area outside the card.
+  await repoPath(page).click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(20, 20);
+  await expect(dialog).toHaveCount(0);
+  await expect(repoPath(page)).toBeVisible();
+
+  // Choosing another recent repository moves this tab to that folder.
+  await repoPath(page).click();
+  await dialog.locator('.home__recent-item', { hasText: 'second-repo' }).click();
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/second-repo');
+  await expect(visiblePane(page).locator('.tree-row[data-path="beta.rs"]')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#root')).not.toHaveAttribute('inert');
+});
+
+test('the status-bar path refuses to switch while its tab has unsaved edits', async ({ page }) => {
+  await installBackend(page, { entries: ['alpha.ts'] });
+  await openFixture(page);
+  await visiblePane(page).locator('.tree-row[data-path="alpha.ts"]').click();
+  await visiblePane(page).locator('.editor-pane__editor .monaco-editor .view-lines').first().click();
+  await page.keyboard.press('Control+End');
+  // insertText skips Monaco's suggest widget, which would eat keystrokes.
+  await page.keyboard.insertText('UNSAVED_EDIT();');
+  await expect(visiblePane(page).locator('.editor-pane__dirty')).toBeVisible();
+
+  await repoPath(page).click();
+  await expect(page.locator('.toast').filter({ hasText: 'Save or close unsaved files before switching repositories.' })).toBeVisible();
+  await expect(repoDialog(page)).toHaveCount(0);
+  await expect(page.locator('#root')).not.toHaveAttribute('inert');
+  await expect(visiblePane(page).locator('.monaco-editor').first()).toBeVisible();
 });

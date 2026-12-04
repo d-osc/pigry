@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, ReactNode } from 'react';
 import {
-  Archive, Bell, Check, CheckSquare, ChevronDown, ChevronLeft, ImagePlus, LayoutGrid, Lightbulb, Menu, Pencil, Plus, Rows3, Search, Tag, Trash2, X,
+  Archive, Bell, Check, CheckSquare, ChevronDown, ImagePlus, LayoutGrid, Lightbulb, Menu, Pencil, Plus, Rows3, Search, Tag, Trash2, X,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { nameSlug, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
 import { Modal, PromptDialog } from '../docs/DocsDialogs';
@@ -45,7 +42,7 @@ type Dialog = { kind: 'labels' } | { kind: 'newbook' } | { kind: 'help' } | null
 interface Snack { text: string; undo?: Notebook }
 
 export function NotesScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [book, setBook] = useState<Notebook | null>(null);
@@ -67,8 +64,6 @@ export function NotesScreen() {
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
   const [now, setNow] = useState(0);
   const [cols, setCols] = useState(4);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
 
   const bookRef = useRef<Notebook | null>(null);
   const currentRef = useRef<string | null>(null);
@@ -402,41 +397,6 @@ export function NotesScreen() {
 
   return (
     <div className="screen nt" ref={rootRef}>
-      <header className="screen-header">
-        <h1 className="screen-header__title">Notes</h1>
-        <span className="screen-header__meta">Google Keep-style notes and lists — agents can add to them too</span>
-        {current && <span className={`dc__save dc__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="dc__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => { setFilesOpen((o) => !o); setConfirmDelete(null); }}>
-            <Lightbulb size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Notebooks'} <ChevronDown size={11} />
-          </button>
-          {filesOpen && (
-            <div className="dc__popup dc__popup--list" role="menu" aria-label="Notebooks">
-              {grouped.map(([owner, items]) => (
-                <div key={owner}>
-                  <div className="dc__owner">{owner}</div>
-                  {items.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`dc__file${key === current ? ' dc__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="dc__file-main" title={notesPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openBook(key); }}>{ref.slug}</button>
-                        {refs.some((r) => refKey(r) === key) && (confirmDelete === key ? (
-                          <>
-                            <button type="button" className="dc-icon dc-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteBookFile(key)}><Check size={12} /></button>
-                            <button type="button" className="dc-icon" aria-label="Keep notebook" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : <button type="button" className="dc-icon dc__file-del" aria-label={`Delete ${ref.slug}`} title="Delete notebook" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>)}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="secondary-button" onClick={() => { setFilesOpen(false); setDialog({ kind: 'newbook' }); }}><Plus size={12} strokeWidth={1.5} /> New notebook</button>
-      </header>
-
       <div className="screen-body nt__body">
         <div className="nt__main" onPointerDown={(e) => {
           const t = e.target as HTMLElement;
@@ -464,6 +424,38 @@ export function NotesScreen() {
             </select>
             <button type="button" className="nt-ib" aria-label={layout === 'grid' ? 'List view' : 'Grid view'} title={`${layout === 'grid' ? 'List view' : 'Grid view'} (Ctrl+G)`} onClick={toggleLayout}>{layout === 'grid' ? <Rows3 size={18} /> : <LayoutGrid size={18} />}</button>
             <button type="button" className="nt-ib" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" onClick={() => setDialog({ kind: 'help' })}>?</button>
+            <div className="screen-tools screen-tools--compact">
+            {current && <span className={`dc__save dc__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+            <div className="dc__menu">
+              <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => { setFilesOpen((o) => !o); setConfirmDelete(null); }}>
+                <Lightbulb size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Notebooks'} <ChevronDown size={11} />
+              </button>
+              {filesOpen && (
+                <div className="dc__popup dc__popup--list" role="menu" aria-label="Notebooks">
+                  {grouped.map(([owner, items]) => (
+                    <div key={owner}>
+                      <div className="dc__owner">{owner}</div>
+                      {items.map((ref) => {
+                        const key = refKey(ref);
+                        return (
+                          <div key={key} className={`dc__file${key === current ? ' dc__file--on' : ''}`}>
+                            <button type="button" role="menuitem" className="dc__file-main" title={notesPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openBook(key); }}>{ref.slug}</button>
+                            {refs.some((r) => refKey(r) === key) && (confirmDelete === key ? (
+                              <>
+                                <button type="button" className="dc-icon dc-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteBookFile(key)}><Check size={12} /></button>
+                                <button type="button" className="dc-icon" aria-label="Keep notebook" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                              </>
+                            ) : <button type="button" className="dc-icon dc__file-del" aria-label={`Delete ${ref.slug}`} title="Delete notebook" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>)}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button type="button" className="secondary-button" onClick={() => { setFilesOpen(false); setDialog({ kind: 'newbook' }); }}><Plus size={12} strokeWidth={1.5} /> New notebook</button>
+            </div>
           </div>
           <div className="nt-work">
             <nav className={`nt-nav${navOpen ? '' : ' nt-nav--mini'}`} aria-label="Notes views">
@@ -520,15 +512,6 @@ export function NotesScreen() {
           <input ref={imageInput} type="file" hidden aria-label="Add an image file" accept="image/*" multiple onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; const t = imageTarget.current; imageTarget.current = null; if (t && files.length) void addImages(t, files); }} />
         </div>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('notes')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {editNote && (

@@ -215,7 +215,6 @@ export function MergeBranchScreen() {
 
   return (
     <div className="npr merge-branch-page">
-      <h2 className="npr-title">Merge branch</h2>
       <p className="npr-lead">Review incoming commits and files before merging. Choosing a target switches the checked-out branch.</p>
 
       <div className="npr-compare">

@@ -161,7 +161,7 @@ export function CommitGraphScreen({
       const branch = ref.includes('/') ? ref.slice(ref.indexOf('/') + 1) : ref;
       const index = branchIndex.get(branch);
       if (index !== undefined) return laneColor(index);
-      return 'var(--accent)';
+      return 'var(--accent-text)';
     };
   }, [repository]);
 
@@ -284,8 +284,7 @@ export function CommitGraphScreen({
   return (
     <div className="commit-history">
       <header className="commit-history__header">
-        <div className="commit-history__title-row">
-          <h1 className="commit-history__title">Commit graph</h1>
+        <div className="commit-history__summary-row">
           <span className="commit-history__subtitle">{totalLabel}</span>
           <span className="commit-history__scanned">
             {lastFetch
@@ -550,7 +549,7 @@ export function CommitGraphScreen({
                     {columns.commit && (
                       <span
                         className="commit-row__sha"
-                        style={selected ? { color: 'var(--accent)' } : undefined}
+                        style={selected ? { color: 'var(--accent-text)' } : undefined}
                       >
                         {row.shortOid}
                         <span

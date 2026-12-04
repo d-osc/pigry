@@ -155,7 +155,7 @@ export const demoFileContent: WorktreeFileContent = {
   ].join('\n'),
   binary: false,
   tooLarge: false,
-  language: 'TypeScript',
+  language: 'typescript',
 };
 
 const nowSec = Math.floor(Date.now() / 1000);

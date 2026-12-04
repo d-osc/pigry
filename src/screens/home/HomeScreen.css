@@ -76,14 +76,13 @@
   border: 1px solid var(--border);
   border-radius: 20px;
   background: var(--bg-panel);
-  box-shadow: 0 20px 60px rgb(0 0 0 / 14%);
 }
 
 .home__eyebrow {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: .14em;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .home__apps-heading {
@@ -203,7 +202,7 @@
   height: 56px;
   border-radius: 16px;
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   transition: transform var(--transition-fast), background var(--transition-fast);
 }
 
@@ -217,7 +216,7 @@
   border-radius: 13px;
   background: var(--bg-workspace);
   box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Github and Settings share a neutral tile; the Editor is where work happens. */
@@ -303,6 +302,30 @@
   text-align: center;
   overflow-wrap: anywhere;
   color: var(--text-secondary);
+}
+
+/* ---- Start a chat: the Copilot takes the text and opens at the side of the page ---- */
+.home__chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The Copilot composer (AiAgentPanel.css), a little roomier on this page. */
+.home__start-composer {
+  width: 100%;
+}
+
+.home__start-composer .ai-composer__input {
+  min-height: 44px;
+  max-height: 220px;
+}
+
+.home__chat-hint {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 
 @media (max-width: 560px) {

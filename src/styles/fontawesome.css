@@ -1,0 +1,9 @@
+/*
+ * Font Awesome Pro 7.3.1 webfont, copied as-is from the DevOs project's assets
+ * (css + font). `fontawesome.css` holds the icon names; the other three load
+ * the styles used in this app. Usage: <i class="fa-solid fa-file-js" />.
+ */
+@import '../assets/fontawesome/css/fontawesome.css';
+@import '../assets/fontawesome/css/solid.css';
+@import '../assets/fontawesome/css/regular.css';
+@import '../assets/fontawesome/css/brands.css';

@@ -23,6 +23,7 @@ export function AppIcon({ app, size = 16, className }: { app: AppId; size?: numb
   if (app === 'github') return <GithubMark size={size} className={className} />;
   if (app === 'settings') return <Settings size={size} strokeWidth={1.5} className={className} />;
   if (app === 'editor') return <FilePenLine size={size} strokeWidth={1.5} className={className} />;
-  const Symbol = navIcons[app];
+  // Copilot is an application of its own but keeps the symbol of the Copilot menu.
+  const Symbol = navIcons[app === 'copilot' ? 'ai-agent' : app];
   return <Symbol size={size} strokeWidth={1.5} className={className} />;
 }

@@ -19,23 +19,18 @@
   gap: 10px;
 }
 
-.push__title-row {
+.push__meta-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 
-.push__title {
-  margin: 0;
+/* Branch line of the push or pull header (the page has no title of its own). */
+.push__branch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--fs-sm);
-  color: var(--text-primary);
-}
-
-.push__branch {
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-muted);
@@ -101,7 +96,7 @@
 
 .push__commit-sha {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -187,7 +182,7 @@
 }
 
 .push__file-status--R {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .push__file-path {
@@ -265,7 +260,7 @@
 
 .push__view-mode button.is-active {
   background: var(--accent-tint-1, rgba(139, 157, 255, 0.15));
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .push__file-view-labels {
@@ -302,7 +297,7 @@
 
 .push__sort-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Reveal older unpushed commits in batches. */
@@ -322,7 +317,7 @@
 
 .push__show-more:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Commit search above the list. */
@@ -386,7 +381,7 @@
 
 .push__icon-btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .push__icon-btn.is-danger:hover:not(:disabled) {

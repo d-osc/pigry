@@ -2,9 +2,9 @@ import type { CommitRow } from '../../types/repository';
 import './CommitGraphColumn.css';
 
 /** Lane colors from the design palette, cycling by lane index.
- *  Order matches the sidebar branch colors: indigo, purple, cyan, orange. */
+ *  Order matches the sidebar branch colors: blue, purple, cyan, orange. */
 const LANE_COLORS = [
-  'var(--accent)', // accent (main)
+  'var(--accent-text)', // blue (main)
   'var(--purple)', // purple
   'var(--cyan)', // cyan
   'var(--orange)', // orange

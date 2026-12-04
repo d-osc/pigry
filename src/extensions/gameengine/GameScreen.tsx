@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, ChevronDown, ChevronLeft, Gamepad2, Keyboard, Magnet, MousePointer2, Move, Pause, Play, Plus, Redo2, Rotate3d, Scale3d, Settings, SkipForward, Square, Trash2, Undo2, X,
+  Check, ChevronDown, Gamepad2, Keyboard, Magnet, MousePointer2, Move, Pause, Play, Plus, Redo2, Rotate3d, Scale3d, Settings, SkipForward, Square, Trash2, Undo2, X,
   Maximize, Bug, Box as BoxIcon, FileCode2, Clapperboard,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
 import { Editor } from '../../editor/ThemedEditors';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeFile } from '../../lib/tauriClient';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
@@ -53,7 +50,7 @@ export function newScriptCode(type: string, path: string): string {
 const scenePathOf = (parent: string, name: string): string => (parent === '.' || parent === '' ? name : `${parent}/${name}`);
 
 export function GameScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [game, setGame] = useState<Game | null>(null);
@@ -77,8 +74,6 @@ export function GameScreen() {
   const [paused, setPaused] = useState(false);
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [stats, setStats] = useState<{ fps: number; nodes: number; frame: number } | null>(null);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
 
   const gameRef = useRef<Game | null>(null);
   const currentRef = useRef<string | null>(null);
@@ -426,6 +421,9 @@ export function GameScreen() {
       { label: 'Delete node', keys: 'Delete', onSelect: () => selection && selection !== '.' && run({ op: 'remove_node', node: selection }, 'Delete node'), disabled: !selection || selection === '.' },
     ],
     Project: [
+      { label: 'New game…', onSelect: () => setDialog('new') },
+      { label: 'Open game…', onSelect: () => setFilesOpen(true) },
+      { separator: true },
       { label: 'Project settings…', onSelect: () => setDialog('settings'), disabled: !has },
       { separator: true },
       { label: 'Export web game (HTML) to workspace', onSelect: () => void exportHtml(false), disabled: !has },
@@ -495,42 +493,6 @@ export function GameScreen() {
 
   return (
     <div className="screen gm">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Game Engine</h1>
-        <span className="screen-header__meta">Godot-style scenes, nodes and scripts on three.js — the Game Developer agent builds on the same project</span>
-        {current && <span className={`gm__save gm__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="gm__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
-            <Gamepad2 size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Games'} <ChevronDown size={11} />
-          </button>
-          {filesOpen && (
-            <div className="gm__popup gm__popup--list" role="menu" aria-label="Games">
-              {refs.length === 0 && <p className="gm-note gm-pad">No games yet — create one, or ask the Game Developer agent.</p>}
-              {grouped.map(([owner, list]) => (
-                <div key={owner}>
-                  <div className="gm__owner">{owner}</div>
-                  {list.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`gm__file${key === current ? ' gm__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="gm__file-main" title={gamePath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openGame(key); }}>{ref.slug}</button>
-                        {confirmDelete === key ? (
-                          <>
-                            <button type="button" className="gm-icon gm-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteGameFile(key)}><Check size={12} /></button>
-                            <button type="button" className="gm-icon" aria-label="Keep game" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : <button type="button" className="gm-icon gm__file-del" aria-label={`Delete ${ref.slug}`} title="Delete game" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="primary-button" onClick={() => setDialog('new')}><Plus size={12} strokeWidth={1.5} /> New game</button>
-      </header>
-
       <div className="screen-body gm__body">
         <div className="gm__main" onKeyDown={onKeyDown}>
           <nav className="gm__menubar" aria-label="Game menu">
@@ -566,6 +528,39 @@ export function GameScreen() {
             <button type="button" className="gm-icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={hist.redo === 0} onClick={redo}><Redo2 size={14} /></button>
             <button type="button" className="gm-icon" aria-label="Project settings" title="Project settings" disabled={!has} onClick={() => setDialog('settings')}><Settings size={14} /></button>
             <button type="button" className="gm-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen(true)}><Keyboard size={14} /></button>
+            <div className="screen-tools screen-tools--compact">
+                {current && <span className={`gm__save gm__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+                <div className="gm__menu">
+                  <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
+                    <Gamepad2 size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Games'} <ChevronDown size={11} />
+                  </button>
+                  {filesOpen && (
+                    <div className="gm__popup gm__popup--list" role="menu" aria-label="Games">
+                      {refs.length === 0 && <p className="gm-note gm-pad">No games yet — create one, or ask the Game Developer agent.</p>}
+                      {grouped.map(([owner, list]) => (
+                        <div key={owner}>
+                          <div className="gm__owner">{owner}</div>
+                          {list.map((ref) => {
+                            const key = refKey(ref);
+                            return (
+                              <div key={key} className={`gm__file${key === current ? ' gm__file--on' : ''}`}>
+                                <button type="button" role="menuitem" className="gm__file-main" title={gamePath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openGame(key); }}>{ref.slug}</button>
+                                {confirmDelete === key ? (
+                                  <>
+                                    <button type="button" className="gm-icon gm-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteGameFile(key)}><Check size={12} /></button>
+                                    <button type="button" className="gm-icon" aria-label="Keep game" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                                  </>
+                                ) : <button type="button" className="gm-icon gm__file-del" aria-label={`Delete ${ref.slug}`} title="Delete game" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button type="button" className="primary-button" onClick={() => setDialog('new')}><Plus size={12} strokeWidth={1.5} /> New game</button>
+            </div>
           </nav>
 
           {game && scene ? (
@@ -660,15 +655,6 @@ export function GameScreen() {
           {helpOpen && <ShortcutHelp title="Game Engine shortcuts" groups={SHORTCUTS} onClose={() => setHelpOpen(false)} />}
         </div>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('gameengine')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {dialog === 'new' && <NewGameDialog onCreate={(n, t) => void newGame(n, t)} onClose={() => setDialog(null)} />}

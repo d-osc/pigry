@@ -744,6 +744,7 @@ export function ActionsScreen() {
             </p>
           </div>
           <div className="actions-runpage__actions">
+            {screenTools}
             {!detailDone ? (
               <button type="button" className="outline-button" onClick={() => void cancelRun()}>
                 <Ban size={11} strokeWidth={1.5} />
@@ -979,6 +980,56 @@ export function ActionsScreen() {
     );
   };
 
+  // Refresh and Run workflow: at the end of the run list's head, or first among a run's actions.
+  const screenTools = (
+    <>
+      {syncedAt && <span className="screen-tools__meta">Updated {relativeTime(new Date(syncedAt).toISOString())}</span>}
+      <button
+        type="button"
+        className="actions-screen__refresh"
+        aria-label="Refresh runs"
+        title="Refresh runs"
+        onClick={() => void loadAll(true, true)}
+      >
+        <RefreshCw size={13} strokeWidth={1.25} className={refreshing ? 'actions-spin' : ''} />
+      </button>
+      <div className="actions-runwf" ref={runMenuRef}>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={activeWorkflows.length === 0}
+          onClick={() => setRunMenuOpen((open) => !open)}
+        >
+          {dispatching ? (
+            <Loader2 size={11} strokeWidth={1.5} className="actions-spin" />
+          ) : (
+            <Play size={11} strokeWidth={1.5} />
+          )}
+          Run workflow
+          <ChevronDown size={12} strokeWidth={1.25} />
+        </button>
+        {runMenuOpen && (
+          <div className="actions-dd__menu actions-runwf__menu" role="menu">
+            {activeWorkflows.map((wf) => (
+              <button
+                key={wf.path}
+                type="button"
+                role="menuitem"
+                className="actions-dd__item"
+                disabled={dispatching !== null}
+                onClick={() => void dispatchWorkflow(wf)}
+              >
+                <Play size={11} strokeWidth={1.5} />
+                {wf.name}
+                <span className="actions-runwf__ref">on {repository?.currentBranch ?? '—'}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
   const renderRunList = () => (
     <>
       <div className="actions-listhead">
@@ -1009,6 +1060,7 @@ export function ActionsScreen() {
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
+        <div className="screen-tools">{screenTools}</div>
       </div>
 
       <div className="actions-box">
@@ -1070,57 +1122,6 @@ export function ActionsScreen() {
 
   return (
     <div className="screen actions-screen">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Actions</h1>
-        <span className="screen-header__count">Automate, test, ship.</span>
-        <span className="screen-header__meta">
-          {syncedAt ? `Updated ${relativeTime(new Date(syncedAt).toISOString())}` : ''}
-        </span>
-        <button
-          type="button"
-          className="actions-screen__refresh"
-          aria-label="Refresh runs"
-          title="Refresh runs"
-          onClick={() => void loadAll(true, true)}
-        >
-          <RefreshCw size={13} strokeWidth={1.25} className={refreshing ? 'actions-spin' : ''} />
-        </button>
-        <div className="actions-runwf" ref={runMenuRef}>
-          <button
-            type="button"
-            className="primary-button"
-            disabled={activeWorkflows.length === 0}
-            onClick={() => setRunMenuOpen((open) => !open)}
-          >
-            {dispatching ? (
-              <Loader2 size={11} strokeWidth={1.5} className="actions-spin" />
-            ) : (
-              <Play size={11} strokeWidth={1.5} />
-            )}
-            Run workflow
-            <ChevronDown size={12} strokeWidth={1.25} />
-          </button>
-          {runMenuOpen && (
-            <div className="actions-dd__menu actions-runwf__menu" role="menu">
-              {activeWorkflows.map((wf) => (
-                <button
-                  key={wf.path}
-                  type="button"
-                  role="menuitem"
-                  className="actions-dd__item"
-                  disabled={dispatching !== null}
-                  onClick={() => void dispatchWorkflow(wf)}
-                >
-                  <Play size={11} strokeWidth={1.5} />
-                  {wf.name}
-                  <span className="actions-runwf__ref">on {repository?.currentBranch ?? '—'}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </header>
-
       <div className="screen-body actions-gh">
         <aside className="actions-rail" aria-label="Workflows">
           <button

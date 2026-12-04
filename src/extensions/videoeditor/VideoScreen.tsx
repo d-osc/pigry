@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
-  Check, ChevronDown, ChevronLeft, Clapperboard, Copy, Download, Keyboard, Magnet, Pause, Play, Plus, Redo2, Scissors, SkipBack, SkipForward, Trash2, Undo2, X, ZoomIn, ZoomOut, Maximize2, Film, Flag, Rows3, Volume2, Frame,
+  Check, ChevronDown, Clapperboard, Copy, Download, Keyboard, Magnet, Pause, Play, Plus, Redo2, Scissors, SkipBack, SkipForward, Trash2, Undo2, X, ZoomIn, ZoomOut, Maximize2, Film, Flag, Rows3, Volume2, Frame,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinary } from '../../lib/tauriClient';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
@@ -78,7 +75,7 @@ function SelectionBox({ project, selected, store, stage }: { project: Project; s
 }
 
 export function VideoScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
@@ -98,8 +95,6 @@ export function VideoScreen() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [hist, setHist] = useState({ undo: 0, redo: 0 });
   const [stage, setStage] = useState({ w: 0, h: 0 });
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
   const [timeStore] = useState(createTimeStore);
 
   const projectRef = useRef<Project | null>(null);
@@ -466,6 +461,7 @@ export function VideoScreen() {
   const menus = (): Record<string, MenuEntry[]> => ({
     File: [
       { label: 'New video…', onSelect: () => setDialog('new') },
+      { label: 'Open video…', onSelect: () => setFilesOpen(true) },
       { label: 'Save', keys: 'Ctrl+S', onSelect: () => void saveNow(), disabled: !has },
       { separator: true },
       { label: 'Export…', onSelect: () => { setExp({ busy: false, progress: 0, message: '' }); setDialog('export'); }, disabled: !has || total <= 0 },
@@ -531,43 +527,6 @@ export function VideoScreen() {
 
   return (
     <div className="screen ve">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Video Editor</h1>
-        <span className="screen-header__meta">CapCut-style timeline editing — the Video Editor agent builds on the same project</span>
-        {current && <span className={`ve__save ve__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="ve__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
-            <Film size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Videos'} <ChevronDown size={11} />
-          </button>
-          {filesOpen && (
-            <div className="ve__popup ve__popup--list" role="menu" aria-label="Videos">
-              {refs.length === 0 && <p className="ve-note ve-pad">No videos yet — create one, or ask the Video Editor agent.</p>}
-              {grouped.map(([owner, list]) => (
-                <div key={owner}>
-                  <div className="ve__owner">{owner}</div>
-                  {list.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`ve__file${key === current ? ' ve__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="ve__file-main" title={videoPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openVideo(key); }}>{ref.slug}</button>
-                        {confirmDelete === key ? (
-                          <>
-                            <button type="button" className="ve-icon ve-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
-                            <button type="button" className="ve-icon" aria-label="Keep video" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : <button type="button" className="ve-icon ve__file-del" aria-label={`Delete ${ref.slug}`} title="Delete video" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="secondary-button" onClick={() => setDialog('new')}><Plus size={12} strokeWidth={1.5} /> New video</button>
-        <button type="button" className="primary-button" disabled={!has || total <= 0} onClick={() => { setExp({ busy: false, progress: 0, message: '' }); setDialog('export'); }}><Download size={12} strokeWidth={1.5} /> Export</button>
-      </header>
-
       <div className="screen-body ve__body">
         <div className="ve__main" onKeyDown={onKeyDown}>
           <nav className="ve__menubar" aria-label="Video menu">
@@ -591,6 +550,40 @@ export function VideoScreen() {
             <button type="button" className="ve-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={hist.undo === 0} onClick={undo}><Undo2 size={14} /></button>
             <button type="button" className="ve-icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={hist.redo === 0} onClick={redo}><Redo2 size={14} /></button>
             <button type="button" className="ve-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen(true)}><Keyboard size={14} /></button>
+            <div className="screen-tools screen-tools--compact">
+                {current && <span className={`ve__save ve__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+                <div className="ve__menu">
+                  <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
+                    <Film size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Videos'} <ChevronDown size={11} />
+                  </button>
+                  {filesOpen && (
+                    <div className="ve__popup ve__popup--list" role="menu" aria-label="Videos">
+                      {refs.length === 0 && <p className="ve-note ve-pad">No videos yet — create one, or ask the Video Editor agent.</p>}
+                      {grouped.map(([owner, list]) => (
+                        <div key={owner}>
+                          <div className="ve__owner">{owner}</div>
+                          {list.map((ref) => {
+                            const key = refKey(ref);
+                            return (
+                              <div key={key} className={`ve__file${key === current ? ' ve__file--on' : ''}`}>
+                                <button type="button" role="menuitem" className="ve__file-main" title={videoPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openVideo(key); }}>{ref.slug}</button>
+                                {confirmDelete === key ? (
+                                  <>
+                                    <button type="button" className="ve-icon ve-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
+                                    <button type="button" className="ve-icon" aria-label="Keep video" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                                  </>
+                                ) : <button type="button" className="ve-icon ve__file-del" aria-label={`Delete ${ref.slug}`} title="Delete video" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button type="button" className="secondary-button" onClick={() => setDialog('new')}><Plus size={12} strokeWidth={1.5} /> New video</button>
+                <button type="button" className="primary-button" disabled={!has || total <= 0} onClick={() => { setExp({ busy: false, progress: 0, message: '' }); setDialog('export'); }}><Download size={12} strokeWidth={1.5} /> Export</button>
+            </div>
           </nav>
 
           {project ? (
@@ -653,15 +646,6 @@ export function VideoScreen() {
           {helpOpen && <ShortcutHelp title="Video Editor shortcuts" groups={SHORTCUTS} onClose={() => setHelpOpen(false)} />}
         </div>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('videoeditor')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {dialog === 'new' && <NewVideoDialog onCreate={(n, k, a) => void newVideo(n, k, a)} onClose={() => setDialog(null)} />}

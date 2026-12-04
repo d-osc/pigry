@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Globe, Plus, Send, X } from 'lucide-react';
-import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
+import { Globe, Plus, Send, X } from 'lucide-react';
 import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
+import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
 import { useRepository } from '../../hooks/useRepository';
 import { nameSlug, USER_OWNER } from '../../lib/ownedFiles';
 import { writeWorktreeFile, yamlToJson } from '../../lib/tauriClient';
@@ -57,7 +55,7 @@ const changed = (ch: { set: Record<string, string>; unset: string[] }): boolean 
 const readFileAsDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
 
 export function ApiScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [cols, setCols] = useState<Record<string, Collection>>({});
   const [colKeys, setColKeys] = useState<string[]>([]);
   const [envs, setEnvs] = useState<Record<string, Environment>>({});
@@ -82,8 +80,6 @@ export function ApiScreen() {
   const [dirtyTick, setDirtyTick] = useState(0);
   const [split, setSplit] = useState(300);
   const [sideWidth, setSideWidth] = useState(280);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
   const [now, setNow] = useState(0);
 
   const colsRef = useRef(cols);
@@ -660,22 +656,6 @@ export function ApiScreen() {
 
   return (
     <div className="screen api" ref={rootRef}>
-      <header className="screen-header">
-        <h1 className="screen-header__title">RESTful API</h1>
-        <span className="screen-header__meta">A Postman-style API client — collections, environments and tests are files in this repository</span>
-        <span className={`dc__save dc__save--${saving ? 'saving' : 'saved'}`} role="status">{saving ? 'Saving…' : dirtyCount ? `${dirtyCount} unsaved tab${dirtyCount === 1 ? '' : 's'}` : 'All changes saved'}</span>
-        <span className="dc-grow" />
-        <label className="api-envpick" title="Environment used when sending">
-          <Globe size={13} className="api-muted" />
-          <select className="dc-select" aria-label="Environment" value={selectedEnv && envs[selectedEnv] ? selectedEnv : ''} onChange={(e) => chooseEnv(e.target.value || null)}>
-            <option value="">No environment</option>
-            {envList.map(({ key, env: e }) => <option key={key} value={key}>{e.name}</option>)}
-          </select>
-        </label>
-        <button type="button" className="secondary-button" onClick={() => setDialog({ kind: 'import' })}>Import</button>
-        <button type="button" className="secondary-button" onClick={() => newRequestTab()}><Plus size={12} strokeWidth={1.5} /> New request</button>
-      </header>
-
       <div className="screen-body api__body">
         <aside className="api-side" style={{ width: sideWidth }} aria-label="Collections, environments and history">
           <SideHeader section={section} onSection={setSection} filter={filter} onFilter={setFilter} onImport={() => setDialog({ kind: 'import' })} onNew={() => setDialog({ kind: section === 'environments' ? 'newenv' : 'newcol' })} />
@@ -710,19 +690,20 @@ export function ApiScreen() {
               );
             })}
             <button type="button" className="dc-icon api-tabstrip__new" aria-label="New request tab" title="New request (Alt+T)" onClick={() => newRequestTab()}><Plus size={14} /></button>
+            <div className="screen-tools">
+              <span className={`dc__save dc__save--${saving ? 'saving' : 'saved'}`} role="status">{saving ? 'Saving…' : dirtyCount ? `${dirtyCount} unsaved tab${dirtyCount === 1 ? '' : 's'}` : 'All changes saved'}</span>
+              <label className="api-envpick" title="Environment used when sending">
+                <Globe size={13} className="api-muted" />
+                <select className="dc-select" aria-label="Environment" value={selectedEnv && envs[selectedEnv] ? selectedEnv : ''} onChange={(e) => chooseEnv(e.target.value || null)}>
+                  <option value="">No environment</option>
+                  {envList.map(({ key, env: e }) => <option key={key} value={key}>{e.name}</option>)}
+                </select>
+              </label>
+            </div>
           </div>
           <div className="api-main__content">{renderActive()}</div>
         </main>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('api')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       <input ref={fileInput} type="file" hidden aria-label="Attach a file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void onFile(f); }} />

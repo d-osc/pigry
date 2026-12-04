@@ -21,7 +21,7 @@
 .dc-btn:disabled { opacity: 0.45; cursor: default; }
 .dc-btn--primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent, #fff); }
 .dc-link { border: none; background: none; padding: 0; color: var(--text-secondary); font-size: var(--fs-2xs); cursor: pointer; }
-.dc-link:hover { color: var(--accent); }
+.dc-link:hover { color: var(--accent-text); }
 .dc-grow { flex: 1; }
 .dc-note { margin: 4px 0; font-size: var(--fs-2xs); line-height: 1.5; color: var(--text-muted); }
 .dc-pad { padding: 8px 10px; }
@@ -34,7 +34,7 @@
 .dc-chip-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: none; color: var(--text-secondary); font-size: var(--fs-2xs); cursor: pointer; font-family: inherit; text-transform: capitalize; }
 .dc-chip-btn.dc-mono { text-transform: none; }
 .dc-chip-btn:hover { color: var(--text-primary); border-color: var(--accent-tint-3); }
-.dc-chip-btn--on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent); }
+.dc-chip-btn--on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent-text); }
 .dc-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.15); }
 
 /* ---- header popups and menus ---- */
@@ -54,7 +54,7 @@
 .dc__file:hover { background: var(--bg-card); }
 .dc__file--on { background: var(--accent-tint-1); }
 .dc__file-main { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: none; background: none; color: var(--text-primary); font-size: var(--fs-xs); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dc__file--on .dc__file-main { color: var(--accent); font-weight: 600; }
+.dc__file--on .dc__file-main { color: var(--accent-text); font-weight: 600; }
 .dc__file-del { opacity: 0; }
 .dc__file:hover .dc__file-del, .dc__file-del:focus-visible { opacity: 1; }
 .dc-ctx { position: fixed; z-index: 60; }
@@ -75,7 +75,7 @@
 .dc-tb { position: relative; display: inline-grid; place-items: center; min-width: 26px; height: 28px; padding: 0 3px; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); cursor: pointer; }
 .dc-tb:hover:not(:disabled) { background: var(--bg-hover, rgba(127, 127, 127, 0.14)); color: var(--text-primary); }
 .dc-tb:disabled { opacity: 0.38; cursor: default; }
-.dc-tb--on { background: var(--accent-tint-1); color: var(--accent); }
+.dc-tb--on { background: var(--accent-tint-1); color: var(--accent-text); }
 .dc-tbtext { font-size: 13px; font-weight: 600; }
 .dc-tbcolor { position: relative; display: inline-grid; place-items: center; padding-bottom: 3px; }
 .dc-tbcolor i { position: absolute; left: -2px; right: -2px; bottom: -1px; height: 3px; border-radius: 1px; border: 1px solid rgba(0, 0, 0, 0.15); }
@@ -173,7 +173,7 @@
 .dc-gallery__item, .dc-template { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: none; background: none; color: var(--text-secondary); font-size: var(--fs-xs); cursor: pointer; }
 .dc-gallery__item:hover .dc-thumb, .dc-template--on .dc-thumb { outline: 2px solid var(--accent); }
 .dc-templates { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
-.dc-template--on { color: var(--accent); font-weight: 600; }
+.dc-template--on { color: var(--accent-text); font-weight: 600; }
 .dc-thumb { display: flex; flex-direction: column; gap: 4px; width: 84px; height: 108px; padding: 10px 9px; box-sizing: border-box; background: #fff; border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .dc-thumb i { display: block; height: 3px; border-radius: 1px; background: #c4c7c5; }
 .dc-thumb__t { height: 6px !important; width: 70%; background: #3c4043 !important; }

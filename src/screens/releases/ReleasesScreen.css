@@ -226,7 +226,7 @@
   align-items: center;
   gap: 5px;
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .release-detail__columns {
@@ -329,7 +329,7 @@
 .release-asset__file {
   flex: 1;
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -373,7 +373,7 @@
   gap: 7px;
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .release-range__summary {
@@ -385,7 +385,7 @@
 .release-changes__all {
   margin-top: 12px;
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .release-detail__footer {
@@ -407,7 +407,7 @@
   align-items: center;
   gap: 5px;
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .releases-screen__new-flags {

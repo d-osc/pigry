@@ -23,12 +23,10 @@
   height: 6px;
   border-radius: 50%;
   background: var(--green);
-  box-shadow: 0 0 5px var(--green);
 }
 
 .status-bar__dot--dirty {
   background: var(--orange);
-  box-shadow: 0 0 5px var(--orange);
 }
 
 .status-bar__summary {
@@ -129,15 +127,26 @@
 }
 
 .status-bar__net-button--attention {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .status-bar__path {
   min-width: 0;
+  height: 20px;
+  /* Keeps the path where it sat before it became a button. */
+  margin-left: -6px;
+  padding: 0 6px;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  border-radius: var(--radius-xs);
   font-family: var(--font-mono);
+}
+
+.status-bar__path:hover {
+  background: var(--accent-tint-1);
+  color: var(--text-primary);
 }
 
 .status-bar__right {
@@ -324,7 +333,7 @@
 }
 
 .status-bar__ai--on {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .status-bar__ai--skipped {

@@ -8,7 +8,7 @@
 }
 
 .explorer-ai__provider-icon {
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 
@@ -37,7 +37,7 @@
 }
 
 .explorer-ai__provider-btn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-1);
 }
 
@@ -85,7 +85,7 @@
 }
 
 .explorer-ai__picker-item.is-active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-2);
 }
 
@@ -198,7 +198,7 @@
 }
 
 .explorer-ai__attach-btn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-1);
 }
 
@@ -222,7 +222,7 @@
 
 .explorer-ai__spinner {
   animation: ai-spin 1s linear infinite;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 @keyframes ai-spin {
@@ -575,7 +575,7 @@
 }
 
 .model-dlg__check {
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 
@@ -637,10 +637,9 @@
   height: 44px;
   margin-bottom: 4px;
   border-radius: 14px;
-  color: var(--accent);
+  color: var(--accent-text);
   background: linear-gradient(135deg, var(--accent-tint-2), var(--accent-tint-1));
   border: 1px solid var(--accent-tint-3);
-  box-shadow: 0 4px 16px rgb(139 157 255 / 22%);
 }
 
 .ai-hero__title {
@@ -685,7 +684,7 @@
 }
 
 .ai-hero__chip:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-tint-3);
   background: var(--accent-tint-1);
   transform: translateY(-1px);
@@ -788,7 +787,7 @@
 }
 
 .ai-composer__tool:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-1);
 }
 
@@ -847,7 +846,7 @@
   border: 1px solid var(--accent-tint-3);
   border-radius: var(--radius-pill);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-2xs);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -917,7 +916,7 @@
   border-radius: var(--radius-pill);
   background: var(--accent-tint-1);
   border: 1px solid var(--accent-tint-3);
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
 }
@@ -965,7 +964,7 @@
 }
 
 .explorer-ai__msg-edit-btn:hover:not(:disabled) {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-1);
 }
 
@@ -987,7 +986,7 @@
   gap: 6px;
   padding: 4px 8px;
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
 }
@@ -1134,7 +1133,7 @@
 }
 
 .explorer-ai__msg-text li::marker {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .explorer-ai__msg-text li > ul,
@@ -1166,7 +1165,7 @@
 }
 
 .explorer-ai__msg-text a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
 }
@@ -1245,7 +1244,7 @@
 }
 
 .ai-sessions-btn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-tint-3);
 }
 
@@ -1343,7 +1342,7 @@
 }
 
 .ai-sessions__item--active .ai-sessions__item-title {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ai-sessions__item-meta {
@@ -1404,7 +1403,7 @@
 }
 
 .ai-sessions__item-ren:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Markdown toolbar above the composer input */
@@ -1434,7 +1433,7 @@
 }
 
 .ai-composer__mdtools button:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-1);
 }
 
@@ -1493,7 +1492,7 @@
 }
 
 .explorer-ai__msg-agent-btn:hover .explorer-ai__msg-name {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 
@@ -1536,7 +1535,7 @@
 .model-dlg__effort-pill--on {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Effort shown on the composer model pill */
@@ -1545,7 +1544,7 @@
   border-radius: 99px;
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Model rows: read-only info row with Mode / Use action buttons */
@@ -1578,7 +1577,7 @@
 
 .model-dlg__row-btn--use {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .model-dlg__row-btn--use:hover:not(:disabled) {
@@ -1593,7 +1592,7 @@
 
 .model-dlg__badge--effort {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Model pill hugs the composer's right corner; model name ellipsizes. */
@@ -1640,7 +1639,7 @@
   flex: none;
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ai-activity__label {
@@ -1662,7 +1661,7 @@
   border: none;
   border-radius: 4px;
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   cursor: pointer;
   text-decoration: underline dotted;
@@ -1716,7 +1715,7 @@
 
 .ai-live__icon {
   display: inline-flex;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ai-live__step--thinking .ai-live__icon { color: var(--text-muted); }
@@ -1728,7 +1727,7 @@
 }
 
 .ai-live__state {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ai-live__time {
@@ -1762,7 +1761,7 @@
 
 /* paused — static icon, no motion, accent colour */
 .ai-activity--paused {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 

@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import {
-  ChevronLeft, Copy, FileCode2, GitFork, Image as ImageIcon, Layers, LayoutTemplate, Maximize, Plus,
+  Copy, FileCode2, GitFork, Image as ImageIcon, Layers, LayoutTemplate, Maximize, Plus,
   Keyboard, Redo2, Trash2, Undo2, ZoomIn, ZoomOut, Workflow, MousePointer2, Check, X,
 } from 'lucide-react';
 import { CanvasContextMenu, type CanvasMenuEntry } from '../../app/CanvasContextMenu';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel, type CanvasSelection } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
+import type { CanvasSelection } from '../../screens/explorer/AiAgentPanel';
+import { useChatCanvas } from '../../app/tabs/chatCanvas';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeFile } from '../../lib/tauriClient';
 import {
@@ -82,7 +81,7 @@ function KindPreview({ kind }: { kind: NodeKind }) {
 }
 
 export function DiagramScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [doc, setDoc] = useState<Diagram>(() => emptyDiagram());
@@ -101,8 +100,6 @@ export function DiagramScreen() {
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   // The agent rail needs room: open by default only on wide windows.
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1500);
-  const [aiWidth, setAiWidth] = useState(360);
 
   const docRef = useRef(doc);
   const dirtyRef = useRef(false);
@@ -730,6 +727,7 @@ export function DiagramScreen() {
     return { kind: 'diagram', doc: current, items: [{ id: edge.id, name: edge.label || `${label(edge.from)} → ${label(edge.to)}`, type: 'connection',
       outline: `- edge ${edge.id}: ${edge.from} ("${label(edge.from)}") ${edge.dashed ? '-->' : '->'} ${edge.to} ("${label(edge.to)}")${edge.label ? ` "${edge.label}"` : ''}${edge.fromLabel || edge.toLabel ? ` (${edge.fromLabel ?? ''}..${edge.toLabel ?? ''})` : ''}` }] };
   }, [current, sel, doc]);
+  useChatCanvas(canvasContext);
   const markup = useMemo(() => renderDiagramContent(doc, {
     palette: THEME_PALETTE,
     interactive: true,
@@ -762,19 +760,10 @@ export function DiagramScreen() {
 
   return (
     <div className="screen dgm">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Diagram</h1>
-        <span className="screen-header__meta">Design flows, ER diagrams and architecture — the agent can edit the same canvas</span>
-        {current && <span className={`dgm__save dgm__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <button type="button" className="primary-button" onClick={() => setCreating((c) => (c ? null : 'flowchart'))}>
-          <Plus size={12} strokeWidth={1.5} /> New diagram
-        </button>
-      </header>
-
       <div className="screen-body dgm__body">
         <aside className="dgm__side" aria-label="Diagrams and shapes">
           <section className="dgm__section">
-            <h2 className="dgm__heading"><Layers size={12} /> Diagrams <span className="dgm__count">{refs.length}</span></h2>
+            <h2 className="dgm__heading"><Layers size={12} /> Diagrams <span className="dgm__count">{refs.length}</span><button type="button" className="dgm__icon-btn" aria-label="New diagram" title="New diagram" aria-expanded={!!creating} onClick={() => setCreating((c) => (c ? null : 'flowchart'))}><Plus size={13} /></button></h2>
             {creating && (
               <div className="dgm__new">
                 <div className="dgm__templates" role="radiogroup" aria-label="Template">
@@ -863,6 +852,9 @@ export function DiagramScreen() {
                       <button type="button" role="menuitem" onClick={() => void copyText(toMermaid(docRef.current), 'Mermaid')}><FileCode2 size={13} /> Copy Mermaid</button>
                     </div>
                   )}
+                </div>
+                <div className="screen-tools">
+                  {current && <span className={`dgm__save dgm__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
                 </div>
               </div>
               <div className={`dgm__stage${tool === 'connect' ? ' dgm__stage--connect' : ''}`} ref={stageRef} style={gridStyle}>
@@ -1024,23 +1016,6 @@ export function DiagramScreen() {
           </aside>
         )}
 
-        {aiOpen && (
-          <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.55, Math.max(280, w - dx)))} />
-        )}
-        {aiOpen ? (
-          <AiAgentPanel
-            width={aiWidth}
-            fileName={repository?.name ?? 'pigry'}
-            defaultTeam={teamForScreen('diagram')}
-            onCollapse={() => setAiOpen(false)}
-            canvasSelection={canvasContext}
-          />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
     </div>
   );

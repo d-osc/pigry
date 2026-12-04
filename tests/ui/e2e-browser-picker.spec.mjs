@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
 import { SPEC_PASS, installE2eEnvironment, installTestBrowser } from './e2e-helpers.mjs';
 
 const INSTALLED = [
@@ -31,8 +31,10 @@ async function setup(page) {
     '.pigry/e2e/specs/user/which.cy.js': SPEC_BROWSER,
   });
   await page.evaluate((installed) => { window.__installedBrowsers = installed; localStorage.removeItem('pigry.e2e.browser'); }, INSTALLED);
-  await page.getByRole('button', { name: 'E2E Testing', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'E2E Testing', exact: true })).toBeVisible();
+  await page.keyboard.press('Control+t');
+  await page.locator('.home__app[data-app="e2e"]').click();
+  await pickWorkspace(page);
+  await expect(page.getByRole('complementary', { name: 'Specs, runs and settings' })).toBeVisible();
 }
 
 const tool = (page, name, input) => page.evaluate(async ({ name, input }) => {
@@ -96,7 +98,10 @@ test('a saved pick that is no longer installed is flagged in the Browser menu', 
   await installTestBrowser(page);
   await installE2eEnvironment(page, { '.pigry/e2e/specs/user/home.cy.js': SPEC_PASS });
   await page.evaluate((installed) => { window.__installedBrowsers = installed; localStorage.setItem('pigry.e2e.browser', 'brave'); }, INSTALLED);
-  await page.getByRole('button', { name: 'E2E Testing', exact: true }).click();
+  await page.keyboard.press('Control+t');
+  await page.locator('.home__app[data-app="e2e"]').click();
+  await pickWorkspace(page);
+  await expect(page.getByRole('complementary', { name: 'Specs, runs and settings' })).toBeVisible();
   const picker = page.getByRole('combobox', { name: 'Browser' });
   await expect(picker).toHaveValue('brave');
   await expect(picker.locator('option:checked')).toHaveText('brave (not installed)');

@@ -1,7 +1,6 @@
 import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
 import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useEffect, useState } from 'react';
-import { Undo2 } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { getBranchCommits, type ResetMode } from '../../lib/tauriClient';
 import type { CommitHistory } from '../../types/repository';
@@ -25,7 +24,6 @@ export function ResetCommitScreen() {
 
   return (
     <section className="cherry-screen">
-      <h2 className="cherry__title"><Undo2 size={15} /> Reset Commit</h2>
       {mode !== 'tauri' ? <p role="status">Open the Pigry desktop app to reset commits.</p>
         : rebaseInProgress ? <p role="status">Finish the rebase in progress before resetting.</p>
           : attached && headOid ? (

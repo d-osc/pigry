@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, showApp } from './backend.mjs';
 
 /** Three unpushed commits, oldest first: a ← b ← c (HEAD). */
 const commit = (letter, summary, path) => ({
@@ -22,8 +22,9 @@ async function setup(page, options = {}) {
   await page.setViewportSize({ width: 1500, height: 950 });
   await installBackend(page, { clean: true, outgoing, ...options });
   await openFixture(page);
+  await showApp(page, 'Github');
   await page.locator('.nav-item').filter({ hasText: 'Push Commits' }).click();
-  await expect(page.getByRole('heading', { name: 'Push Commits' })).toBeVisible();
+  await expect(page.locator('.push-screen')).toBeVisible();
 }
 
 const callsOf = (page, cmd) =>
@@ -31,7 +32,7 @@ const callsOf = (page, cmd) =>
 const listTitle = (page) => page.locator('.push__section-title');
 const rows = (page) => page.locator('.push__commit-row');
 const workingBadge = (page) => page.locator('.nav-item').filter({ hasText: 'Working changes' }).locator('.nav-item__badge');
-const syncStatus = (page) => page.locator('.status-bar__connection');
+const syncStatus = (page) => page.locator('.status-bar__connection:visible');
 
 test('Undo the newest unpushed commit, then Redo it', async ({ page }) => {
   await setup(page);

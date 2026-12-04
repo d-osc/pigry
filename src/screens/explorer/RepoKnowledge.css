@@ -102,7 +102,7 @@
   padding: 2px 8px;
   border-radius: 99px;
   background: rgb(139 157 255 / 12%);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid rgb(139 157 255 / 35%);
   font-size: var(--fs-2xs);
   font-weight: 600;
@@ -137,7 +137,7 @@
 }
 
 .know-row__text--btn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .know-row__del {
@@ -209,7 +209,7 @@
 
 .know-dlg__toolbar button.is-on {
   background: var(--accent-tint-1, rgba(139, 157, 255, 0.15));
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 

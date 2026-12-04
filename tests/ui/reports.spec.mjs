@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { demoTree } from '../../src/lib/demoWorkspace.ts';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
 
 const QA = '.pigry/reports/qa/login-cases.md';
 const HAT = '.pigry/reports/white-hat/security-review.md';
@@ -22,8 +22,10 @@ async function setup(page, entries) {
       return result;
     };
   }, FILES);
-  await page.getByRole('button', { name: 'Reports', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
+  await page.keyboard.press('Control+t');
+  await page.locator('.home__app[data-app="reports"]').click();
+  await pickWorkspace(page);
+  await expect(page.locator('.wiki-pages')).toBeVisible();
 }
 
 test('Reports menu lists what agents saved, per agent, and shows the report rendered', async ({ page }) => {

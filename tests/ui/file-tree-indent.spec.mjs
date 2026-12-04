@@ -30,8 +30,8 @@ async function openDeepTree(page, extra = []) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installBackend(page, { entries: [...entries, ...extra] });
   await openFixture(page);
-  await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: /^Explorer$/ }) }).click();
-  const tree = page.locator('.file-tree');
+  // The Editor opens on the file tree; other tabs keep a hidden tree of their own.
+  const tree = page.locator('.tab-pane:not(.tab-pane--hidden) .file-tree');
   // `projects` is open by default; `demo/app` is a compacted single-child chain.
   for (const path of [APP, `${APP}/src`, `${APP}/src/environments`]) {
     await tree.locator(`.tree-row[data-path="${path}"]`).click();
@@ -52,7 +52,7 @@ async function measure(tree) {
         overflow: getComputedStyle(row).overflow,
         row: rel(row.getBoundingClientRect()),
         twisty: rel(row.querySelector('.tree-row__twisty').getBoundingClientRect()),
-        icon: rel(row.querySelector('.tree-row__fileicon').getBoundingClientRect()),
+        icon: rel(row.querySelector('.tree-icon').getBoundingClientRect()),
         guides: [...row.querySelectorAll('.tree-row__guide')].map((g) => rel(g.getBoundingClientRect())),
       }))
       .sort((a, b) => a.row.top - b.row.top);

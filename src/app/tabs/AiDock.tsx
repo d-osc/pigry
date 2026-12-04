@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
+import { AiAgentPanel, type CanvasSelection } from '../../screens/explorer/AiAgentPanel';
 import type { EditorChatContext } from '../../screens/explorer/ExplorerScreen';
 import { useResizeDrag } from '../resizeDrag';
 import './AiDock.css';
@@ -19,6 +19,8 @@ interface AiDockProps {
   /** Agent team matched to the visible screen, when one exists. */
   defaultTeam?: string;
   context: EditorChatContext;
+  /** Items selected on the canvas of the application in front (Design, Diagram, Board). */
+  canvasSelection?: CanvasSelection | null;
   onOpenFile: (path: string, line?: number) => void;
 }
 
@@ -33,6 +35,7 @@ export function AiDock({
   fileName,
   defaultTeam,
   context,
+  canvasSelection,
   onOpenFile,
 }: AiDockProps) {
   // The expand button sits on the divider: dragged, it resizes like the rest
@@ -83,6 +86,7 @@ export function AiDock({
         editorPrompt={context.editorPrompt}
         onEditorPromptSent={context.onEditorPromptSent}
         onStartProject={context.onStartProject}
+        canvasSelection={canvasSelection}
         onOpenFile={onOpenFile}
       />
     </aside>

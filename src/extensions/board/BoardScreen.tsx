@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
-  Check, ChevronLeft, Code2, Copy, Keyboard, FileText, Workflow, PenTool, GitFork, Hexagon, Image as ImageIcon, Layers, Maximize, MousePointer2, PenLine,
+  Check, Code2, Copy, Keyboard, FileText, Workflow, PenTool, GitFork, Hexagon, Image as ImageIcon, Layers, Maximize, MousePointer2, PenLine,
   Plus, Redo2, Smile, SquareStack, StickyNote, Trash2, Type, Undo2, X, ZoomIn, ZoomOut, LayoutGrid,
 } from 'lucide-react';
 import { CanvasContextMenu, type CanvasMenuEntry } from '../../app/CanvasContextMenu';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
 import { THEME_CHANGED_EVENT, currentResolvedTheme } from '../../lib/theme';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel, type CanvasSelection } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
+import type { CanvasSelection } from '../../screens/explorer/AiAgentPanel';
+import { useChatCanvas } from '../../app/tabs/chatCanvas';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinary, writeWorktreeFile } from '../../lib/tauriClient';
 import {
@@ -131,8 +130,6 @@ export function BoardScreen() {
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [spaceDown, setSpaceDown] = useState(false);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
   const [embeds, setEmbeds] = useState<Record<string, EmbedContent>>({});
   const [codes, setCodes] = useState<Record<string, CodeSnapshot>>({});
   const [codeOpen, setCodeOpen] = useState(false);
@@ -1058,6 +1055,7 @@ export function BoardScreen() {
       }),
     };
   }, [current, selectedItems, doc]);
+  useChatCanvas(canvasContext);
 
   const editorStyle = (): React.CSSProperties | null => {
     if (!editItem) return null;
@@ -1079,17 +1077,10 @@ export function BoardScreen() {
 
   return (
     <div className="screen brd">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Board</h1>
-        <span className="screen-header__meta">Sticky notes, sections and connectors — the SA agent can run workshops on the same board</span>
-        {current && <span className={`brd__save brd__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <button type="button" className="primary-button" onClick={() => setCreating((c) => !c)}><Plus size={12} strokeWidth={1.5} /> New board</button>
-      </header>
-
       <div className="screen-body brd__body">
         <aside className="brd__side" aria-label="Boards and items">
           <section className="brd__section">
-            <h2 className="brd__heading"><StickyNote size={12} /> Boards <span className="brd__count">{refs.length}</span></h2>
+            <h2 className="brd__heading"><StickyNote size={12} /> Boards <span className="brd__count">{refs.length}</span><button type="button" className="brd-icon" aria-label="New board" title="New board" aria-expanded={!!creating} onClick={() => setCreating((c) => !c)}><Plus size={13} /></button></h2>
             {creating && (
               <div className="brd__new">
                 <div className="brd__chips" role="radiogroup" aria-label="Template">
@@ -1206,6 +1197,9 @@ export function BoardScreen() {
                     </div>
                   )}
                 </div>
+                <div className="screen-tools">
+                  {current && <span className={`brd__save brd__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+                </div>
               </div>
               <div className={`brd__stage${spaceDown ? ' brd__stage--pan' : ''}${tool !== 'select' ? ' brd__stage--draw' : ''}`} ref={stageRef}
                 style={{ backgroundSize: `${24 * k}px ${24 * k}px`, backgroundPosition: `${view.x}px ${view.y}px` }}>
@@ -1308,15 +1302,6 @@ export function BoardScreen() {
           </aside>
         )}
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('board')} onCollapse={() => setAiOpen(false)} canvasSelection={canvasContext} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
     </div>
   );

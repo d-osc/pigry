@@ -67,7 +67,7 @@
   cursor: pointer;
 }
 .dgm__item-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dgm__item--active .dgm__item-main { color: var(--accent); font-weight: 600; }
+.dgm__item--active .dgm__item-main { color: var(--accent-text); font-weight: 600; }
 .dgm__item-del { opacity: 0; }
 .dgm__item:hover .dgm__item-del, .dgm__item-del:focus-visible { opacity: 1; }
 .dgm__confirm { display: inline-flex; gap: 2px; padding-right: 4px; }
@@ -98,7 +98,7 @@
   font-size: var(--fs-2xs);
   cursor: pointer;
 }
-.dgm__chip--on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent); }
+.dgm__chip--on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent-text); }
 .dgm__new-row { display: flex; align-items: center; gap: 2px; }
 
 .dgm__input {
@@ -173,7 +173,7 @@
 }
 .dgm__tool:hover:not(:disabled) { background: var(--bg-card); }
 .dgm__tool:disabled { color: var(--text-muted); opacity: 0.5; cursor: default; }
-.dgm__tool--on { background: var(--accent-tint-1); border-color: var(--accent-tint-3); color: var(--accent); }
+.dgm__tool--on { background: var(--accent-tint-1); border-color: var(--accent-tint-3); color: var(--accent-text); }
 
 .dgm__menu { position: relative; }
 .dgm__popup {
@@ -220,7 +220,7 @@
 .dgm__svg [data-node] { cursor: move; }
 .dgm__svg [data-edge] { cursor: pointer; }
 .dgm__svg:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-tint-3); }
-.dgm__link { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+.dgm__link { stroke: var(--accent-text); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 
 .dgm__hint {
   position: absolute;
@@ -303,7 +303,7 @@
 .dgm__check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--text-primary); }
 .dgm__actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .dgm__danger { color: var(--danger, #e5534b); }
-.dgm__link-btn { border: none; background: none; color: var(--accent); font-size: var(--fs-2xs); cursor: pointer; }
+.dgm__link-btn { border: none; background: none; color: var(--accent-text); font-size: var(--fs-2xs); cursor: pointer; }
 .dgm__tip { margin: 0; font-size: var(--fs-2xs); line-height: 1.5; color: var(--text-muted); }
 .dgm__tip--top { color: var(--text-primary); font-size: var(--fs-xs); margin-top: -4px; }
 .dgm__stats { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }

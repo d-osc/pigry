@@ -1,6 +1,5 @@
 /* Merge conflicts: banner | conflicted files · conflict cards · help */
 .mc { min-height: 0; --mc-current: var(--green); --mc-current-tint: var(--green-tint); --mc-incoming: var(--accent); --mc-incoming-tint: var(--accent-tint-1); }
-.mc .secondary-button.is-active { color: var(--accent); border-color: var(--accent-tint-3, var(--accent)); }
 .mc-body { outline: none; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 28px 20px; }
 .mc-main { flex: 1; min-height: 0; display: flex; gap: 14px; }
 .mc-grow { flex: 1; }
@@ -12,10 +11,11 @@
 .mc-btn:hover:not(:disabled) { border-color: var(--accent); }
 .mc-btn:disabled { opacity: 0.45; cursor: default; }
 .mc-btn--small { height: 24px; padding: 0 8px; font-size: var(--fs-xs); }
+.mc-btn--icon { width: 22px; padding: 0; justify-content: center; }
 .mc-btn--primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent, #fff); }
 .mc-btn--primary:hover:not(:disabled) { filter: brightness(1.08); }
 .mc-btn--danger { background: var(--red); border-color: var(--red); color: #fff; }
-.mc-btn--on { border-color: var(--accent); color: var(--accent); background: var(--accent-tint-1); }
+.mc-btn--on { border-color: var(--accent); color: var(--accent-text); background: var(--accent-tint-1); }
 .mc-btn--current { border-color: color-mix(in srgb, var(--mc-current) 55%, var(--border)); color: var(--mc-current); }
 .mc-btn--current:hover:not(:disabled) { background: var(--mc-current-tint); border-color: var(--mc-current); }
 .mc-btn--incoming { border-color: color-mix(in srgb, var(--mc-incoming) 55%, var(--border)); color: var(--mc-incoming); }
@@ -26,7 +26,7 @@
 .mc-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: 4px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
 .mc-menu button { height: 28px; padding: 0 10px; border-radius: var(--radius-sm); text-align: left; font-size: var(--fs-sm); color: var(--text-primary); }
 .mc-menu button:hover { background: var(--accent-tint-1); }
-.mc-link { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
+.mc-link { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; color: var(--accent-text); font-size: var(--fs-xs); cursor: pointer; }
 .mc-link:hover { text-decoration: underline; }
 .mc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--fs-xs); color: var(--text-secondary); white-space: nowrap; }
 .mc-chip--ok { border-color: color-mix(in srgb, var(--green) 50%, var(--border)); color: var(--green); background: var(--green-tint); }
@@ -49,7 +49,7 @@
 .mc-files h3 { display: flex; justify-content: space-between; margin: 6px 4px 4px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
 .mc-file { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border-radius: var(--radius-sm); text-align: left; color: var(--text-secondary); cursor: pointer; }
 .mc-file:hover { background: var(--bg-card); color: var(--text-primary); }
-.mc-file--on { background: var(--accent-tint-1); color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.mc-file--on { background: var(--accent-tint-1); color: var(--accent-text); box-shadow: inset 3px 0 0 var(--accent); }
 .mc-file--done { cursor: default; color: var(--text-muted); }
 .mc-file--done:hover { background: none; color: var(--text-muted); }
 .mc-file__icon { flex-shrink: 0; color: var(--orange); }

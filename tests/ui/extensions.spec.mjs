@@ -14,7 +14,7 @@ const skillIds = (page) => page.evaluate(async () => (await (await import('/src/
 
 const openStore = async (page) => {
   await nav(page).getByRole('button', { name: /Extension Store/ }).click();
-  await expect(page.getByRole('heading', { name: 'Extension Store', exact: true })).toBeVisible();
+  await expect(page.locator('.store-search')).toBeVisible();
 };
 const openSettingsExtensions = async (page) => {
   await page.locator('.profile-button').click();
@@ -147,7 +147,7 @@ test('Settings › Extensions manages what is installed: switch off, on and remo
 
   // the empty state points back to the store
   await installed.getByRole('button', { name: /Find extensions in the Extension Store/ }).click();
-  await expect(page.getByRole('heading', { name: 'Extension Store', exact: true })).toBeVisible();
+  await expect(page.locator('.store-search')).toBeVisible();
 });
 
 test('upload a pasted extension: bad JSON is explained and one that runs commands needs trust', async ({ page }) => {
@@ -281,7 +281,7 @@ test('Diagram, Design, Board, E2E Testing and Reports are built-in extensions in
   }
   await expect(workspace.getByRole('button', { name: 'Explorer' })).toBeVisible();
   await extensions.getByRole('button', { name: /^Reports$/ }).click();
-  await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
+  await expect(page.locator('.wiki-pages')).toBeVisible();
 });
 
 test('a built-in extension is switched off and on in Settings, and the choice is remembered', async ({ page }) => {
@@ -307,7 +307,7 @@ test('a built-in extension is switched off and on in Settings, and the choice is
   await openSettingsExtensions(page);
   await builtin.getByRole('switch', { name: 'Enable Board' }).click();
   await builtin.getByRole('button', { name: 'Open Board' }).click();
-  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
+  await expect(page.locator('.brd')).toBeVisible();
   await expect(nav(page).getByRole('button', { name: /^Board$/ })).toBeVisible();
 });
 

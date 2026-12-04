@@ -1081,7 +1081,7 @@ export async function getCommitFileDiff(
       modified,
       binary: false,
       tooLarge: false,
-      language: 'TypeScript',
+      language: 'typescript',
     };
   }
   return invoke('get_commit_file_diff', { oid, path, previousPath });

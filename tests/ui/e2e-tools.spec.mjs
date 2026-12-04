@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
 import { SPEC_PASS, defineBridge, installE2eEnvironment, installTestBrowser } from './e2e-helpers.mjs';
 
 async function setup(page) {
@@ -137,7 +137,10 @@ test('e2e tools: write, lint, run, read results, edit, config, fixtures and repo
   expect(await tool(page, 'e2e_selector', { selector: '.missing' })).toContain('0 element(s)');
 
   // open shows the spec in the editor and can start the run there
-  await page.getByRole('button', { name: 'E2E Testing', exact: true }).click();
+  await page.keyboard.press('Control+t');
+  await page.locator('.home__app[data-app="e2e"]').click();
+  await pickWorkspace(page);
+  await expect(page.getByRole('complementary', { name: 'Specs, runs and settings' })).toBeVisible();
   await tool(page, 'e2e_open', { agent: 'qa', name: 'qa/about-page', run: true });
   await expect(page.locator('.e2e-bar__name')).toHaveText('qa/about-page');
   await expect(page.getByRole('status', { name: 'Run summary' }).locator('.e2e-stat--pass')).toHaveText('2', { timeout: 30000 });

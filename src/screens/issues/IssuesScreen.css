@@ -162,7 +162,7 @@
 }
 
 .issue-label--accent {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-1);
 }
 
@@ -425,7 +425,7 @@
 }
 
 .issue-rail-row--link {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .issue-milestone {

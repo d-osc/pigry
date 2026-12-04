@@ -14,12 +14,6 @@
   color: var(--text-muted);
 }
 
-.security-screen__header-actions {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-}
-
 /* ---- Summary strip ---- */
 .security-screen__summary {
   display: flex;
@@ -93,7 +87,7 @@
   display: inline-block;
   margin-top: 2px;
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .security-dot {
@@ -416,7 +410,7 @@
 }
 
 .security-code__link {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .security-code pre {
@@ -505,7 +499,7 @@
 .security-quality__report {
   margin-left: auto;
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .security-quality__cards {
@@ -585,7 +579,7 @@
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-2xs);
 }
 
@@ -766,7 +760,7 @@
 
 .chip-button--active {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .security-dot-icon {
@@ -897,7 +891,7 @@
 /* Code block extras */
 .security-code__link--button {
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .security-code__link--button:hover {
@@ -940,7 +934,7 @@
 
 .security-state__icon--empty {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .security-state__icon--error {
