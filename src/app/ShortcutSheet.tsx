@@ -10,14 +10,18 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ['⌘ P', 'Search files'],
       ['⌘ /', 'This shortcut sheet'],
       ['⌘ ,', 'Repository settings'],
+      ['⌘ B', 'Fold the side bar'],
     ],
   },
   {
-    title: 'Navigation',
+    title: 'Tabs',
     items: [
-      ['⌘ 1', 'Working changes'],
-      ['⌘ 2', 'Commit graph'],
-      ['⌘ 3', 'Explorer'],
+      ['⌘ T', 'New tab'],
+      ['⌘ W', 'Close tab'],
+      ['⌘ Tab', 'Next tab'],
+      ['⌘ ⇧ Tab', 'Previous tab'],
+      ['⌘ 1–8', 'Select tab by position'],
+      ['⌘ 9', 'Select the last tab'],
     ],
   },
   {
@@ -31,11 +35,11 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
     ],
   },
   {
-    title: 'Working changes',
+    title: 'Editor and Git',
     items: [
-      ['⌘ F', 'Filter file list'],
+      ['⌘ F', 'Filter file list (Editor)'],
+      ['⌘ S', 'Save file (Editor)'],
       ['⌘ ↵', 'Commit staged files'],
-      ['⌘ S', 'Save file (Explorer)'],
     ],
   },
 ];

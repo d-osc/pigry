@@ -48,6 +48,16 @@ Pigry opens the Git working tree containing the supplied folder in a new window.
 
 Windows setup also registers **Open with Pigry** for folders and the background of open folders in Explorer. On Windows 11, use **Show more options**. Uninstall removes the Explorer entries and the PATH entry added by setup.
 
+## The workspace
+
+Pigry opens on the new-tab application launcher. Opening **Editor** or **Github** before a repository is open shows the workspace picker (**Open your workspace**) right inside that application; once a repository opens, the window brings back its saved tabs or starts with **Editor** and **Github**.
+
+- **Tabs** work like a browser's. `Ctrl+T` opens a tab on the application launcher, `Ctrl+W` closes the tab in front, `Ctrl+Tab` and `Ctrl+1`–`9` switch tabs, and tabs are dragged to reorder. Dropping a tab outside the strip — or **Move tab to new window** in its menu — continues it in a window of its own, which closes with its last tab.
+- **Applications** fill a tab. The **Editor** browses and edits files, **Github** holds every Git and GitHub screen behind one side bar, **Settings** covers appearance, the editor, AI providers, extensions and accounts, and every menu in the **Extensions** group (Diagram, Design, Drawing, 3D Model, Game Engine, The Movie, Video Editor, Audio Editor, Sheet, Docs, Slides, Notes, RESTful API, Board, E2E Testing, Reports and Extension Store) is an application of its own. Any application can be opened again in a new tab independently; Ctrl+click a screen in Github's side bar to open it in another tab too.
+- **The new-tab page is a grid of all applications** (Workspace apps and every enabled Extensions-group app), without the workspace picker. A tile opens that application in the new tab. **Open your workspace** lives inside **Editor** and **Github**: a newly launched Editor or Github tab starts there, so two tabs can work on two different repositories at once. Each tab keeps its own repository, and the Git status bar belongs to the Editor or Github tab in front.
+- **AI chat** is a side panel next to whichever tab is open, toggled by **Copilot** in the tab strip. Drag its divider to resize it; the button on the divider expands it to most of the window. The conversation stays with the window while tabs change.
+Settings → Appearance chooses the application in front when a repository opens for the first time.
+
 ## Validation
 
 ```sh
@@ -70,8 +80,8 @@ npm run test:desktop
 
 The desktop smoke script uses an isolated debug config and WebView profile, measures three Home loads, and stops only app process trees that it started. Temporary repositories remain available for inspection. Release builds ignore the debug-only `PIGRY_TEST_CONFIG_DIR` setting.
 
-For Explorer integration, run `pwsh -NoProfile -File tools/test-context-menu.ps1` with Tauri's NSIS toolchain installed. It compiles and executes the installer hooks against isolated test registry keys and checks uninstall cleanup. With a freshly built debug binary and the dev server running, `node tools/test-folder-launch.mjs` checks normal startup, a nested repository folder with spaces/Thai characters, and a non-repository folder in isolated profiles.
+For Explorer integration, run `pwsh -NoProfile -File tools/test-context-menu.ps1` with Tauri's NSIS toolchain installed. It compiles and executes the installer hooks against isolated test registry keys and checks uninstall cleanup. With a freshly built debug binary and the dev server running, `node tools/test-folder-launch.mjs` checks normal startup, a nested repository folder with spaces/Thai characters, and a non-repository folder in isolated profiles. `node tools/test-tab-windows.mjs` then moves a tab to a window of its own on the real runtime and checks that window's permissions, the position of a dragged-out tab, and that the window closes with its last tab.
 
-UI tests use Playwright Chromium (`npx playwright install chromium` once). They cover both themes, navigation, keyboard controls, populated GitHub views, access failures/retry, commit-draft recovery and Windows visual snapshots. GitHub failure scenarios use a test-only IPC fixture; live read-only backend checks are separate.
+UI tests use Playwright Chromium (`npx playwright install chromium` once). They cover both themes, navigation, keyboard controls, the tab strip (application launcher, browser shortcuts, drag-and-drop, tabs moved to windows of their own, session restore, the AI chat panel, two tabs on different repositories), populated GitHub views, access failures/retry, commit-draft recovery and Windows visual snapshots. GitHub failure scenarios use a test-only IPC fixture; live read-only backend checks are separate.
 
 See [the validation report](docs/VALIDATION.md) and [release and scale validation](docs/RELEASE_VALIDATION.md) for measurements, reproduction commands and remaining verification limits.

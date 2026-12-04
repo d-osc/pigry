@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import {
-  Check, ChevronLeft, Circle, CircleDashed, Crosshair, FileCode2, FlaskConical, History, ListChecks, Play, Plus, Settings2, Square, Trash2, X,
+  Check, Circle, CircleDashed, Crosshair, FileCode2, FlaskConical, History, ListChecks, Play, Plus, Settings2, Square, Trash2, X,
 } from 'lucide-react';
 import '../../editor/monacoSetup';
 import { writeWorktreeFile } from '../../lib/tauriClient';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
 import {
@@ -45,7 +42,7 @@ interface Live {
 const emptyLive = (spec: string, stored = false): Live => ({ spec, startedAt: Date.now(), tests: new Map(), order: [], snapshots: [], running: false, stored });
 
 export function E2eScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [source, setSource] = useState('');
@@ -69,8 +66,6 @@ export function E2eScreen() {
   const [watch, setWatch] = useState(false);
   const [live, setLive] = useState<Live | null>(null);
   const [, setTick] = useState(0);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
   const [lint, setLint] = useState<{ errors: string[]; warnings: string[] }>({ errors: [], warnings: [] });
 
   const refsRef = useRef<SpecRef[]>([]);
@@ -385,17 +380,19 @@ export function E2eScreen() {
   const liveTests = live ? live.order.map((k) => live.tests.get(k)!).filter(Boolean) : [];
   const dot = (status?: string) => (status === 'passed' ? <Check size={11} strokeWidth={2.5} className="e2e-ic e2e-ic--pass" /> : status === 'failed' || status === 'error' ? <X size={11} strokeWidth={2.5} className="e2e-ic e2e-ic--fail" /> : <CircleDashed size={11} className="e2e-ic e2e-ic--skip" />);
 
+  // Save state, browser, Run all and New spec sit at the end of the spec bar, or in a slim
+  // toolbar above the welcome screen while no spec is open.
+  const screenTools = (
+    <>
+      {current && <span className={`e2e-save e2e-save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saving ? 'Saving…' : dirty ? 'Unsaved' : 'Saved'}</span>}
+      <E2eBrowserPicker disabled={running} onLabel={onBrowserLabel} onKind={onBrowserKind} />
+      <button type="button" className="e2e-btn" onClick={() => void runAll()} disabled={running || refs.length === 0}><Play size={12} /> Run all</button>
+      <button type="button" className="primary-button" onClick={() => { setTab('specs'); setCreating((c) => !c); }}><Plus size={12} strokeWidth={1.5} /> New spec</button>
+    </>
+  );
+
   return (
     <div className="screen e2e">
-      <header className="screen-header">
-        <h1 className="screen-header__title">E2E Testing</h1>
-        <span className="screen-header__meta">Cypress-style specs, a live command log with time travel, network stubs and evidence — the QA agent writes and runs them too</span>
-        {current && <span className={`e2e-save e2e-save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saving ? 'Saving…' : dirty ? 'Unsaved' : 'Saved'}</span>}
-        <E2eBrowserPicker disabled={running} onLabel={onBrowserLabel} onKind={onBrowserKind} />
-        <button type="button" className="e2e-btn" onClick={() => void runAll()} disabled={running || refs.length === 0}><Play size={12} /> Run all</button>
-        <button type="button" className="primary-button" onClick={() => { setTab('specs'); setCreating((c) => !c); }}><Plus size={12} strokeWidth={1.5} /> New spec</button>
-      </header>
-
       <div className="screen-body e2e__body">
         <aside className="e2e__side" aria-label="Specs, runs and settings">
           <div className="e2e-tabs" role="tablist" aria-label="Sidebar">
@@ -492,15 +489,20 @@ export function E2eScreen() {
 
         <main className="e2e__main" aria-label="Spec editor and runner">
           {!current && pane !== 'runner' ? (
-            <div className="e2e-welcome">
-              <FlaskConical size={34} strokeWidth={1.2} />
-              <h2>End-to-end tests, Cypress style</h2>
-              <p>Write specs with <code>cy.visit</code>, <code>cy.get</code>, <code>.click()</code>, <code>.should()</code>, <code>cy.intercept</code>… and watch them run in a real browser window with a command log you can time-travel through.</p>
-              <div className="e2e-welcome__row">
-                {SPEC_TEMPLATES.map((t) => <button key={t.id} type="button" className="e2e-btn" title={t.hint} onClick={() => { setNewTemplate(t.id); setTab('specs'); setCreating(true); }}>{t.label}</button>)}
-              </div>
-              <p className="e2e-hint">Set the base URL of your app in Settings first. Tests start with clean cookies and storage. Tip: the Studio records clicks and typing for you; the selector playground finds stable selectors.</p>
+            <>
+            <div className="screen-toolbar">
+              <div className="screen-tools">{screenTools}</div>
             </div>
+              <div className="e2e-welcome">
+                <FlaskConical size={34} strokeWidth={1.2} />
+                <h2>End-to-end tests, Cypress style</h2>
+                <p>Write specs with <code>cy.visit</code>, <code>cy.get</code>, <code>.click()</code>, <code>.should()</code>, <code>cy.intercept</code>… and watch them run in a real browser window with a command log you can time-travel through.</p>
+                <div className="e2e-welcome__row">
+                  {SPEC_TEMPLATES.map((t) => <button key={t.id} type="button" className="e2e-btn" title={t.hint} onClick={() => { setNewTemplate(t.id); setTab('specs'); setCreating(true); }}>{t.label}</button>)}
+                </div>
+                <p className="e2e-hint">Set the base URL of your app in Settings first. Tests start with clean cookies and storage. Tip: the Studio records clicks and typing for you; the selector playground finds stable selectors.</p>
+              </div>
+            </>
           ) : (
             <>
               <div className="e2e-bar" role="toolbar" aria-label="Spec actions">
@@ -518,6 +520,7 @@ export function E2eScreen() {
                 {running
                   ? <button type="button" className="e2e-btn e2e-btn--danger" onClick={stopRun}><Square size={11} /> Stop</button>
                   : <><button type="button" className="e2e-btn" onClick={() => void run(undefined, { step: true })} disabled={!current} title="Run one command at a time">Step</button><button type="button" className="e2e-btn e2e-btn--primary" onClick={() => void run()} disabled={!current}><Play size={12} /> Run spec</button></>}
+                <div className="screen-tools">{screenTools}</div>
               </div>
               <div className="e2e__work">
                 <div className="e2e__center">
@@ -574,15 +577,6 @@ export function E2eScreen() {
           )}
         </main>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('e2e')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
     </div>
   );

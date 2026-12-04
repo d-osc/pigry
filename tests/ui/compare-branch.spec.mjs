@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, showApp } from './backend.mjs';
 
 /** Opens a branch / tag picker, searches it and clicks the option with exactly that name. */
 async function pickRef(page, label, query, name) {
@@ -25,6 +25,7 @@ test('compares local and remote-tracking branches with files on the left and the
   };
   await installBackend(page, { branchComparison: comparison });
   await openFixture(page);
+  await showApp(page, 'Github');
   await page.locator('.nav-item').filter({ hasText: 'Compare branch' }).click();
 
   await expect(page.locator('.compare-branch__controls').getByRole('button', { name: 'Base branch', exact: true })).toHaveAttribute('data-value', 'refs/heads/main');
@@ -112,6 +113,7 @@ test('shows changed files in batches without requesting the comparison again', a
   };
   await installBackend(page, { branchComparison: comparison });
   await openFixture(page);
+  await showApp(page, 'Github');
   await page.locator('.nav-item').filter({ hasText: 'Compare branch' }).click();
 
   const rows = page.getByRole('region', { name: 'Branch comparison' }).getByRole('listitem');
@@ -145,6 +147,7 @@ test('searches branches and tags, picks a tag on either side by mouse or keyboar
   };
   await installBackend(page, { branchComparison: comparison });
   await openFixture(page);
+  await showApp(page, 'Github');
   await page.locator('.nav-item').filter({ hasText: 'Compare branch' }).click();
 
   const controls = page.locator('.compare-branch__controls');
@@ -228,7 +231,7 @@ test('searches branches and tags, picks a tag on either side by mouse or keyboar
   await page.keyboard.type('release');
   await expect(compareSearch).toHaveValue('release');
   await expect(compareList.getByRole('option')).toHaveCount(1);
-  await page.locator('.compare-branch__title').click();
+  await page.locator('.compare-branch__commits').click({ position: { x: 6, y: 6 } });
   await expect(compareList).toHaveCount(0);
   await expect(compare).toHaveAttribute('data-value', 'refs/tags/v0.1.0');
 

@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react';
 import {
-  Brush, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, CircleDashed, Crop, Droplet, Eraser, Hand, Keyboard, Lasso, Maximize, Minus, Move, PaintBucket,
+  Brush, Check, ChevronDown, ChevronRight, Circle, CircleDashed, Crop, Droplet, Eraser, Hand, Keyboard, Lasso, Maximize, Minus, Move, PaintBucket,
   Palette, Pentagon, Pipette, Plus, Redo2, Square, SquareDashed, Trash2, Type, Undo2, WandSparkles, Blend, X, ZoomIn, ZoomOut, Layers as LayersIcon,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinary } from '../../lib/tauriClient';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
@@ -107,7 +104,7 @@ type Dialog =
   | { kind: 'amount'; title: string; label: string; value: number; min: number; max: number; apply: (n: number) => void };
 
 export function DrawingScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [session, setSession] = useState<DrawingSession | null>(null);
@@ -138,8 +135,6 @@ export function DrawingScreen() {
   const [polyCount, setPolyCount] = useState(0);
   const [textEdit, setTextEdit] = useState<{ x: number; y: number; left: number; top: number; text: string } | null>(null);
   const [docks, setDocks] = useState({ color: true, brush: true, palette: true, layers: true, history: false });
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 
   const sessionRef = useRef<DrawingSession | null>(null);
@@ -707,6 +702,7 @@ export function DrawingScreen() {
     return {
       File: [
         { label: 'New drawing…', keys: 'Ctrl+N', onSelect: () => setDialog({ kind: 'new' }) },
+        { label: 'Open drawing…', onSelect: () => setDrawingsOpen(true) },
         { label: 'Save', keys: 'Ctrl+S', onSelect: () => void saveNow(), disabled: !has },
         { separator: true },
         { label: 'Import image as layer…', onSelect: () => fileRef.current?.click(), disabled: !has },
@@ -860,44 +856,6 @@ export function DrawingScreen() {
 
   return (
     <div className="screen drw">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Drawing</h1>
-        <span className="screen-header__meta">Paint with layers, brushes and filters — the Illustrator agent can paint on the same canvas</span>
-        {current && <span className={`drw__save drw__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="drw__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={drawingsOpen} onClick={() => setDrawingsOpen((o) => !o)}>
-            <LayersIcon size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Drawings'} <ChevronDown size={11} />
-          </button>
-          {drawingsOpen && (
-            <div className="drw__popup drw__popup--list" role="menu" aria-label="Drawings">
-              {refs.length === 0 && <p className="drw-note">No drawings yet — create one, or ask the Illustrator agent.</p>}
-              {grouped.map(([owner, list]) => (
-                <div key={owner}>
-                  <div className="drw__owner">{owner}</div>
-                  {list.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`drw__file${key === current ? ' drw__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="drw__file-main" title={drawingPath(ref)} onClick={() => { setDrawingsOpen(false); if (key !== current) void openDrawing(key); }}>{ref.slug}</button>
-                        {confirmDelete === key ? (
-                          <>
-                            <button type="button" className="dr-icon dr-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteDrawingFile(key)}><Check size={12} /></button>
-                            <button type="button" className="dr-icon" aria-label="Keep drawing" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : (
-                          <button type="button" className="dr-icon drw__file-del" aria-label={`Delete ${ref.slug}`} title="Delete drawing" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="primary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New drawing</button>
-      </header>
-
       <div className="screen-body drw__body">
         <div className="drw__main">
           <nav className="drw__menubar" aria-label="Drawing menu" onMouseLeave={() => undefined}>
@@ -929,6 +887,41 @@ export function DrawingScreen() {
             <button type="button" className="dr-icon" aria-label="Zoom in" onClick={() => zoomAt(1.25)}><ZoomIn size={14} /></button>
             <button type="button" className="dr-icon" aria-label="Fit to window" title="Fit in window (0)" onClick={() => fitView()}><Maximize size={14} /></button>
             <button type="button" className="dr-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen(true)}><Keyboard size={14} /></button>
+            <div className="screen-tools screen-tools--compact">
+                {current && <span className={`drw__save drw__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+                <div className="drw__menu">
+                  <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={drawingsOpen} onClick={() => setDrawingsOpen((o) => !o)}>
+                    <LayersIcon size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Drawings'} <ChevronDown size={11} />
+                  </button>
+                  {drawingsOpen && (
+                    <div className="drw__popup drw__popup--list" role="menu" aria-label="Drawings">
+                      {refs.length === 0 && <p className="drw-note">No drawings yet — create one, or ask the Illustrator agent.</p>}
+                      {grouped.map(([owner, list]) => (
+                        <div key={owner}>
+                          <div className="drw__owner">{owner}</div>
+                          {list.map((ref) => {
+                            const key = refKey(ref);
+                            return (
+                              <div key={key} className={`drw__file${key === current ? ' drw__file--on' : ''}`}>
+                                <button type="button" role="menuitem" className="drw__file-main" title={drawingPath(ref)} onClick={() => { setDrawingsOpen(false); if (key !== current) void openDrawing(key); }}>{ref.slug}</button>
+                                {confirmDelete === key ? (
+                                  <>
+                                    <button type="button" className="dr-icon dr-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteDrawingFile(key)}><Check size={12} /></button>
+                                    <button type="button" className="dr-icon" aria-label="Keep drawing" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                                  </>
+                                ) : (
+                                  <button type="button" className="dr-icon drw__file-del" aria-label={`Delete ${ref.slug}`} title="Delete drawing" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button type="button" className="primary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New drawing</button>
+            </div>
           </nav>
 
           {s && (
@@ -1059,15 +1052,6 @@ export function DrawingScreen() {
           </aside>
         )}
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('drawing')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       <input ref={fileRef} type="file" accept="image/*" hidden aria-label="Import an image" onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} />

@@ -42,6 +42,22 @@ button {
   cursor: pointer;
 }
 
+/* Small square icon button used by the overlay dialogs */
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.icon-button:hover {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
 /* Primary action (design: filled indigo, white text, 34px tall, radius 6) */
 .primary-button {
   display: inline-flex;
@@ -51,11 +67,10 @@ button {
   padding: 0 14px;
   border-radius: var(--radius);
   background: var(--button-primary);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 3px 8px rgb(0 0 0 / 12%);
   color: #ffffff;
   font-weight: 500;
   font-size: var(--fs-sm);
-  transition: background var(--transition-fast), box-shadow var(--transition-fast);
+  transition: background var(--transition-fast);
 }
 
 .primary-button:hover:not(:disabled) {
@@ -74,7 +89,7 @@ textarea {
 }
 
 ::selection {
-  background: var(--accent-tint-3);
+  background: var(--selection);
   color: var(--text-primary);
 }
 
@@ -83,7 +98,7 @@ textarea {
   outline-offset: 1px;
 }
 
-/* ---- Shared screen scaffolding (title header + toolbar + body) ---- */
+/* ---- Shared screen scaffolding (toolbar + body) ---- */
 .screen {
   display: flex;
   flex-direction: column;
@@ -92,29 +107,34 @@ textarea {
   background: var(--bg-workspace);
 }
 
-.screen-header {
+/* Controls of a screen that has no page header: the last child of the row below it
+   (an application menubar, a tab strip, a filter toolbar). */
+.screen-tools {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 20px 24px 0;
-  flex-shrink: 0;
-}
-
-.screen-header__title {
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-}
-
-.screen-header__count {
-  color: var(--text-secondary);
-  font-size: var(--fs-lg);
-}
-
-.screen-header__meta {
+  gap: 8px;
   margin-left: auto;
+  padding-left: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* Inside an application menubar the controls take menu-button height. */
+.screen-tools--compact { gap: 6px; }
+.screen-tools--compact > .primary-button,
+.screen-tools--compact > .secondary-button {
+  min-height: 24px;
+  height: 24px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: var(--fs-xs);
+}
+.screen-tools--compact > .secondary-button { color: var(--text-secondary); }
+.screen-tools--compact > .secondary-button:hover:not(:disabled) { background: var(--bg-card); color: var(--text-primary); }
+.screen-tools__meta {
   color: var(--text-muted);
   font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 
 .screen-toolbar {
@@ -239,10 +259,10 @@ textarea {
   display: flex;
 }
 
-/* Thin dark scrollbars to match the shell */
+/* Thin scrollbars to match the shell */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #303743 transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -251,14 +271,14 @@ textarea {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #303743;
+  background: var(--scrollbar-thumb);
   border: 3px solid transparent;
   border-radius: var(--radius-pill);
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3d4450;
+  background: var(--scrollbar-thumb-hover);
   border: 3px solid transparent;
   background-clip: content-box;
 }
@@ -327,73 +347,6 @@ textarea {
   font-style: normal;
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-/* ---------------------------------------------------------------------------
- * Collapsible AI rails (Explorer / Actions / Security)
- * ------------------------------------------------------------------------- */
-.ai-rail-strip {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 28px;
-  align-self: stretch;
-  padding: 10px 0;
-  border: none;
-  border-left: 1px solid var(--border);
-  background: var(--bg-sidebar);
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color var(--transition-fast), background var(--transition-fast);
-}
-
-.ai-rail-strip:hover {
-  color: var(--accent);
-  background: var(--accent-tint-1);
-}
-
-.ai-rail-strip span {
-  writing-mode: vertical-rl;
-  font-size: var(--fs-sm);
-  letter-spacing: 0.08em;
-}
-
-.ai-rail-close {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color var(--transition-fast), background var(--transition-fast);
-}
-
-.ai-rail-close:hover {
-  color: var(--text-primary);
-  background: var(--accent-tint-2);
-}
-
-.ai-rail-close--end {
-  margin-left: auto;
-}
-
-/* "via gh" data-source chip in screen headers */
-.screen-header__chip {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 9px;
-  border-radius: 999px;
-  border: 1px solid var(--accent);
-  background: var(--accent-tint-1);
-  color: var(--accent);
-  font-size: var(--fs-xs);
-  font-weight: 600;
 }
 
 /* @mention chips — agent tags in chat messages and markdown text */
@@ -515,7 +468,7 @@ textarea {
 }
 
 .commit-sync--local {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Author avatar for commit rows (Branches / Cherry Pick / Rebase Branch) */

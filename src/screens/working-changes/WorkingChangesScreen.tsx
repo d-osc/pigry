@@ -96,12 +96,17 @@ export function WorkingChangesScreen() {
   return (
     <div className="working-changes">
       <header className="working-changes__header">
-        <div className="working-changes__title-row">
-          <h1 className="working-changes__title">Working changes</h1>
-          <span className="working-changes__subtitle">
-            {files.length === 0
-              ? 'Clean'
-              : `${files.length} file${files.length === 1 ? '' : 's'} changed`}
+        <div className="working-changes__toolbar">
+          <span className="branch-pill">{repository?.currentBranch ?? '—'}</span>
+          <span className="working-changes__context">
+            Local changes against HEAD
+            <span className="working-changes__dot">·</span>
+            {totals.staged} staged / {totals.unstaged} unstaged
+          </span>
+          <span className="working-changes__spacer" />
+          <span className="diffstat">
+            <span className="diffstat__additions">+{totals.additions}</span>
+            <span className="diffstat__deletions">−{totals.deletions}</span>
           </span>
           <span className="working-changes__scanned">
             Scanned {relativeTime(Math.floor(lastScan / 1000))}
@@ -179,18 +184,6 @@ export function WorkingChangesScreen() {
               </div>
             )}
           </div>
-        </div>
-        <div className="working-changes__context-row">
-          <span className="branch-pill">{repository?.currentBranch ?? '—'}</span>
-          <span className="working-changes__context">
-            Local changes against HEAD
-            <span className="working-changes__dot">·</span>
-            {totals.staged} staged / {totals.unstaged} unstaged
-          </span>
-          <span className="diffstat">
-            <span className="diffstat__additions">+{totals.additions}</span>
-            <span className="diffstat__deletions">−{totals.deletions}</span>
-          </span>
         </div>
       </header>
 

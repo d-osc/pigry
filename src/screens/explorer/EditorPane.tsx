@@ -57,6 +57,9 @@ interface EditorPaneProps {
   ignoredPaths?: readonly string[];
   /** Sends a prompt (with the selected code) to the AI Agent panel — the editor's Explain / Generate tests actions. */
   onAskAgent?: (text: string, selection: { path: string; text: string; startLine: number; endLine: number }) => void;
+  /** The editor belongs to the visible tab. A background tab ignores ⌘S —
+   * it would otherwise save a buffer the user cannot see. */
+  active?: boolean;
 }
 
 function editorPrefs(): {
@@ -103,6 +106,7 @@ export function EditorPane({
   onStatusChange,
   ignoredPaths,
   onAskAgent,
+  active = true,
 }: EditorPaneProps) {
   const { refresh, busy, repository, notify } = useRepository();
   const [entry, setEntry] = useState<{
@@ -394,6 +398,7 @@ export function EditorPane({
   // Ctrl+S / Cmd+S saves the current file; the Explorer header dispatches the
   // same action through a window event.
   useEffect(() => {
+    if (!active) return;
     const onSave = () => void save();
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -407,7 +412,7 @@ export function EditorPane({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pigry:save-file', onSave);
     };
-  }, [save]);
+  }, [save, active]);
 
   const segments = path.split('/');
   const dirty = entry?.path === path && draft !== entry.content.content;

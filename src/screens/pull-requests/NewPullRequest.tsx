@@ -364,7 +364,6 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
   return (
     <div className="npr">
       <button type="button" className="npr-back" onClick={onCancel}><ArrowLeft size={13} strokeWidth={1.5} /> Pull requests</button>
-      <h2 className="npr-title">Open a pull request</h2>
       <p className="npr-lead">Create a new pull request by comparing changes across two branches. Select a tag to preview changes. If you need to, you can also compare across forks on GitHub.</p>
 
       <div className="npr-compare">

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
 
 /** An in-memory worktree (so collections, environments and the local cache persist) and a fake http_send that
  * records what was sent and answers like a small JSON API. */
@@ -57,8 +57,11 @@ async function setup(page) {
   await openFixture(page);
   await installApiBackend(page);
   await page.evaluate(() => localStorage.removeItem('pigry:api-environment'));
-  await page.getByRole('button', { name: 'RESTful API', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'RESTful API', level: 1 })).toBeVisible();
+  await page.keyboard.press('Control+t');
+  await page.locator('.home__app[data-app="api"]').click();
+  await pickWorkspace(page);
+  // The screen loads lazily once the tab's repository is in: wait for it before driving its tools.
+  await expect(page.locator('.tab-pane:not(.tab-pane--hidden) .screen.api')).toBeVisible();
 }
 const file = async (page, path) => JSON.parse(await page.evaluate((p) => window.__worktree.get(p) ?? 'null', path));
 const saved = (page, path, fn) => expect.poll(async () => { try { return fn(await file(page, path)); } catch { return undefined; } }, { timeout: 6000 });

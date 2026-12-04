@@ -75,7 +75,7 @@
 }
 
 .actions-dd__item--active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .actions-dd__item:disabled {
@@ -328,7 +328,7 @@
 
 .actions-status--running {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .actions-status--queued,
@@ -373,7 +373,7 @@
   padding: 3px 6px;
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .actions-back:hover {
@@ -520,7 +520,7 @@
 
 .actions-summary__status--success { color: var(--green); }
 .actions-summary__status--failed { color: var(--red); }
-.actions-summary__status--running { color: var(--accent); }
+.actions-summary__status--running { color: var(--accent-text); }
 
 .actions-detail__banner {
   display: flex;
@@ -639,7 +639,7 @@
 }
 
 .actions-step--failed { color: var(--red); }
-.actions-step--running { color: var(--accent); }
+.actions-step--running { color: var(--accent-text); }
 
 .actions-step--queued,
 .actions-step--cancelled,
@@ -654,7 +654,7 @@
 }
 
 .actions-step__icon--failed { color: var(--red); }
-.actions-step__icon--running { color: var(--accent); }
+.actions-step__icon--running { color: var(--accent-text); }
 
 .actions-step__icon--queued,
 .actions-step__icon--cancelled,
@@ -705,7 +705,7 @@
 }
 
 .actions-console__title--failed { color: var(--red); }
-.actions-console__title--running { color: var(--accent); }
+.actions-console__title--running { color: var(--accent-text); }
 
 .actions-console__title--queued,
 .actions-console__title--cancelled,
@@ -845,7 +845,7 @@
   gap: 8px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .actions-wf__head strong {

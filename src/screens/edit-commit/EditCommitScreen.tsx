@@ -21,7 +21,6 @@ export function EditCommitScreen() {
 
   return (
     <div className="cherry-screen">
-      <h2 className="cherry__title"><Pencil size={15} /> Edit commit</h2>
       {mode !== 'tauri' ? (
         <p role="status">Open the Pigry desktop app to edit commits.</p>
       ) : commitEdit ? (

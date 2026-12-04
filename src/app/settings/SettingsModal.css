@@ -56,7 +56,7 @@
 }
 
 .settings__tab--active {
-  color: var(--accent);
+  color: var(--accent-text);
   border-bottom-color: var(--accent);
 }
 
@@ -112,7 +112,7 @@
   min-width: 64px;
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settings__remote-url {
@@ -192,7 +192,7 @@
 .settings__btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #10131c;
+  color: var(--on-accent);
   font-weight: 600;
 }
 

@@ -1,0 +1,43 @@
+/* AI chat docked to the right of the tab content. Its left edge is the
+   shell's resize handle; the expand button sits on that edge. */
+
+.ai-dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 0;
+  height: 100%;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+}
+
+/* The panel brings its own width — inside the dock it fills it instead. */
+.ai-dock .explorer-ai {
+  flex: 1;
+  min-height: 0;
+  width: 100% !important;
+}
+
+.ai-dock__expand {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  left: -12px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.ai-dock__expand:hover {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}

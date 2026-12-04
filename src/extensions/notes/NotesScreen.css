@@ -52,9 +52,9 @@
   --nt-ink: #e8eaed;
   position: relative; box-sizing: border-box; border-radius: 8px; color: var(--nt-ink); background-color: var(--nt-surface); background-image: var(--nt-pattern); border: 1px solid transparent;
 }
-:is([data-theme='light'], [data-theme='neumorphism']) .nt-card, :is([data-theme='light'], [data-theme='neumorphism']) .nt-editor { --nt-surface: var(--nt-l); --nt-ink: #202124; }
+[data-theme='light'] .nt-card, [data-theme='light'] .nt-editor { --nt-surface: var(--nt-l); --nt-ink: #202124; }
 .nt-card--plain, .nt-editor--plain { --nt-surface: var(--bg-sidebar); border-color: var(--border); }
-:is([data-theme='light'], [data-theme='neumorphism']) .nt-card--plain, :is([data-theme='light'], [data-theme='neumorphism']) .nt-editor--plain { --nt-surface: #fff; border-color: #e0e0e0; }
+[data-theme='light'] .nt-card--plain, [data-theme='light'] .nt-editor--plain { --nt-surface: #fff; border-color: #e0e0e0; }
 .nt-editor--plain { --nt-surface: var(--bg-card); }
 .nt-card { padding: 12px 16px 4px; cursor: default; outline: none; transition: box-shadow 0.15s; }
 .nt-card:hover { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25); }
@@ -136,7 +136,7 @@
 
 /* ---- popovers ---- */
 .nt-pop { position: absolute; top: calc(100% + 2px); left: 0; z-index: 60; min-width: 200px; padding: 6px 0; border-radius: 6px; background: var(--bg-panel, var(--bg-sidebar)); color: var(--text-primary); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); font-size: 13px; }
-:is([data-theme='light'], [data-theme='neumorphism']) .nt-pop { background: #fff; color: #202124; }
+[data-theme='light'] .nt-pop { background: #fff; color: #202124; }
 .nt-pop hr { margin: 6px 0; border: none; border-top: 1px solid var(--border); }
 .nt-pop__title { display: flex; align-items: center; gap: 4px; padding: 4px 14px 6px; font-size: 14px; }
 .nt-pop__item { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; min-height: 32px; padding: 0 14px; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
@@ -147,7 +147,7 @@
 .nt-pop--colors { padding: 8px; min-width: 0; }
 .nt-swatches { display: flex; flex-wrap: wrap; gap: 4px; width: 336px; }
 .nt-swatch { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 2px solid transparent; border-radius: 50%; background-color: var(--nt-d); color: #fff; cursor: pointer; font-size: 15px; }
-:is([data-theme='light'], [data-theme='neumorphism']) .nt-swatch { background-color: var(--nt-l); color: #202124; }
+[data-theme='light'] .nt-swatch { background-color: var(--nt-l); color: #202124; }
 .nt-swatch:hover { border-color: var(--text-secondary); }
 .nt-swatch--on { border-color: #a142f4; }
 .nt-swatch--none { border-color: var(--border); }

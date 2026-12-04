@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { ResizeHandle } from '../../app/ResizeHandle';
 import {
@@ -294,39 +293,31 @@ export function WikiScreen() {
 
   return (
     <div className="screen wiki-screen">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Wiki</h1>
-        <span className="screen-header__count">
-          {phase === 'ready' ? `${pages.length} pages` : ''}
-        </span>
-        <span className="screen-header__meta">
-          {syncedAt ? `Synced ${relativeTime(new Date(syncedAt).toISOString())}` : 'Not synced yet'}
-        </span>
-        <button
-          type="button"
-          className="outline-button"
-          onClick={() => void refresh()}
-          disabled={phase !== 'ready' || refreshing}
-        >
-          <RefreshCw size={12} strokeWidth={1.25} className={refreshing ? 'spin' : ''} />
-          Refresh
-        </button>
-        <button
-          type="button"
-          className="primary-button wiki-screen__new"
-          onClick={() => setEditor({ mode: 'create', file: '', title: '', content: '' })}
-          disabled={phase === 'loading' || phase === 'unsupported'}
-        >
-          <Plus size={12} strokeWidth={1.25} />
-          New page
-        </button>
-      </header>
-
       <div className="screen-body wiki-screen__body">
         <aside className="wiki-pages" style={{ width: pagesWidth }}>
           <div className="wiki-pages__head">
             <span>Pages</span>
-            <SlidersHorizontal size={12} strokeWidth={1.25} />
+            <span className="wiki-pages__actions">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Refresh"
+                title={syncedAt ? `Refresh · synced ${relativeTime(new Date(syncedAt).toISOString())}` : 'Refresh'}
+                onClick={() => void refresh()}
+                disabled={phase !== 'ready' || refreshing}
+              >
+                <RefreshCw size={13} strokeWidth={1.25} className={refreshing ? 'spin' : ''} />
+              </button>
+              <button
+                type="button"
+                className="wiki-pages__newpage"
+                onClick={() => setEditor({ mode: 'create', file: '', title: '', content: '' })}
+                disabled={phase === 'loading' || phase === 'unsupported'}
+              >
+                <Plus size={12} strokeWidth={1.5} />
+                New page
+              </button>
+            </span>
           </div>
           <div className="wiki-pages__search">
             <Search size={13} strokeWidth={1.25} />

@@ -14,7 +14,7 @@
 .au-icon { display: grid; place-items: center; width: 26px; height: 26px; flex-shrink: 0; padding: 0; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-muted); cursor: pointer; }
 .au-icon:hover:not(:disabled) { background: var(--bg-card); color: var(--text-primary); }
 .au-icon:disabled { opacity: 0.4; cursor: default; }
-.au-icon--on { color: var(--accent); background: var(--accent-tint-1); }
+.au-icon--on { color: var(--accent-text); background: var(--accent-tint-1); }
 .au-icon--rec { color: #fff; background: #d64545; }
 .au-icon--danger { color: var(--danger, #e5534b); }
 .au-icon--tiny { width: 20px; height: 20px; }
@@ -36,7 +36,7 @@
 .au-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .au-chip { padding: 3px 9px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: none; color: var(--text-muted); font-size: var(--fs-2xs); cursor: pointer; }
 .au-chip:hover { color: var(--text-primary); }
-.au-chip--on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent); }
+.au-chip--on { border-color: var(--accent-tint-3); background: var(--accent-tint-1); color: var(--accent-text); }
 .au-pre { margin: 0; padding: 10px; max-height: 60vh; overflow: auto; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; background: var(--bg-input); border-radius: var(--radius-sm); }
 .au-spectrum { width: 100%; height: auto; border-radius: var(--radius-sm); }
 .au-export { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
@@ -75,7 +75,7 @@
 .au__file:hover { background: var(--bg-card); }
 .au__file--on { background: var(--accent-tint-1); }
 .au__file-main { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: none; background: none; color: var(--text-primary); font-size: var(--fs-xs); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.au__file--on .au__file-main { color: var(--accent); font-weight: 600; }
+.au__file--on .au__file-main { color: var(--accent-text); font-weight: 600; }
 .au__file-del { opacity: 0; }
 .au__file:hover .au__file-del, .au__file-del:focus-visible { opacity: 1; }
 

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, stripTabs } from './backend.mjs';
 
 test('repeated editor teardown releases detached workspace DOM', async ({ page }) => {
   test.setTimeout(90_000);
@@ -8,17 +8,26 @@ test('repeated editor teardown releases detached workspace DOM', async ({ page }
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const cdp = await page.context().newCDPSession(page);
+  // The Editor is an application: a new tab launches it, closing its tab tears it down.
+  const openEditor = async () => {
+    await page.keyboard.press('Control+t');
+    await page.locator('.home__app[data-app="editor"]').click();
+    await page.locator('.home__recent-item').first().click();
+    await expect(page.locator('.explorer-screen')).toBeVisible();
+    await expect(page.locator('.explorer-screen .monaco-editor').first()).toBeVisible();
+  };
   const leaveEditor = async () => {
-    await expect(page.locator('.monaco-editor').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Go home', exact: true }).click();
-    await expect(page.locator('.home__card')).toBeVisible();
+    const selected = stripTabs(page).and(page.getByRole('tab', { selected: true }));
+    await selected.getByRole('button', { name: /^Close / }).click();
+    await expect(page.locator('.explorer-screen')).toHaveCount(0);
+    await expect(selected).toHaveAttribute('aria-label', /Github$/);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   };
   await leaveEditor();
   await cdp.send('HeapProfiler.collectGarbage');
   const baseline = await cdp.send('Memory.getDOMCounters');
   for (let i = 0; i < 15; i++) {
-    await page.locator('.home__recent-item').first().click();
+    await openEditor();
     await leaveEditor();
   }
   await cdp.send('HeapProfiler.collectGarbage');

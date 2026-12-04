@@ -80,7 +80,7 @@
 .editor-toggle--on {
   border-color: var(--accent-tint-3);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---- Inline history block ---- */
@@ -221,7 +221,7 @@
 }
 .pigry-conflict-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .pigry-conflict-btn--compare {
   margin-left: auto;

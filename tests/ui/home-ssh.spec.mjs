@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { installBackend } from './backend.mjs';
+import { installBackend, showApp } from './backend.mjs';
 
 test('opens a remote SSH folder in the regular Explorer and Git workspace', async ({ page }) => {
   await installBackend(page);
   await page.goto('/');
+  await page.locator('.home__app[data-app="editor"]').click();
   const local = page.getByRole('button', { name: 'Local', exact: true });
   const server = page.getByRole('button', { name: 'Server', exact: true });
   await expect(local).toHaveAttribute('aria-pressed', 'true');
@@ -43,10 +44,11 @@ test('opens a remote SSH folder in the regular Explorer and Git workspace', asyn
   await picker.getByRole('button', { name: 'Open folder' }).click();
   await expect(page.getByRole('button', { name: /Connect over SSH/ })).toHaveCount(0);
   await expect(page.getByText("ssh://dev@dev.example.com:2222/srv/client's project")).toBeVisible();
-  await expect(page.locator('.nav-item').filter({ hasText: 'Explorer' })).toBeVisible();
+  await expect(page.locator('.explorer-screen')).toBeVisible();
   await page.getByRole('button', { name: 'README.md', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testBackend.calls.some(({ cmd, args }) =>
     cmd === 'read_worktree_file' && args.path === 'README.md'))).toBe(true);
+  await showApp(page, 'Github');
   await page.locator('.nav-item').filter({ hasText: 'Commit graph' }).click();
   await expect(page.locator('.commit-row--clickable').first()).toBeVisible();
   const calls = await page.evaluate(() => window.testBackend.calls);

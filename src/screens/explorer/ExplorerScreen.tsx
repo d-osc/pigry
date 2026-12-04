@@ -41,11 +41,11 @@ import {
 } from '../../lib/codeSearch';
 import { FileTree } from './FileTree';
 import { EditorPane } from './EditorPane';
-import { AiAgentPanel, type EditorPrompt } from './AiAgentPanel';
+import type { EditorPrompt } from './AiAgentPanel';
+import type { PtyExitEvent } from '../../lib/tauriClient';
 import { TerminalPanel, type TerminalPanelHandle } from '../../app/TerminalPanel';
 import { projectStartupCommand } from '../../lib/projectStartup';
 import type { EditorStatusInfo } from '../../app/StatusBar';
-import { teamForScreen } from '../../lib/agentExtras';
 import './ExplorerScreen.css';
 
 /** One VS Code-style editor group: its own tab strip and active editor. */
@@ -60,19 +60,38 @@ const MAX_GROUPS = 3;
 /** The modifier key as it is written on this platform's shortcuts. */
 const MOD = isMac ? '⌘' : 'Ctrl';
 
+/** What the Editor hands to the AI chat: the live selection, file history
+ * selection, editor AI prompts and the workspace startup runner. */
+export interface EditorChatContext {
+  selection: { path: string; text: string; startLine: number; endLine: number } | null;
+  historySelection: { path: string; oid: string } | null;
+  editorPrompt?: EditorPrompt | null;
+  onEditorPromptSent?: (id: number) => void;
+  onStartProject?: () => Promise<{ command: string; exit: Promise<PtyExitEvent> }>;
+}
 interface ExplorerScreenProps {
   /** Path requested by the palette (⌘P) — opens it when it changes. */
   openPath?: string | null;
   /** Opens the commit graph focused on the given commit. */
   onJumpToCommit: (oid: string) => void;
-  /** Opens the command palette in file mode (⌘P). */
-  onOpenFilePalette: () => void;
   /** Integrated terminal panel visibility (rendered in the editor column). */
   terminalOpen?: boolean;
   onToggleTerminal?: () => void;
   /** Reports the focused editor's live info for the merged status bar. */
   onEditorStatus?: (status: EditorStatusInfo | null) => void;
   onUnsavedFilesChange?: (unsaved: boolean) => void;
+  /** The tab is the visible one. Only then do window shortcuts (⌘F, ⌘S,
+   * "open file") reach this editor — a background tab ignores them. */
+  active?: boolean;
+  onChatContextChange?: (context: EditorChatContext) => void;
+  /** Opens the shell's AI chat dock when an editor AI action triggers. */
+  onOpenAiChat?: () => void;
+  /** Reports how many open files have unsaved edits (0 when none). */
+  onUnsavedChange?: (count: number) => void;
+  /** Reports this editor tab's currently active file path. */
+  onActiveFileChange?: (path: string | null) => void;
+  /** Called once the editor is mounted — queued file requests are released then. */
+  onReady?: () => void;
 }
 
 function languageTag(path: string): string {
@@ -91,7 +110,20 @@ function languageTag(path: string): string {
   }
 }
 
-export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, terminalOpen, onToggleTerminal, onEditorStatus, onUnsavedFilesChange }: ExplorerScreenProps) {
+export function ExplorerScreen({
+  openPath,
+  onJumpToCommit,
+  terminalOpen,
+  onToggleTerminal,
+  onEditorStatus,
+  onUnsavedFilesChange,
+  active = true,
+  onChatContextChange,
+  onOpenAiChat,
+  onUnsavedChange,
+  onActiveFileChange,
+  onReady,
+}: ExplorerScreenProps) {
   const terminalRef = useRef<TerminalPanelHandle>(null);
   const { repository, stage, unstage, discard, notify } = useRepository();
   const [treeError, setTreeError] = useState<string | null>(null);
@@ -150,9 +182,6 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
       return true;
     }
   });
-  const [aiWidth, setAiWidth] = useState(360);
-  // AI rail folds away — default closed, reopen via the edge strip.
-  const [aiOpen, setAiOpen] = useState(false);
   // Live editor selection — surfaced in the AI agent panel (VS Code style).
   const [editorSelection, setEditorSelection] = useState<{
     path: string;
@@ -162,12 +191,25 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
   } | null>(null);
   // Prompt from an editor AI action (Explain, Generate tests) on its way to the AI Agent panel.
   const [editorPrompt, setEditorPrompt] = useState<EditorPrompt | null>(null);
-  const handleAskAgent = useCallback((text: string, selection: EditorPrompt['selection']) => {
-    setAiOpen(true);
-    setEditorPrompt((previous) => ({ id: (previous?.id ?? 0) + 1, text, selection }));
-  }, []);
+  const handleAskAgent = useCallback(
+    (text: string, selection: EditorPrompt['selection']) => {
+      onOpenAiChat?.();
+      setEditorPrompt((previous) => ({ id: (previous?.id ?? 0) + 1, text, selection }));
+    },
+    [onOpenAiChat],
+  );
   const handleEditorPromptSent = useCallback((id: number) => {
     setEditorPrompt((current) => (current?.id === id ? null : current));
+  }, []);
+  const handleStartProject = useCallback(async () => {
+    const manifest = await readWorktreeFile('package.json');
+    if (manifest.binary || manifest.tooLarge) throw new Error('Cannot read package.json.');
+    const command = projectStartupCommand(manifest.content);
+    const terminal = terminalRef.current;
+    if (!terminal) throw new Error('The workspace terminal is unavailable.');
+    window.dispatchEvent(new Event('pigry:show-terminal'));
+    const { exit } = await terminal.runCommand(command);
+    return { command, exit };
   }, []);
   // History commit picked in the file-history panel — chat attaches it too.
   const [historySelection, setHistorySelection] = useState<{
@@ -180,6 +222,40 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
     added: Set<string>;
     removed: Set<string>;
   } | null>(null);
+
+  // The AI chat is the shell's side panel: it receives the editor's context
+  // and the number of unsaved files (the shell asks before closing the tab).
+  // The callbacks live in refs so that only real changes trigger a report.
+  const activeRef = useRef(active);
+  const onChatContextChangeRef = useRef(onChatContextChange);
+  const onUnsavedChangeRef = useRef(onUnsavedChange);
+  const onActiveFileChangeRef = useRef(onActiveFileChange);
+  const onReadyRef = useRef(onReady);
+  useEffect(() => {
+    activeRef.current = active;
+    onChatContextChangeRef.current = onChatContextChange;
+    onUnsavedChangeRef.current = onUnsavedChange;
+    onActiveFileChangeRef.current = onActiveFileChange;
+    onReadyRef.current = onReady;
+  });
+
+  useEffect(() => {
+    onReadyRef.current?.();
+  }, []);
+
+  useEffect(() => {
+    onChatContextChangeRef.current?.({
+      selection: editorSelection,
+      historySelection,
+      editorPrompt,
+      onEditorPromptSent: handleEditorPromptSent,
+      onStartProject: handleStartProject,
+    });
+  }, [editorSelection, historySelection, editorPrompt, handleEditorPromptSent, handleStartProject]);
+
+  useEffect(() => {
+    onUnsavedChangeRef.current?.(dirtyTabs.size);
+  }, [dirtyTabs.size]);
 
   const defaultExpanded = useMemo(() => {
     const roots = new Set<string>();
@@ -485,6 +561,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
   // Ctrl+\ splits the focused editor right (VS Code default binding).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!activeRef.current) return;
       if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
         event.preventDefault();
         handleSplitEditor();
@@ -640,9 +717,10 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
   }, [handleSelectFile]);
 
   // Explorer search box can be focused from the Quick Open palette
-  // ("Search for Text") — AppShell switches to this screen first.
+  // ("Search for Text") — the shell switches to this tab first.
   useEffect(() => {
     const onFocusSearch = (event: Event) => {
+      if (!activeRef.current) return;
       const detail = (event as CustomEvent<{ query?: string | null }>).detail;
       if (detail?.query != null) setFilter(String(detail.query));
       filterInputRef.current?.focus();
@@ -652,9 +730,10 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
   }, []);
 
   // Open a file (optionally at a line) from anywhere — AI panel tool chips.
-  // AppShell switches to this screen first, then dispatches after the mount.
+  // The shell switches to this tab first, then dispatches after the mount.
   useEffect(() => {
     const onOpenFile = (event: Event) => {
+      if (!activeRef.current) return;
       const detail = (event as CustomEvent<{ path?: string; line?: number }>).detail;
       if (!detail?.path) return;
       handleSelectFile(detail.path);
@@ -666,9 +745,19 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
     return () => window.removeEventListener('pigry:open-file', onOpenFile);
   }, [handleSelectFile]);
 
+  // Ctrl+B folds the file tree (the side bar of this application).
+  useEffect(() => {
+    const onToggle = () => {
+      if (activeRef.current) setFilesOpen((open) => !open);
+    };
+    window.addEventListener('pigry:toggle-sidebar', onToggle);
+    return () => window.removeEventListener('pigry:toggle-sidebar', onToggle);
+  }, []);
+
   // Go-to-line from the Quick Open palette (':' prefix).
   useEffect(() => {
     const onGotoLine = (event: Event) => {
+      if (!activeRef.current) return;
       const detail = (event as CustomEvent<{ line?: number; column?: number }>).detail;
       if (!detail?.line || !activePath) return;
       setRevealTarget({
@@ -681,14 +770,18 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
     return () => window.removeEventListener('pigry:goto-line', onGotoLine);
   }, [activePath]);
 
-  // Tell the Quick Open palette which file the editor shows ('@' symbols).
+  // Tell the shell and Quick Open palette which file this editor tab shows ('@' symbols).
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent('pigry:active-editor', { detail: { path: activePath } }));
-  }, [activePath]);
+    onActiveFileChangeRef.current?.(activePath);
+    if (active) {
+      window.dispatchEvent(new CustomEvent('pigry:active-editor', { detail: { path: activePath } }));
+    }
+  }, [active, activePath]);
 
   // ⌘F / Ctrl+F focuses the file filter (matches the kbd hint).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!activeRef.current) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         filterInputRef.current?.focus();
@@ -1088,31 +1181,6 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
 
   return (
     <div className="explorer-screen">
-      <header className="explorer-screen__bar">
-        <h1 className="explorer-screen__title">Explorer</h1>
-        <span className="explorer-screen__subtitle">Browse and edit repository files</span>
-        <div className="explorer-screen__bar-actions">
-          {dirtyTabs.size > 0 && (
-            <span className="explorer-screen__unsaved">
-              <i />
-              {dirtyTabs.size} unsaved file{dirtyTabs.size === 1 ? '' : 's'}
-            </span>
-          )}
-          <span className="explorer-screen__count">
-            {tree ? `${tree.entries.length} files` : ''}
-          </span>
-          <button type="button" className="outline-button" onClick={onOpenFilePalette}>
-            Open file <kbd className="explorer-screen__kbd">⌘ P</kbd>
-          </button>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => window.dispatchEvent(new CustomEvent('pigry:save-file'))}
-          >
-            Save file <kbd className="explorer-screen__kbd explorer-screen__kbd--inverted">⌘ S</kbd>
-          </button>
-        </div>
-      </header>
       <div className="explorer-screen__body">
         {filesOpen ? (
         <aside className="explorer-screen__tree" style={{ width: treeWidth }} onKeyDown={handleTreeKeyDown}>
@@ -1458,15 +1526,15 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
                     <div className="explorer-tabs" role="tablist">
                       {tabs.map((path) => {
                         const name = path.split('/').pop() ?? path;
-                        const active = path === groupActive;
+                        const activeTab = path === groupActive;
                         const dirty = dirtyTabs.has(path);
                         return (
                           <button
                             key={path}
                             type="button"
                             role="tab"
-                            aria-selected={active}
-                            className={`explorer-tab${active ? ' explorer-tab--active' : ''}`}
+                            aria-selected={activeTab}
+                            className={`explorer-tab${activeTab ? ' explorer-tab--active' : ''}`}
                             draggable
                             onDragStart={(event) => {
                               event.dataTransfer.setData('text/pigry-tab', path);
@@ -1555,6 +1623,7 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
                         onStatusChange={focused ? handleEditorStatus : undefined}
                         ignoredPaths={ignored}
                         onAskAgent={handleAskAgent}
+                        active={active && focused}
                       />
                     ) : (
                       <div className="explorer-screen__placeholder">
@@ -1575,55 +1644,6 @@ export function ExplorerScreen({ openPath, onJumpToCommit, onOpenFilePalette, te
             onClose={() => onToggleTerminal?.()}
           />
         </div>
-
-        {aiOpen && (
-          <ResizeHandle
-            orientation="v"
-            label="Resize AI panel"
-            onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.65, Math.max(280, w - dx)))}
-          />
-        )}
-
-        {/* The AI rail folds away — the edge strip reopens it. It stays even
-            when every editor tab is closed (chip falls back to the repo name). */}
-        {aiOpen ? (
-          <AiAgentPanel
-            width={aiWidth}
-            fileName={
-              activePath ? (activePath.split('/').pop() ?? activePath) : (repository?.name ?? 'platform')
-            }
-            selection={editorSelection}
-            editorPrompt={editorPrompt}
-            onEditorPromptSent={handleEditorPromptSent}
-            defaultTeam={teamForScreen('explorer')}
-            onStartProject={async () => {
-              const manifest = await readWorktreeFile('package.json');
-              if (manifest.binary || manifest.tooLarge) throw new Error('Cannot read package.json.');
-              const command = projectStartupCommand(manifest.content);
-              const terminal = terminalRef.current;
-              if (!terminal) throw new Error('The workspace terminal is unavailable.');
-              window.dispatchEvent(new Event('pigry:show-terminal'));
-              const { exit } = await terminal.runCommand(command);
-              return { command, exit };
-            }}
-            onCollapse={() => setAiOpen(false)}
-            onOpenFile={(path, line) => {
-              handleSelectFile(path);
-              if (line) setRevealTarget({ path, line, column: 1 });
-            }}
-            historySelection={historySelection}
-          />
-        ) : (
-          <button
-            type="button"
-            className="ai-rail-strip"
-            title="Show AI Agent panel"
-            onClick={() => setAiOpen(true)}
-          >
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {contextMenu && (

@@ -25,7 +25,7 @@
 .apanel__intro code {
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Tools */
@@ -133,7 +133,7 @@
   border: 1px solid var(--accent-tint-3);
   border-radius: var(--radius);
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .apanel__add:hover {
@@ -289,7 +289,7 @@
   text-align: left;
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .apanel__export-toggle:hover {
@@ -420,7 +420,7 @@
 .apanel__dialog-primary {
   background: var(--accent-tint-1);
   border-color: var(--accent-tint-3) !important;
-  color: var(--accent) !important;
+  color: var(--accent-text) !important;
 }
 
 .apanel__dialog-primary:disabled {
@@ -512,7 +512,7 @@
   border: 1px solid var(--accent-tint-3);
   font-size: 14px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -629,7 +629,7 @@
 
 .apanel__toggle--on {
   background: var(--accent-tint-1);
-  color: var(--accent) !important;
+  color: var(--accent-text) !important;
   font-weight: 600;
 }
 
@@ -681,7 +681,7 @@
 .apanel__team {
   background: var(--accent-tint-1);
   border-color: var(--accent-tint-3);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .apanel__builtin {
@@ -711,7 +711,7 @@
   padding: 2px 8px;
   border: 1px solid var(--accent);
   border-radius: 99px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-2xs);
   font-weight: 600;
 }
@@ -757,7 +757,7 @@
 
 .apanel-dlg__tier--default {
   background: rgb(139 157 255 / 15%);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid var(--accent);
 }
 
@@ -811,7 +811,7 @@
 
 .apanel-dlg__chip--tool {
   background: rgb(139 157 255 / 12%);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid rgb(139 157 255 / 35%);
 }
 
@@ -861,7 +861,7 @@
   margin: 0;
   font-size: var(--fs-xs);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .apanel-dlg__desc {

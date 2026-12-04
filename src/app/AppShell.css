@@ -11,6 +11,58 @@
   min-height: 0;
 }
 
+/* Every open application keeps a pane here; only the visible one is laid out. */
+.app-shell__tabs {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.tab-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tab-pane--hidden {
+  display: none;
+}
+
+/* The Copilot application: the chat panel at the full width of its tab, without the
+   side-panel frame. Messages and composer keep a readable column in the middle. */
+.copilot-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.copilot-page .explorer-ai {
+  flex: 1;
+  width: 100%;
+  border-left: none;
+}
+
+.copilot-page .explorer-ai__body,
+.copilot-page .explorer-ai__footer {
+  padding-inline: max(12px, calc((100% - 880px) / 2));
+}
+
+/* Repository picker opened from a tab's status bar or the SSH command, over the tab
+   whose repository stays loaded underneath. */
+.repo-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
 .app-shell__workspace {
   flex: 1;
   min-width: 0;
@@ -37,7 +89,7 @@
   padding: 0;
   border: none;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
@@ -49,8 +101,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 8px 16px;
-  background: rgb(237 182 117 / 10%);
-  border-bottom: 1px solid rgb(237 182 117 / 35%);
+  background: var(--orange-tint);
+  border-bottom: 1px solid var(--orange);
   color: var(--orange);
   font-size: var(--fs-xs);
 }
@@ -72,9 +124,9 @@
 .error-boundary {
   margin: 12px 0;
   padding: 14px 16px;
-  border: 1px solid var(--danger, #e79098);
+  border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
-  background: rgba(231, 144, 152, 0.08);
+  background: var(--red-tint);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -85,7 +137,7 @@
   margin: 0;
   font-size: var(--fs-xs);
   font-weight: 600;
-  color: var(--danger, #e79098);
+  color: var(--danger);
 }
 
 .error-boundary__stack {
@@ -118,19 +170,19 @@
 
 .error-boundary__actions button:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* External git CLI missing — install notice across the top of the shell. */
 .git-missing-banner {
   padding: 9px 18px;
-  background: #4a3418;
-  border-bottom: 1px solid #edb675;
-  color: #f2d9b6;
+  background: var(--orange-tint);
+  border-bottom: 1px solid var(--orange);
+  color: var(--text-primary);
   font-size: var(--fs-sm);
 }
 
 .git-missing-banner a {
-  color: #edb675;
+  color: var(--orange);
   font-weight: 600;
 }

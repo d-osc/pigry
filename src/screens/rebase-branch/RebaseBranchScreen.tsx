@@ -312,11 +312,8 @@ export function RebaseBranchScreen() {
   return (
     <div className="rb-screen">
       <section className="rb__header">
-        <h3 className="rb__title">
-          <History size={14} strokeWidth={1.5} />
-          Rebase Branch
-        </h3>
         <span className="rb__branch">
+          <History size={13} strokeWidth={1.5} />
           replays {currentBranch || 'the current branch'} onto the branch you pick — rewrite
           history before pushing
         </span>

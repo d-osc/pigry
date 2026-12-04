@@ -90,7 +90,7 @@
 
 .command-palette__item--active {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .command-palette__item--disabled {
@@ -114,7 +114,7 @@
 }
 
 .command-palette__enter {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .command-palette__footer {

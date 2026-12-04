@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
-  Check, ChevronLeft, Circle, Copy, Frame, Keyboard, Image as ImageIcon, Layers, LayoutTemplate, Maximize, Minus, MousePointer2,
+  Check, Circle, Copy, Frame, Keyboard, Image as ImageIcon, Layers, LayoutTemplate, Maximize, Minus, MousePointer2,
   PenTool, Plus, Redo2, Square, Type, Trash2, Undo2, X, ZoomIn, ZoomOut, FileCode2,
 } from 'lucide-react';
 import { CanvasContextMenu, type CanvasMenuEntry } from '../../app/CanvasContextMenu';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel, type CanvasSelection } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
+import type { CanvasSelection } from '../../screens/explorer/AiAgentPanel';
+import { useChatCanvas } from '../../app/tabs/chatCanvas';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinary, writeWorktreeFile } from '../../lib/tauriClient';
 import {
@@ -96,7 +95,7 @@ function addNode(design: Design, parentId: string | null, spec: Record<string, u
 }
 
 export function DesignScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [doc, setDoc] = useState<Design>(() => emptyDesign());
@@ -118,8 +117,6 @@ export function DesignScreen() {
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [spaceDown, setSpaceDown] = useState(false);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
 
   const docRef = useRef(doc);
   const dirtyRef = useRef(false);
@@ -833,6 +830,7 @@ export function DesignScreen() {
       items: selectedNodes.slice(0, 8).map((node) => ({ id: node.id, name: node.name, type: node.type, outline: summarizeDesign(doc, node.id, 30) })),
     };
   }, [current, selectedNodes, doc]);
+  useChatCanvas(layerContext);
   const exportNode = sel[0] ? findNode(doc, sel[0]) : doc.nodes.length === 1 ? doc.nodes[0] : undefined;
   const exportLabel = exportNode ? `Frame: ${exportNode.name}` : 'Whole canvas';
   const saveState = !current ? '' : saving ? 'Saving…' : dirty ? 'Unsaved' : 'Saved';
@@ -844,17 +842,10 @@ export function DesignScreen() {
 
   return (
     <div className="screen dgn">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Design</h1>
-        <span className="screen-header__meta">Frames, auto layout and components — the UX/UI agent can design on the same canvas</span>
-        {current && <span className={`dgn__save dgn__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <button type="button" className="primary-button" onClick={() => setCreating((c) => !c)}><Plus size={12} strokeWidth={1.5} /> New design</button>
-      </header>
-
       <div className="screen-body dgn__body">
         <aside className="dgn__side" aria-label="Designs and layers">
           <section className="dgn__section">
-            <h2 className="dgn__heading"><PenTool size={12} /> Designs <span className="dgn__count">{refs.length}</span></h2>
+            <h2 className="dgn__heading"><PenTool size={12} /> Designs <span className="dgn__count">{refs.length}</span><button type="button" className="dgn-icon" aria-label="New design" title="New design" aria-expanded={!!creating} onClick={() => setCreating((c) => !c)}><Plus size={13} /></button></h2>
             {creating && (
               <div className="dgn__new">
                 <div className="dgn__chips" role="radiogroup" aria-label="Template">
@@ -941,6 +932,9 @@ export function DesignScreen() {
                       <button type="button" role="menuitem" onClick={() => void exportAs('copy-svg')}><Copy size={13} /> Copy as SVG</button>
                     </div>
                   )}
+                </div>
+                <div className="screen-tools">
+                  {current && <span className={`dgn__save dgn__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
                 </div>
               </div>
               <div className={`dgn__stage${spaceDown ? ' dgn__stage--pan' : ''}${tool !== 'move' ? ' dgn__stage--draw' : ''}`} ref={stageRef}>
@@ -1038,15 +1032,6 @@ export function DesignScreen() {
           </aside>
         )}
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('design')} onCollapse={() => setAiOpen(false)} canvasSelection={layerContext} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
     </div>
   );

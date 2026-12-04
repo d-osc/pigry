@@ -58,7 +58,7 @@
 .merge-panel__btn--apply {
   border-color: var(--accent);
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -103,7 +103,7 @@
 .merge-panel__tab.is-active {
   background: var(--accent-tint-1);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Branch merge rows */
@@ -143,7 +143,7 @@
 .merge-panel__current {
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: var(--radius-sm);
   padding: 2px 8px;

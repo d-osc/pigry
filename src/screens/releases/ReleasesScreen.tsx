@@ -350,28 +350,6 @@ export function ReleasesScreen() {
 
   return (
     <div className="screen releases-screen">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Releases</h1>
-        <span className="screen-header__count">{REPO_SLUG}</span>
-        {live && <span className="screen-header__chip">via gh</span>}
-        <span className="screen-header__meta">
-          {syncedAt ? `Fetched ${relativeTime(new Date(syncedAt).toISOString())}` : 'Not fetched yet'}
-        </span>
-        <button
-          type="button"
-          className="outline-button"
-          onClick={() => void loadList(true)}
-          disabled={listLoading}
-        >
-          <RefreshCw size={12} strokeWidth={1.25} className={listLoading ? 'spin' : ''} />
-          Refresh
-        </button>
-        <button type="button" className="primary-button" onClick={() => setNewOpen(true)}>
-          <Plus size={12} strokeWidth={1.25} />
-          New release
-        </button>
-      </header>
-
       <div className="screen-toolbar">
         <div className="screen-search releases-screen__search">
           <Search size={14} strokeWidth={1.25} />
@@ -403,6 +381,24 @@ export function ReleasesScreen() {
         <span className="releases-screen__count">
           {publishedCount} published · {draftCount} draft{draftCount === 1 ? '' : 's'}
         </span>
+        <div className="screen-tools">
+          <span className="screen-tools__meta">
+            {syncedAt ? `Fetched ${relativeTime(new Date(syncedAt).toISOString())}` : 'Not fetched yet'}
+          </span>
+          <button
+            type="button"
+            className="outline-button"
+            onClick={() => void loadList(true)}
+            disabled={listLoading}
+          >
+            <RefreshCw size={12} strokeWidth={1.25} className={listLoading ? 'spin' : ''} />
+            Refresh
+          </button>
+          <button type="button" className="primary-button" onClick={() => setNewOpen(true)}>
+            <Plus size={12} strokeWidth={1.25} />
+            New release
+          </button>
+        </div>
       </div>
 
       <div className="screen-body">

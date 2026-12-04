@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Box as BoxIcon, Check, ChevronDown, ChevronLeft, Download, Grid3x3, Keyboard, Magnet, MousePointer2, Move, Plus, Redo2, Rotate3d, Scale3d, Trash2, Undo2, X,
+  Box as BoxIcon, Check, ChevronDown, Download, Grid3x3, Keyboard, Magnet, MousePointer2, Move, Plus, Redo2, Rotate3d, Scale3d, Trash2, Undo2, X,
   Maximize, Image as ImageIcon, Orbit,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinary } from '../../lib/tauriClient';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
@@ -49,7 +46,7 @@ const PRIMITIVE_MENU: Array<{ kind: ObjectKind; label: string }> = [
 interface HistoryEntry { model: Model3D; label: string; merge?: string; t: number }
 
 export function Model3DScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [model, setModel] = useState<Model3D | null>(null);
@@ -69,8 +66,6 @@ export function Model3DScreen() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [hist, setHist] = useState({ undo: 0, redo: 0 });
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
 
   const modelRef = useRef<Model3D | null>(null);
   const currentRef = useRef<string | null>(null);
@@ -363,6 +358,7 @@ export function Model3DScreen() {
   const menus = (): Record<string, MenuEntry[]> => ({
     File: [
       { label: 'New scene…', onSelect: () => setCreating(true) },
+      { label: 'Open scene…', onSelect: () => setFilesOpen(true) },
       { label: 'Save', keys: 'Ctrl+S', onSelect: () => void saveNow(), disabled: !has },
       { separator: true },
       { label: 'Export GLB (glTF binary) to workspace', onSelect: () => void exportAs('glb'), disabled: !has },
@@ -487,44 +483,6 @@ export function Model3DScreen() {
 
   return (
     <div className="screen m3d">
-      <header className="screen-header">
-        <h1 className="screen-header__title">3D Model</h1>
-        <span className="screen-header__meta">Blender-style scene editor — the 3D Artist agent can build on the same scene</span>
-        {current && <span className={`m3d__save m3d__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="m3d__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={drawingsOpen} onClick={() => setFilesOpen((o) => !o)}>
-            <BoxIcon size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Scenes'} <ChevronDown size={11} />
-          </button>
-          {drawingsOpen && (
-            <div className="m3d__popup m3d__popup--list" role="menu" aria-label="Scenes">
-              {refs.length === 0 && <p className="m3d-note">No scenes yet — create one, or ask the 3D Artist agent.</p>}
-              {grouped.map(([owner, list]) => (
-                <div key={owner}>
-                  <div className="m3d__owner">{owner}</div>
-                  {list.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`m3d__file${key === current ? ' m3d__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="m3d__file-main" title={modelPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openModel(key); }}>{ref.slug}</button>
-                        {confirmDelete === key ? (
-                          <>
-                            <button type="button" className="m3d-icon m3d-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteModelFile(key)}><Check size={12} /></button>
-                            <button type="button" className="m3d-icon" aria-label="Keep scene" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : (
-                          <button type="button" className="m3d-icon m3d__file-del" aria-label={`Delete ${ref.slug}`} title="Delete scene" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="primary-button" onClick={() => setCreating((c) => !c)}><Plus size={12} strokeWidth={1.5} /> New scene</button>
-      </header>
-
       {creating && (
         <div className="m3d__new" role="group" aria-label="New scene">
           <input className="m3d-input" autoFocus placeholder="Scene name…" aria-label="New scene name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void createModel(); if (e.key === 'Escape') setCreating(false); }} />
@@ -556,6 +514,41 @@ export function Model3DScreen() {
             <button type="button" className="m3d-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={hist.undo === 0} onClick={undo}><Undo2 size={14} /></button>
             <button type="button" className="m3d-icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={hist.redo === 0} onClick={redo}><Redo2 size={14} /></button>
             <button type="button" className="m3d-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen(true)}><Keyboard size={14} /></button>
+            <div className="screen-tools screen-tools--compact">
+                {current && <span className={`m3d__save m3d__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+                <div className="m3d__menu">
+                  <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={drawingsOpen} onClick={() => setFilesOpen((o) => !o)}>
+                    <BoxIcon size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Scenes'} <ChevronDown size={11} />
+                  </button>
+                  {drawingsOpen && (
+                    <div className="m3d__popup m3d__popup--list" role="menu" aria-label="Scenes">
+                      {refs.length === 0 && <p className="m3d-note">No scenes yet — create one, or ask the 3D Artist agent.</p>}
+                      {grouped.map(([owner, list]) => (
+                        <div key={owner}>
+                          <div className="m3d__owner">{owner}</div>
+                          {list.map((ref) => {
+                            const key = refKey(ref);
+                            return (
+                              <div key={key} className={`m3d__file${key === current ? ' m3d__file--on' : ''}`}>
+                                <button type="button" role="menuitem" className="m3d__file-main" title={modelPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openModel(key); }}>{ref.slug}</button>
+                                {confirmDelete === key ? (
+                                  <>
+                                    <button type="button" className="m3d-icon m3d-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteModelFile(key)}><Check size={12} /></button>
+                                    <button type="button" className="m3d-icon" aria-label="Keep scene" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                                  </>
+                                ) : (
+                                  <button type="button" className="m3d-icon m3d__file-del" aria-label={`Delete ${ref.slug}`} title="Delete scene" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button type="button" className="primary-button" onClick={() => setCreating((c) => !c)}><Plus size={12} strokeWidth={1.5} /> New scene</button>
+            </div>
           </nav>
 
           <div className="m3d__work" tabIndex={0} aria-label="3D editor" onPointerDown={(e) => { if ((e.target as HTMLElement).tagName === 'CANVAS') e.currentTarget.focus(); }}>
@@ -620,15 +613,6 @@ export function Model3DScreen() {
           </aside>
         )}
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('model3d')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
     </div>
   );

@@ -24,7 +24,7 @@ button.commit-accordion__trigger:focus-visible {
 
 .commit-accordion__trigger[aria-expanded='true'] > .commit-accordion__chevron,
 .commit-row--selected .commit-accordion__chevron {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .commit-accordion__list {

@@ -3,7 +3,6 @@ import type React from 'react';
 import {
   ArrowDown,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   Cloud,
   CloudCheck,
@@ -21,12 +20,9 @@ import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { useRepository } from '../../hooks/useRepository';
 import { useCommitHistory } from '../../hooks/useCommitHistory';
 import { relativeTime } from '../../lib/relativeTime';
-import { laneColor } from '../../app/NavSidebar';
+import { laneColor } from '../../app/github/GithubSidebar';
 import { CommitGraphColumn } from './CommitGraphColumn';
 import { CommitDetailPanel } from './CommitDetailPanel';
-import { AiAgentPanel } from '../explorer/AiAgentPanel';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { teamForScreen } from '../../lib/agentExtras';
 import { shareCommitWithChat } from '../../lib/chatBridge';
 import { FilterDropdown } from '../commit-preview/FilterDropdown';
 import { CommitFilters } from '../commit-preview/CommitListControls';
@@ -72,9 +68,6 @@ export function CommitGraphScreen({
   focusCommit?: string | null;
 }) {
   const { repository, fetchRemote, busy, notify, createBranch } = useRepository();
-  // AI Agent rail (same panel as Explorer, team defaults to Commit graph).
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiWidth, setAiWidth] = useState(340);
   const [includeRemotes, setIncludeRemotes] = useState(true);
   const [query, setQuery] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -168,7 +161,7 @@ export function CommitGraphScreen({
       const branch = ref.includes('/') ? ref.slice(ref.indexOf('/') + 1) : ref;
       const index = branchIndex.get(branch);
       if (index !== undefined) return laneColor(index);
-      return 'var(--accent)';
+      return 'var(--accent-text)';
     };
   }, [repository]);
 
@@ -291,8 +284,7 @@ export function CommitGraphScreen({
   return (
     <div className="commit-history">
       <header className="commit-history__header">
-        <div className="commit-history__title-row">
-          <h1 className="commit-history__title">Commit graph</h1>
+        <div className="commit-history__summary-row">
           <span className="commit-history__subtitle">{totalLabel}</span>
           <span className="commit-history__scanned">
             {lastFetch
@@ -557,7 +549,7 @@ export function CommitGraphScreen({
                     {columns.commit && (
                       <span
                         className="commit-row__sha"
-                        style={selected ? { color: 'var(--accent)' } : undefined}
+                        style={selected ? { color: 'var(--accent-text)' } : undefined}
                       >
                         {row.shortOid}
                         <span
@@ -605,32 +597,6 @@ export function CommitGraphScreen({
           />
         )}
         </div>
-
-        {aiOpen && (
-          <ResizeHandle
-            orientation="v"
-            label="Resize AI panel"
-            onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.65, Math.max(280, w - dx)))}
-          />
-        )}
-        {aiOpen ? (
-          <AiAgentPanel
-            width={aiWidth}
-            fileName={repository?.name ?? 'pigry'}
-            defaultTeam={teamForScreen('commit-graph')}
-            onCollapse={() => setAiOpen(false)}
-          />
-        ) : (
-          <button
-            type="button"
-            className="ai-rail-strip"
-            title="Show AI Agent panel"
-            onClick={() => setAiOpen(true)}
-          >
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {newBranchOpen && (

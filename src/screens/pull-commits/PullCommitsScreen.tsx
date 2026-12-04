@@ -55,16 +55,13 @@ export function PullCommitsScreen() {
   return (
     <div className="push-screen">
       <section className="push__section push__header">
-        <div className="push__title-row">
-          <h3 className="push__title">
-            <ArrowDownCircle size={14} strokeWidth={1.5} />
-            Pull commit
-          </h3>
+        <div className="push__meta-row">
           <span className="push__branch">
+            <ArrowDownCircle size={14} strokeWidth={1.5} />
             {upstream ? `${currentBranch} ← ${upstream.name}` : currentBranch}
           </span>
         </div>
-        <div className="push__title-row">
+        <div className="push__meta-row">
           <button
             type="button"
             className="push__push-btn"

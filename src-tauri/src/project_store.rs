@@ -38,8 +38,121 @@ pub fn is_project_path(path: &str) -> bool {
     })
 }
 
+/// `~/.pigry`, where every project's and user's data lives.
+pub fn pigry_home() -> Result<PathBuf> {
+    Ok(home()?.join(VIRTUAL_DIRECTORY))
+}
+
+/// `~/.pigry/users`: one folder per user, for the data kept with no repository selected.
+pub fn users_dir() -> Result<PathBuf> {
+    Ok(pigry_home()?.join("users"))
+}
+
+/// A folder name from a gh login or OS user name: lower case, `a-z 0-9 . _ -` only.
+pub fn sanitize_username(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .to_lowercase()
+        .chars()
+        .take(64)
+        .map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') { ch } else { '_' })
+        .collect();
+    let cleaned = cleaned.trim_matches(['.', '_']).to_string();
+    if cleaned.is_empty() { "user".into() } else { cleaned }
+}
+
+/// The OS account name, used while no gh account is signed in.
+pub fn os_username() -> String {
+    let key = if cfg!(windows) { "USERNAME" } else { "USER" };
+    sanitize_username(&std::env::var(key).unwrap_or_default())
+}
+
+/// `~/.pigry/users/<username>/workspace`: the user's own workspace, a Git repository
+/// for their files. Its `.pigry` data is the sibling `data` folder.
+pub fn user_workspace(username: &str) -> Result<PathBuf> {
+    Ok(users_dir()?.join(sanitize_username(username)).join("workspace"))
+}
+
+/// Creates the user's workspace (an initialised Git repository with one commit, so every
+/// screen has a HEAD to show) and data folder when missing, and returns the workspace.
+pub fn ensure_user_workspace(username: &str) -> Result<PathBuf> {
+    let workspace = user_workspace(username)?;
+    let raw_home = home()?;
+    fs::create_dir_all(&raw_home).map_err(io_error)?;
+    let home = raw_home.canonicalize().map_err(io_error)?;
+    let relative = workspace.strip_prefix(&raw_home).map_err(|error| error.to_string())?.to_path_buf();
+    ensure_no_links(&home, &relative)?;
+    let workspace = home.join(&relative);
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&workspace).map_err(io_error)?;
+    builder.create(workspace.with_file_name("data")).map_err(io_error)?;
+    if git2::Repository::open(&workspace).is_err() {
+        let _guard = IMPORT.lock().map_err(|error| error.to_string())?;
+        if git2::Repository::open(&workspace).is_err() {
+            init_user_repository(&workspace, username)?;
+        }
+    }
+    Ok(workspace)
+}
+
+fn init_user_repository(workspace: &Path, username: &str) -> Result<()> {
+    let git = |error: git2::Error| format!("User workspace: {}", error.message());
+    let repo = git2::Repository::init(workspace).map_err(git)?;
+    let readme = workspace.join("README.md");
+    if !readme.exists() {
+        fs::write(
+            &readme,
+            format!(
+                "# {username}
+
+Your own Pigry workspace. Files here are yours, not part of any project;
+                 what Pigry keeps for you (chats, notes, drawings, …) is in the `data` folder next to it.
+"
+            ),
+        )
+        .map_err(io_error)?;
+    }
+    let mut index = repo.index().map_err(git)?;
+    index.add_path(Path::new("README.md")).map_err(git)?;
+    index.write().map_err(git)?;
+    let tree = repo.find_tree(index.write_tree().map_err(git)?).map_err(git)?;
+    let signature = repo
+        .signature()
+        .or_else(|_| git2::Signature::now(username, &format!("{username}@users.pigry.local")))
+        .map_err(git)?;
+    repo.commit(Some("HEAD"), &signature, &signature, "Start my workspace", &tree, &[])
+        .map_err(git)?;
+    Ok(())
+}
+
+/// The data folder of a user workspace (`~/.pigry/users/<name>/workspace` → `…/<name>/data`),
+/// or None for any other folder.
+fn user_data_for(worktree: &Path, home: &Path) -> Option<PathBuf> {
+    let users = home.join(VIRTUAL_DIRECTORY).join("users");
+    let user = worktree.parent()?;
+    (worktree.file_name()? == "workspace" && user.parent()? == users).then(|| user.join("data"))
+}
+
 pub fn root(worktree: &Path) -> Result<PathBuf> {
     let worktree = worktree.canonicalize().map_err(io_error)?;
+    {
+        let home = home()?;
+        fs::create_dir_all(&home).map_err(io_error)?;
+        let home = home.canonicalize().map_err(io_error)?;
+        if let Some(data) = user_data_for(&worktree, &home) {
+            ensure_no_links(&home, data.strip_prefix(&home).map_err(|error| error.to_string())?)?;
+            if !data.exists() {
+                fs::create_dir_all(&data).map_err(io_error)?;
+            }
+            return Ok(data);
+        }
+    }
     let name: String = worktree
         .file_name()
         .and_then(|name| name.to_str())
@@ -230,4 +343,33 @@ pub fn files(worktree: &Path) -> Result<Vec<String>> {
         }
     }
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_user_workspace_is_a_repository_whose_data_is_kept_beside_it() {
+        let workspace = ensure_user_workspace("Test User 1").unwrap();
+        assert!(workspace.ends_with(Path::new(".pigry/users/test_user_1/workspace")));
+        let repo = git2::Repository::open(&workspace).unwrap();
+        assert!(repo.head().unwrap().peel_to_commit().is_ok());
+        // Opening it again keeps the same repository and commit.
+        assert_eq!(ensure_user_workspace("test user 1").unwrap(), workspace);
+
+        let data = root(&workspace).unwrap();
+        assert_eq!(data, workspace.with_file_name("data").canonicalize().unwrap());
+        let note = resolve(&workspace, ".pigry/notes/today.md").unwrap();
+        assert!(note.starts_with(&data));
+        assert!(resolve(&workspace, ".pigry/../workspace/README.md").is_err());
+    }
+
+    #[test]
+    fn usernames_become_safe_folder_names() {
+        assert_eq!(sanitize_username(" Ondev "), "ondev");
+        assert_eq!(sanitize_username(r"a/b\c:d"), "a_b_c_d");
+        assert_eq!(sanitize_username(".."), "user");
+        assert_eq!(sanitize_username(""), "user");
+    }
 }

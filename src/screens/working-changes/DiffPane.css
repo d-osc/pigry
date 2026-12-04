@@ -119,7 +119,7 @@
 
 .segmented__item.is-active {
   background: var(--accent-tint-2);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .diff-pane__editor {

@@ -628,6 +628,14 @@ pub fn account_list(repo_path: &Path) -> Result<Vec<GhAccount>, String> {
     Ok(accounts)
 }
 
+/// The active gh account's login, from `gh auth status` only (no API call), or None
+/// when gh is missing or nobody is signed in.
+pub fn active_login(dir: &Path) -> Option<String> {
+    let output = gh_command().args(["auth", "status"]).current_dir(dir).output().ok()?;
+    let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    parse_auth_status(&text).into_iter().find(|(_, active, _)| *active).map(|(name, _, _)| name)
+}
+
 /// Parses `gh auth status` output into (name, active, scopes) blocks.
 /// Account names keep their case (the match uses the lowercased copy, the
 /// split uses the original line).

@@ -15,16 +15,11 @@
   gap: 4px;
 }
 
-.cherry__title {
-  margin: 0;
+/* What the action does on the current branch (the page has no title of its own). */
+.cherry__branch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--fs-sm);
-  color: var(--text-primary);
-}
-
-.cherry__branch {
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
@@ -87,7 +82,7 @@
 
 .cherry__abort-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .cherry__conflict-hint {
@@ -133,7 +128,7 @@
 
 .cherry__search-clear:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .cherry__row {
@@ -149,7 +144,7 @@
 
 .cherry__row-sha {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -185,7 +180,7 @@
 
 .cherry__detail-sha {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   margin-right: 8px;
 }
@@ -286,7 +281,7 @@
 }
 
 .cherry__file-status--R {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .cherry__file-path {
@@ -355,7 +350,7 @@
 
 .cherry__view-mode button.is-active {
   background: var(--accent-tint-1, rgba(139, 157, 255, 0.15));
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .cherry__empty {
@@ -418,7 +413,7 @@
 
 .cherry__show-more:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Show more — reveal older commits */
@@ -437,5 +432,5 @@
 
 .cherry__show-more:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }

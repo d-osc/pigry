@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, showApp } from './backend.mjs';
 
 async function setup(page, { conflict = false } = {}) {
   await page.setViewportSize({ width: 1800, height: 1000 });
   await installBackend(page);
   await openFixture(page);
+  await showApp(page, 'Github');
   await page.evaluate((conflict) => {
     const bridge = window.__TAURI_INTERNALS__;
     const invoke = bridge.invoke;
@@ -20,7 +21,7 @@ async function setup(page, { conflict = false } = {}) {
     };
   }, conflict);
   await page.locator('.nav-item').filter({ hasText: 'Revert commit' }).click();
-  await expect(page.getByRole('heading', { name: 'Revert commit', exact: true })).toBeVisible();
+  await expect(page.locator('.cherry-screen')).toContainText('new revert commit');
 }
 
 const callsOf = (page, cmd) => page.evaluate((cmd) => window.testBackend.calls.filter((call) => call.cmd === cmd), cmd);
@@ -64,7 +65,7 @@ test('Revert commit: a conflicting revert lists the files and can be aborted', a
 test('Cherry Pick still has its branch picker and its own wording', async ({ page }) => {
   await setup(page);
   await page.locator('.nav-item').filter({ hasText: 'Cherry Pick' }).click();
-  await expect(page.getByRole('heading', { name: 'Cherry Pick', exact: true })).toBeVisible();
+  await expect(page.locator('.cherry-screen')).toBeVisible();
   await expect(page.locator('.cherry__branch-select')).toBeVisible();
   await page.locator('.cherry__row').first().click();
   await expect(page.locator('.cherry__pick-btn')).toContainText(/^Cherry-pick [0-9a-f]{7}$/);

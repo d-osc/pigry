@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, ChevronDown, ChevronLeft, Eraser, Highlighter, ImagePlus, IndentDecrease, IndentIncrease, Italic, Keyboard,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, ChevronDown, Eraser, Highlighter, ImagePlus, IndentDecrease, IndentIncrease, Italic, Keyboard,
   LayoutGrid, List, ListOrdered, Lock, MessageSquarePlus, Minus, MousePointer2, Paintbrush, Play, Plus, Presentation, Redo2, Shapes, Slash, Sparkles, Strikethrough, Trash2, Type,
   Underline, Undo2, X,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinary, writeWorktreeFile } from '../../lib/tauriClient';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
@@ -88,7 +85,7 @@ const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const CURSOR: Record<Handle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
 
 export function SlidesScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [deck, setDeck] = useState<Deck | null>(null);
@@ -125,8 +122,6 @@ export function SlidesScreen() {
   const [notesDraft, setNotesDraft] = useState<{ slide: string; text: string } | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [painting, setPainting] = useState(false);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
   const [dirtyTick, setDirtyTick] = useState(0);
 
   const deckRef = useRef<Deck | null>(null);
@@ -946,6 +941,7 @@ export function SlidesScreen() {
       case 'pasteMd': setDialog({ kind: 'markdown' }); break;
       case 'page': setDialog({ kind: 'page' }); break;
       case 'export': void exportAs(arg as 'pptx'); break;
+      case 'openDeck': setFilesOpen(true); setConfirmDelete(null); break;
       case 'deleteDeck': if (current) { setConfirmDelete(current); setFilesOpen(true); } break;
       case 'undo': undo(); break;
       case 'redo': redo(); break;
@@ -1007,7 +1003,7 @@ export function SlidesScreen() {
   const has = sel.length > 0;
   const menuDefs: Record<string, MenuEntry[]> = {
     File: [
-      { label: 'New presentation', cmd: 'new' }, { label: 'Make a copy', cmd: 'copyDeck' }, { separator: true },
+      { label: 'New presentation', cmd: 'new' }, { label: 'Open presentation…', cmd: 'openDeck' }, { label: 'Make a copy', cmd: 'copyDeck' }, { separator: true },
       { label: 'Import Markdown file…', cmd: 'importMd' }, { label: 'Import Markdown outline…', cmd: 'pasteMd' }, { separator: true },
       { label: 'Page setup', cmd: 'page' },
       { label: 'Download', sub: [{ label: 'Microsoft PowerPoint (.pptx)', cmd: 'export:pptx' }, { label: 'PDF document (.pdf)', cmd: 'export:pdf' }, { label: 'PNG image (current slide)', cmd: 'export:png' }, { label: 'PNG images (every slide)', cmd: 'export:png-all' }, { label: 'Web presentation (.html)', cmd: 'export:html' }, { label: 'Markdown outline (.md)', cmd: 'export:md' }, { label: 'Plain text outline (.txt)', cmd: 'export:txt' }] },
@@ -1210,45 +1206,42 @@ export function SlidesScreen() {
     );
   })();
 
+  // The document picker: at the end of the menubar while a document is open, in the welcome row otherwise.
+  const documentPicker = (
+    <div className="dc__menu">
+      <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => { setFilesOpen((o) => !o); setConfirmDelete(null); }}>
+        <Presentation size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Presentations'} <ChevronDown size={11} />
+      </button>
+      {filesOpen && (
+        <div className="dc__popup dc__popup--list" role="menu" aria-label="Presentations">
+          {refs.length === 0 && <p className="dc-note dc-pad">No presentations yet — create one, or ask the Presenter agent.</p>}
+          {grouped.map(([owner, items]) => (
+            <div key={owner}>
+              <div className="dc__owner">{owner}</div>
+              {items.map((ref) => {
+                const key = refKey(ref);
+                return (
+                  <div key={key} className={`dc__file${key === current ? ' dc__file--on' : ''}`}>
+                    <button type="button" role="menuitem" className="dc__file-main" title={slidesPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openDeckFile(key); }}>{ref.slug}</button>
+                    {confirmDelete === key ? (
+                      <>
+                        <button type="button" className="dc-icon dc-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
+                        <button type="button" className="dc-icon" aria-label="Keep presentation" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                      </>
+                    ) : <button type="button" className="dc-icon dc__file-del" aria-label={`Delete ${ref.slug}`} title="Delete presentation" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="screen sl">
       <style>{SLIDE_CSS}</style>
-      <header className="screen-header">
-        <h1 className="screen-header__title">Slides</h1>
-        <span className="screen-header__meta">Google Slides-style presentations — the Presenter agent works on the same files</span>
-        {current && <span className={`dc__save dc__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="dc__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => { setFilesOpen((o) => !o); setConfirmDelete(null); }}>
-            <Presentation size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Presentations'} <ChevronDown size={11} />
-          </button>
-          {filesOpen && (
-            <div className="dc__popup dc__popup--list" role="menu" aria-label="Presentations">
-              {refs.length === 0 && <p className="dc-note dc-pad">No presentations yet — create one, or ask the Presenter agent.</p>}
-              {grouped.map(([owner, items]) => (
-                <div key={owner}>
-                  <div className="dc__owner">{owner}</div>
-                  {items.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`dc__file${key === current ? ' dc__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="dc__file-main" title={slidesPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openDeckFile(key); }}>{ref.slug}</button>
-                        {confirmDelete === key ? (
-                          <>
-                            <button type="button" className="dc-icon dc-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
-                            <button type="button" className="dc-icon" aria-label="Keep presentation" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : <button type="button" className="dc-icon dc__file-del" aria-label={`Delete ${ref.slug}`} title="Delete presentation" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="secondary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New presentation</button>
-      </header>
-
       <div className="screen-body sl__body">
         <div ref={mainRef} className="sl__main" tabIndex={-1}
           onPointerDown={(e) => { const t = e.target as HTMLElement; if (!t.closest('.dc__menu, .dc-toolwrap, .dc__popup')) { if (menu) setMenu(null); if (tool) setTool(null); } if (ctx && !t.closest('.dc-ctx')) setCtx(null); }}>
@@ -1279,6 +1272,11 @@ export function SlidesScreen() {
                 ))}
                 <span className="dc-grow" />
                 <TB label="Keyboard shortcuts" icon={<Keyboard size={15} />} onClick={() => setHelpOpen(true)} title="Keyboard shortcuts (Ctrl+/)" />
+                <div className="screen-tools screen-tools--compact">
+              {current && <span className={`dc__save dc__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+          {documentPicker}
+              <button type="button" className="secondary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New presentation</button>
+                </div>
               </nav>
               <div className="dc__toolbar sl__toolbar" role="toolbar" aria-label="Slides toolbar">
                 <div className="dc-toolwrap sl-split">
@@ -1477,6 +1475,7 @@ export function SlidesScreen() {
               <p>Presentations the Google Slides way: themes and layouts, text, shapes, images, tables, charts and icons you move, resize and rotate with smart guides, transitions and animations, speaker notes, comments, and a full-screen present mode with presenter view and a laser pointer — saved as files in your repository. Start from a template, import a Markdown outline, or ask the Presenter agent to build a deck.</p>
               <TemplateGallery onPick={(t) => setDialog({ kind: 'new', template: t })} />
               <div className="dc-row">
+                {documentPicker}
                 <button type="button" className="primary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New presentation</button>
                 <button type="button" className="secondary-button" onClick={() => fileInput.current?.click()}><Presentation size={12} strokeWidth={1.5} /> Import Markdown outline</button>
               </div>
@@ -1488,15 +1487,6 @@ export function SlidesScreen() {
           <input ref={imageInput} type="file" hidden aria-label="Insert an image file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImageFile(f); }} />
         </div>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('slides')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {present && deck && <SlidesPresent deck={deck} start={present.start} presenter={present.presenter} onExit={(i) => { setPresent(null); const s = deck.slides[i]; if (s) goSlide(s.id); mainRef.current?.focus({ preventScroll: true }); }} />}

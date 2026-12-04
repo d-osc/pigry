@@ -51,7 +51,7 @@
 }
 
 .compare-panel__restore:hover:not(:disabled) {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 
@@ -83,7 +83,7 @@
   padding: 1px 5px;
   border-radius: var(--radius-xs);
   background: var(--accent-tint-2);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 8px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -152,5 +152,5 @@
 
 .compare-panel__layout-btn.is-active {
   background: var(--accent-tint-2, #38405b);
-  color: var(--accent);
+  color: var(--accent-text);
 }

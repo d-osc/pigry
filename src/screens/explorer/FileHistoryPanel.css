@@ -108,7 +108,7 @@ button.file-history__pick.commit-accordion__trigger {
 }
 
 .file-history__restore:hover:not(:disabled) {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 
@@ -146,18 +146,18 @@ button.file-history__pick.commit-accordion__trigger {
 .file-history__sha {
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .file-history__row--selected .file-history__sha {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .file-history__latest {
   padding: 0 6px;
   border-radius: var(--radius-xs);
   background: var(--accent-tint-2);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-2xs);
   font-weight: 600;
 }

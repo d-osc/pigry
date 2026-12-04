@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture, pickPullRequestRef } from './backend.mjs';
+import { installBackend, openFixture, pickPullRequestRef, showApp } from './backend.mjs';
 
 const COMPARISON = {
   baseOid: '1'.repeat(40), compareOid: '2'.repeat(40), baseOnly: 0, compareOnly: 2,
@@ -13,6 +13,7 @@ async function setup(page, comparison = COMPARISON) {
   await page.setViewportSize({ width: 1440, height: 860 });
   await installBackend(page, { branchComparison: comparison });
   await openFixture(page);
+  await showApp(page, 'Github');
   await page.evaluate(() => {
     const bridge = window.__TAURI_INTERNALS__;
     const invoke = bridge.invoke;
@@ -29,7 +30,7 @@ async function setup(page, comparison = COMPARISON) {
   });
   await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: /^Pull requests$/ }) }).click();
   await page.getByRole('button', { name: 'New pull request' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Open a pull request' })).toBeVisible();
+  await expect(page.locator('.npr')).toBeVisible();
 }
 
 test('Open a pull request compares two branches and fills in the title', async ({ page }) => {
@@ -95,8 +96,8 @@ test('write the description with the toolbar, preview it, pick draft and add rev
     draft: true, reviewers: ['maya'], assignees: ['@me'], labels: ['bug'],
   });
   // back on the list of pull requests
-  await expect(page.getByRole('heading', { name: 'Open a pull request' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Pull requests', exact: true })).toBeVisible();
+  await expect(page.locator('.npr')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New pull request' }).first()).toBeVisible();
 });
 
 test('a branch with nothing new cannot be opened as a pull request', async ({ page }) => {
@@ -106,7 +107,7 @@ test('a branch with nothing new cannot be opened as a pull request', async ({ pa
   await page.getByRole('textbox', { name: 'Pull request title' }).fill('Something');
   await expect(page.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('heading', { name: 'Open a pull request' })).toHaveCount(0);
+  await expect(page.locator('.npr')).toHaveCount(0);
 });
 
 test('searches tags on either side and previews changes without creating a pull request', async ({ page }) => {

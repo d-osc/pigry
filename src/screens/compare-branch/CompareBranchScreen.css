@@ -1,11 +1,3 @@
-.compare-branch__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: var(--fs-md);
-}
-
 .compare-branch__controls {
   display: flex;
   align-items: flex-end;

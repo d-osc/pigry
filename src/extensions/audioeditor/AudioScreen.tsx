@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, AudioLines, Check, ChevronDown, ChevronLeft, Circle, ClipboardPaste, Copy, Crop, Download, History, Keyboard, MoveHorizontal, MousePointer2, Pause, Play, Plus, Redo2, Repeat, Scissors, SkipBack, SkipForward, Square, Tag, Trash2, Undo2, Upload, VolumeX, X, ZoomIn, ZoomOut,
+  Activity, AudioLines, Check, ChevronDown, Circle, ClipboardPaste, Copy, Crop, Download, History, Keyboard, MoveHorizontal, MousePointer2, Pause, Play, Plus, Redo2, Repeat, Scissors, SkipBack, SkipForward, Square, Tag, Trash2, Undo2, Upload, VolumeX, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { ShortcutHelp, type ShortcutGroup } from '../../app/ShortcutHelp';
-import { ResizeHandle } from '../../app/ResizeHandle';
-import { AiAgentPanel } from '../../screens/explorer/AiAgentPanel';
-import { teamForScreen } from '../../lib/agentExtras';
 import { useRepository } from '../../hooks/useRepository';
 import { writeWorktreeBinaryChunked } from '../../lib/tauriClient';
 import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../../lib/ownedFiles';
@@ -64,7 +61,7 @@ function ValueDialog({ what, onApply, onClose }: { what: 'speed' | 'tempo' | 'pi
 }
 
 export function AudioScreen() {
-  const { repository, notify } = useRepository();
+  const { notify } = useRepository();
   const [refs, setRefs] = useState<OwnedRef[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
@@ -90,8 +87,6 @@ export function AudioScreen() {
   const [previewing, setPreviewing] = useState(false);
   const [noiseProfile, setNoiseProfile] = useState<{ from: number; to: number } | null>(null);
   const [lastEffect, setLastEffect] = useState<{ effect: string; params: Record<string, unknown> } | null>(null);
-  const [aiOpen, setAiOpen] = useState(() => window.innerWidth >= 1700);
-  const [aiWidth, setAiWidth] = useState(360);
   const [timeStore] = useState(() => createStore(0));
   const [meterStore] = useState(() => createStore({ l: 0, r: 0 }));
   const [engine] = useState(() => new AudioEngine(emptyProject()));
@@ -561,6 +556,7 @@ export function AudioScreen() {
   const menus = (): Record<string, MenuEntry[]> => ({
     File: [
       { label: 'New project…', onSelect: () => setDialog({ kind: 'new' }) },
+      { label: 'Open project…', onSelect: () => setFilesOpen(true) },
       { label: 'Save', keys: 'Ctrl+S', onSelect: () => void saveNow(), disabled: !has },
       { separator: true },
       { label: 'Import audio…', onSelect: () => fileInput.current?.click(), disabled: !has },
@@ -698,43 +694,6 @@ export function AudioScreen() {
 
   return (
     <div className="screen au">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Audio Editor</h1>
-        <span className="screen-header__meta">Audacity-style multi-track editing — the Audio Editor agent builds on the same project</span>
-        {current && <span className={`au__save au__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
-        <div className="au__menu">
-          <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
-            <AudioLines size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Projects'} <ChevronDown size={11} />
-          </button>
-          {filesOpen && (
-            <div className="au__popup au__popup--list" role="menu" aria-label="Audio projects">
-              {refs.length === 0 && <p className="au-note au-pad">No audio projects yet — create one, or ask the Audio Editor agent.</p>}
-              {grouped.map(([owner, list]) => (
-                <div key={owner}>
-                  <div className="au__owner">{owner}</div>
-                  {list.map((ref) => {
-                    const key = refKey(ref);
-                    return (
-                      <div key={key} className={`au__file${key === current ? ' au__file--on' : ''}`}>
-                        <button type="button" role="menuitem" className="au__file-main" title={audioPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openAudio(key); }}>{ref.slug}</button>
-                        {confirmDelete === key ? (
-                          <>
-                            <button type="button" className="au-icon au-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
-                            <button type="button" className="au-icon" aria-label="Keep project" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
-                          </>
-                        ) : <button type="button" className="au-icon au__file-del" aria-label={`Delete ${ref.slug}`} title="Delete project" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <button type="button" className="secondary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New audio</button>
-        <button type="button" className="primary-button" disabled={!has || total <= 0} onClick={() => { setExp({ busy: false, progress: 0, message: '' }); setDialog({ kind: 'export' }); }}><Download size={12} strokeWidth={1.5} /> Export</button>
-      </header>
-
       <div className="screen-body au__body">
         <div className="au__main" onKeyDown={onKeyDown}>
           <nav className="au__menubar" aria-label="Audio menu">
@@ -755,6 +714,40 @@ export function AudioScreen() {
             ))}
             <span className="au-grow" />
             <button type="button" className="au-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen(true)}><Keyboard size={14} /></button>
+            <div className="screen-tools screen-tools--compact">
+                {current && <span className={`au__save au__save--${saving ? 'saving' : dirty ? 'dirty' : 'saved'}`} role="status">{saveState}</span>}
+                <div className="au__menu">
+                  <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
+                    <AudioLines size={12} strokeWidth={1.5} /> {current ? current.split('/').pop() : 'Projects'} <ChevronDown size={11} />
+                  </button>
+                  {filesOpen && (
+                    <div className="au__popup au__popup--list" role="menu" aria-label="Audio projects">
+                      {refs.length === 0 && <p className="au-note au-pad">No audio projects yet — create one, or ask the Audio Editor agent.</p>}
+                      {grouped.map(([owner, list]) => (
+                        <div key={owner}>
+                          <div className="au__owner">{owner}</div>
+                          {list.map((ref) => {
+                            const key = refKey(ref);
+                            return (
+                              <div key={key} className={`au__file${key === current ? ' au__file--on' : ''}`}>
+                                <button type="button" role="menuitem" className="au__file-main" title={audioPath(ref)} onClick={() => { setFilesOpen(false); if (key !== current) void openAudio(key); }}>{ref.slug}</button>
+                                {confirmDelete === key ? (
+                                  <>
+                                    <button type="button" className="au-icon au-icon--danger" aria-label={`Confirm delete ${ref.slug}`} onClick={() => void deleteFile(key)}><Check size={12} /></button>
+                                    <button type="button" className="au-icon" aria-label="Keep project" onClick={() => setConfirmDelete(null)}><X size={12} /></button>
+                                  </>
+                                ) : <button type="button" className="au-icon au__file-del" aria-label={`Delete ${ref.slug}`} title="Delete project" onClick={() => setConfirmDelete(key)}><Trash2 size={12} /></button>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button type="button" className="secondary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New audio</button>
+                <button type="button" className="primary-button" disabled={!has || total <= 0} onClick={() => { setExp({ busy: false, progress: 0, message: '' }); setDialog({ kind: 'export' }); }}><Download size={12} strokeWidth={1.5} /> Export</button>
+            </div>
           </nav>
           <input ref={fileInput} type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.webm" multiple hidden aria-label="Import audio files" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} />
 
@@ -823,15 +816,6 @@ export function AudioScreen() {
           {helpOpen && <ShortcutHelp title="Audio Editor shortcuts" groups={SHORTCUTS} onClose={() => setHelpOpen(false)} />}
         </div>
 
-        {aiOpen && <ResizeHandle orientation="v" label="Resize AI panel" onDelta={(dx) => setAiWidth((w) => Math.min(window.innerWidth * 0.5, Math.max(280, w - dx)))} />}
-        {aiOpen ? (
-          <AiAgentPanel width={aiWidth} fileName={repository?.name ?? 'pigry'} defaultTeam={teamForScreen('audioeditor')} onCollapse={() => setAiOpen(false)} />
-        ) : (
-          <button type="button" className="ai-rail-strip" title="Show AI Agent panel" onClick={() => setAiOpen(true)}>
-            <ChevronLeft size={14} strokeWidth={1.5} />
-            <span>AI Agent</span>
-          </button>
-        )}
       </div>
 
       {dialog?.kind === 'new' && <NewAudioDialog onCreate={(n, k, r) => void newAudio(n, k, r)} onClose={() => setDialog(null)} />}

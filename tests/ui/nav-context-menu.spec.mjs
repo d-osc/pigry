@@ -24,7 +24,7 @@ test('right-clicking a workspace menu offers Open, Open guide and the side bar a
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Cherry Pick guide' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { name: 'Cherry Pick', exact: true })).toBeVisible();
+  await expect(page.locator('.cherry-screen')).toBeVisible();
 
   // Open is disabled for the menu you are already on
   await nav(page).getByRole('button', { name: /Cherry Pick/ }).click({ button: 'right' });

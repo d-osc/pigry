@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
-import { Check, ChevronDown, ChevronRight, Clapperboard, Film, Plus, Save } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Film, Plus, Save } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { readBinaryFile, writeWorktreeBinary } from '../../lib/tauriClient';
 import { nameSlug } from '../../lib/ownedFiles';
@@ -95,10 +95,6 @@ export function MovieScreen() {
   const workspace = state?.activePath ?? repository?.localPath;
   return (
     <div className="mv">
-      <header className="mv-header">
-        <Clapperboard size={24} aria-hidden="true" />
-        <div><h2>The Movie</h2><p>Plan, produce and assemble a film or series.</p></div>
-      </header>
       {workspace && mode === 'tauri' ? <MovieWorkspace key={workspace} workspace={workspace} />
         : <p className="mv-note">Open a workspace in PIGRY Desktop to create and save a production.</p>}
     </div>

@@ -238,7 +238,7 @@
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-tint-1, var(--bg-card));
   border-radius: 999px;
 }
@@ -274,7 +274,7 @@
 }
 
 .terminal-panel__agent-prompt {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .terminal-panel__agent-status {

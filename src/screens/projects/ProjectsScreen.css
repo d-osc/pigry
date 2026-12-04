@@ -312,7 +312,7 @@
 }
 
 .projects__view-tab--active {
-  color: var(--accent);
+  color: var(--accent-text);
   border-bottom-color: var(--accent);
 }
 
@@ -419,7 +419,7 @@
   background: var(--accent-tint-1);
   border: 1px solid #455483;
   border-radius: var(--radius);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-md);
 }
 
@@ -1030,7 +1030,7 @@
 
 .proad__day--today {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Milestone lane */
@@ -1091,7 +1091,7 @@
   left: 535px;
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .proad__milestone-mark {
@@ -1298,7 +1298,7 @@
 
 .projects__filter--active {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .projects__filter-menu {
@@ -1339,7 +1339,7 @@
   place-items: center;
   width: 14px;
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .projects__filter-empty {
@@ -1349,7 +1349,7 @@
 }
 
 .projects__filter-clear {
-  color: var(--accent) !important;
+  color: var(--accent-text) !important;
   height: 30px !important;
   border-top: 1px solid var(--border);
   border-radius: 0 !important;
@@ -1445,7 +1445,7 @@
 
 .projects__state-icon--empty {
   background: var(--accent-tint-1);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .projects__state-icon--error {
@@ -1668,7 +1668,7 @@
   background: var(--accent-tint-1);
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--accent);
+  color: var(--accent-text);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1686,5 +1686,5 @@
 }
 
 .proad__item-title:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }

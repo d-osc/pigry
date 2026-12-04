@@ -328,12 +328,6 @@ export function MergeConflictsScreen() {
 
   return (
     <div className="screen mc" onKeyDown={onKeyDown}>
-      <header className="screen-header">
-        <h1 className="screen-header__title">Merge conflicts</h1>
-        <span className="screen-header__meta">Resolve conflict markers one by one — pick a side, keep both, or write the result yourself</span>
-        <button type="button" className={`secondary-button${helpOpen ? ' is-active' : ''}`} aria-pressed={helpOpen} onClick={() => setHelpOpen((o) => !o)}><CircleHelp size={12} strokeWidth={1.5} /> How it works</button>
-      </header>
-
       {!hasWork ? (
         <div className="mc-empty">
           <CheckCircle2 size={34} strokeWidth={1.25} />
@@ -347,7 +341,10 @@ export function MergeConflictsScreen() {
           <Banner info={info} left={conflicted.length} total={Math.max(total, conflicted.length)} busy={busy} onContinue={() => void conflictContinue().then(() => setInfoKey((k) => k + 1))} onAbort={() => { setResolved([]); setChoices({}); void conflictAbort().then(() => setInfoKey((k) => k + 1)); }} />
           <div className="mc-main">
             <nav className="mc-files" aria-label="Conflicted files">
-              <h3>Conflicted <span>{conflicted.length}</span></h3>
+              <h3>
+                <span>Conflicted <span>{conflicted.length}</span></span>
+                <button type="button" className={`mc-btn mc-btn--small mc-btn--icon${helpOpen ? ' mc-btn--on' : ''}`} aria-label="How it works" aria-pressed={helpOpen} title="How it works" onClick={() => setHelpOpen((o) => !o)}><CircleHelp size={13} /></button>
+              </h3>
               {conflicted.length === 0 && <p className="mc-note mc-pad">Every file is resolved.</p>}
               {conflicted.map((path) => {
                 const left = path === active && file ? blocks.length - chosen : null;

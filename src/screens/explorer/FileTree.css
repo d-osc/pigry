@@ -14,6 +14,35 @@
   --tree-pad: 4px;
   --tree-indent: 12px;
   --tree-twisty: 12px;
+  /* Icon tints: one hue per file type, with the light theme's values below. */
+  --ti-blue: #519aba;
+  --ti-accent: var(--accent-text);
+  --ti-cyan: var(--cyan);
+  --ti-yellow: #e8d44d;
+  --ti-orange: var(--orange);
+  --ti-flame: #f0652f;
+  --ti-red: var(--red);
+  --ti-green: var(--green);
+  --ti-purple: var(--purple);
+  --ti-violet: #b39ef0;
+  --ti-rust: #dea584;
+  --ti-indigo: #8f94d6;
+  --ti-sky: #4aa3cc;
+  --ti-git: #f05133;
+  --ti-muted: var(--text-muted);
+  --ti-folder: #8c9bb3;
+}
+
+[data-theme='light'] .file-tree {
+  --ti-blue: #2f6fb5;
+  --ti-yellow: #9a8000;
+  --ti-flame: #c7461c;
+  --ti-violet: #6f42c1;
+  --ti-rust: #a15c2e;
+  --ti-indigo: #5f639a;
+  --ti-sky: #227394;
+  --ti-git: #d9411c;
+  --ti-folder: #68788f;
 }
 
 /* Repository root row — filled chip with branch badge */
@@ -130,13 +159,34 @@
   pointer-events: none;
 }
 
-/* Material icon (15px SVG) */
-.tree-row__fileicon {
+/* Font Awesome glyph in the 18px icon slot. The font's icons are fixed-width by
+   default; the wrapper centres them. */
+.tree-icon {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  display: block;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  color: var(--ti-muted);
 }
+
+.tree-icon--blue { color: var(--ti-blue); }
+.tree-icon--accent { color: var(--ti-accent); }
+.tree-icon--cyan { color: var(--ti-cyan); }
+.tree-icon--yellow { color: var(--ti-yellow); }
+.tree-icon--orange { color: var(--ti-orange); }
+.tree-icon--flame { color: var(--ti-flame); }
+.tree-icon--red { color: var(--ti-red); }
+.tree-icon--green { color: var(--ti-green); }
+.tree-icon--purple { color: var(--ti-purple); }
+.tree-icon--violet { color: var(--ti-violet); }
+.tree-icon--rust { color: var(--ti-rust); }
+.tree-icon--indigo { color: var(--ti-indigo); }
+.tree-icon--sky { color: var(--ti-sky); }
+.tree-icon--git { color: var(--ti-git); }
+.tree-icon--muted { color: var(--ti-muted); }
+.tree-icon--folder { color: var(--ti-folder); }
 
 /* Modified badge */
 .tree-row__modified {
@@ -198,7 +248,7 @@
 .tree-row__status + .tree-row__unpushed { margin-left: 4px; }
 
 .explorer-tree-foot--unpushed {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Git-ignored files and folders are faded, like VS Code. */

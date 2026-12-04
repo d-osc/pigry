@@ -117,7 +117,7 @@
 
 .file-viewer__open-ext:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---------- Markdown preview — github.com dark (exact colors) ---------- */
@@ -159,7 +159,7 @@
 
 .file-md p { margin-top: 0; margin-bottom: 14px; }
 
-.file-md a { color: var(--accent); text-decoration: none; }
+.file-md a { color: var(--accent-text); text-decoration: none; }
 .file-md a:hover { text-decoration: underline; }
 
 .file-md strong { font-weight: 600; color: var(--text-primary); }

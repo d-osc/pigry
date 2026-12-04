@@ -22,7 +22,6 @@ export function DuplicateCommitScreen() {
 
   return (
     <div className="cherry-screen duplicate-commit">
-      <h2 className="cherry__title"><Copy size={15} /> Duplicate commit</h2>
       {mode === 'tauri' ? (
         <BranchSelection key={repository.localPath} repository={repository} />
       ) : (

@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, showApp } from './backend.mjs';
 
 test('commit details expand below the row and open the selected file diff', async ({ page }) => {
   await installBackend(page);
   await openFixture(page);
+  await showApp(page, 'Github');
   await page.locator('.nav-item').filter({ hasText: 'Commit graph' }).click();
   const row = page.locator('.commit-row--clickable').first();
   await row.click();
@@ -22,6 +23,7 @@ for (const theme of ['light', 'dark']) {
     await page.addInitScript(theme => localStorage.setItem('pigry:theme', theme), theme);
     await installBackend(page);
     await openFixture(page);
+    await showApp(page, 'Github');
     await page.locator('.nav-item').filter({ hasText: 'Commit graph' }).click();
     await page.locator('.commit-row--clickable').first().click();
     await expect(page.locator('.commit-detail')).toBeVisible();

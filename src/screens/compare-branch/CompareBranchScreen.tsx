@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, GitCompare, RefreshCw } from 'lucide-react';
+import { ArrowRight, RefreshCw } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import {
   compareBranches,
@@ -23,7 +23,6 @@ export function CompareBranchScreen() {
 
   return (
     <div className="push-screen compare-branch">
-      <h2 className="compare-branch__title"><GitCompare size={18} /> Compare branch</h2>
       {mode === 'tauri' ? (
         <BranchPicker key={repository.localPath} repository={repository} />
       ) : (

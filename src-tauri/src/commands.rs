@@ -235,6 +235,24 @@ fn repo_path_str(state: &AppState) -> Result<&Path, String> {
         .ok_or_else(|| "no repository open".to_string())
 }
 
+/// `.pigry/…` data has a home even with no repository open: the user's own workspace,
+/// whose data lives in `~/.pigry/users/<username>/data`. Anything else needs a repository.
+fn repo_path_for(state: &AppState, path: &str) -> Result<PathBuf, String> {
+    if state.repo_path.is_none() && state.ssh_workspace.is_none() && crate::project_store::is_project_path(path) {
+        return crate::project_store::ensure_user_workspace(&crate::user_account::current_username());
+    }
+    repo_path_str(state).map(Path::to_path_buf)
+}
+
+/// Like `repo_path_for`, for a move or copy: both ends must be `.pigry` data to use the user's.
+fn repo_path_for_both(state: &AppState, from: &str, to: &str) -> Result<PathBuf, String> {
+    if crate::project_store::is_project_path(from) && crate::project_store::is_project_path(to) {
+        repo_path_for(state, from)
+    } else {
+        repo_path_str(state).map(Path::to_path_buf)
+    }
+}
+
 /// Auth-level gh commands (login status, accounts, device flow) work without
 /// an open repository -- gh auth is machine-level, so they fall back to the
 /// home directory as the gh subprocess working dir.
@@ -412,6 +430,17 @@ pub(crate) fn stop_active_ssh_workspace(app: &tauri::AppHandle) {
     stop_ssh_workspace(previous);
 }
 
+/// Detached tab windows still show the previously opened repository while
+/// the shared backend state now points elsewhere — tell every window except
+/// the caller to reload.
+fn notify_other_windows(app: &tauri::AppHandle, caller: &tauri::Webview) {
+    for (_, webview) in app.webviews() {
+        if webview.label() != caller.label() {
+            let _ = webview.emit("repo-switched", ());
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn get_app_state(
     state: State<'_, Mutex<AppState>>,
@@ -423,16 +452,49 @@ pub async fn get_app_state(
 #[tauri::command]
 pub async fn open_repository(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, Mutex<AppState>>,
     path: String,
 ) -> Result<AppStatePayload, String> {
-    open_repo_sync(&app, &state, &path)
+    let payload = open_repo_sync(&app, &state, &path)?;
+    notify_other_windows(&app, &webview);
+    Ok(payload)
+}
+
+/// Switches the active backend repository when moving between tabs or windows
+/// that hold different folders. Unlike `open_repository`, it does not broadcast
+/// `repo-switched` to overwrite other tabs/windows or rewrite `config.active`.
+#[tauri::command]
+pub async fn select_repository(
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    path: String,
+) -> Result<AppStatePayload, String> {
+    let repo = git2::Repository::discover(&path)
+        .map_err(|e| format!("not a git repository: {}", e.message()))?;
+    let root = repo
+        .workdir()
+        .ok_or("Open a working repository, not a bare remote")?
+        .to_path_buf();
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    let previous_workspace = state.ssh_workspace.take();
+    state.repo_path = Some(root.clone());
+    if let Some(holder) = app.try_state::<FileWatcherHolder>() {
+        if let Ok(watcher) = holder.watcher.lock() {
+            watcher.watch(&root.to_string_lossy());
+        }
+    }
+    let payload = build_payload(&state);
+    drop(state);
+    stop_ssh_workspace(previous_workspace);
+    Ok(payload)
 }
 
 /// Opens the OS folder picker; None when the user cancels.
 #[tauri::command]
 pub async fn pick_repository(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<Option<AppStatePayload>, String> {
     let picked = app
@@ -443,12 +505,15 @@ pub async fn pick_repository(
     let Some(path) = picked else {
         return Ok(None);
     };
-    open_repo_sync(&app, &state, &path.to_string()).map(Some)
+    let payload = open_repo_sync(&app, &state, &path.to_string())?;
+    notify_other_windows(&app, &webview);
+    Ok(Some(payload))
 }
 
 #[tauri::command]
 pub async fn close_repository(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<AppStatePayload, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
@@ -464,6 +529,7 @@ pub async fn close_repository(
     let payload = build_payload(&state);
     drop(state);
     stop_ssh_workspace(previous_workspace);
+    notify_other_windows(&app, &webview);
     Ok(payload)
 }
 
@@ -1428,7 +1494,7 @@ pub async fn list_worktree_directory(
 ) -> Result<Vec<String>, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     tauri::async_runtime::spawn_blocking(move || git_state::list_worktree_directory(&repo_path, &path))
         .await
@@ -1442,7 +1508,7 @@ pub async fn read_worktree_file(
 ) -> Result<git_state::WorktreeFileContent, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::read_worktree_file(&repo_path, &path)
 }
@@ -1454,7 +1520,7 @@ pub async fn read_binary_file(
 ) -> Result<git_state::BinaryFileContent, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::read_binary_file(&repo_path, &path)
 }
@@ -1476,7 +1542,7 @@ pub async fn write_worktree_file(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::write_worktree_file(&repo_path, &path, &content)
 }
@@ -1489,7 +1555,7 @@ pub async fn write_worktree_binary(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::write_worktree_binary(&repo_path, &path, &data)
 }
@@ -1503,7 +1569,7 @@ pub async fn write_worktree_binary_chunk(
 ) -> Result<u64, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::write_worktree_binary_chunk(&repo_path, &path, &data, append)
 }
@@ -1517,7 +1583,7 @@ pub async fn read_binary_chunk(
 ) -> Result<git_state::BinaryChunk, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::read_binary_chunk(&repo_path, &path, offset, length)
 }
@@ -1529,7 +1595,7 @@ pub async fn delete_worktree_file(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::delete_worktree_file(&repo_path, &path)
 }
@@ -1541,7 +1607,7 @@ pub async fn delete_worktree_folder(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, &path)?
     };
     git_state::delete_worktree_folder(&repo_path, &path)
 }
@@ -1554,7 +1620,7 @@ pub async fn rename_worktree_folder(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for_both(&state, &oldPath, &newPath)?
     };
     git_state::rename_worktree_folder(&repo_path, &oldPath, &newPath)
 }
@@ -1567,7 +1633,7 @@ pub async fn rename_worktree_file(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for_both(&state, &oldPath, &newPath)?
     };
     git_state::rename_worktree_file(&repo_path, &oldPath, &newPath)
 }
@@ -1580,7 +1646,7 @@ pub async fn copy_worktree_path(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for_both(&state, &oldPath, &newPath)?
     };
     git_state::copy_worktree_path(&repo_path, &oldPath, &newPath)
 }
@@ -3005,7 +3071,7 @@ pub async fn memory_list(
 ) -> Result<Vec<memory_vector::MemoryEntry>, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, ".pigry")?
     };
     memory_vector::memory_list(&repo_path, scope.as_deref())
 }
@@ -3018,7 +3084,7 @@ pub async fn memory_add(
 ) -> Result<memory_vector::MemoryEntry, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, ".pigry")?
     };
     memory_vector::memory_add(&repo_path, scope.as_deref(), &text)
 }
@@ -3031,7 +3097,7 @@ pub async fn memory_remove(
 ) -> Result<(), String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, ".pigry")?
     };
     memory_vector::memory_remove(&repo_path, scope.as_deref(), &id)
 }
@@ -3045,7 +3111,7 @@ pub async fn memory_search(
 ) -> Result<Vec<memory_vector::MemoryHit>, String> {
     let repo_path = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        repo_path_str(&state)?.to_path_buf()
+        repo_path_for(&state, ".pigry")?
     };
     memory_vector::memory_search(&repo_path, scope.as_deref(), &query, limit.unwrap_or(5))
 }

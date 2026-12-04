@@ -34,11 +34,14 @@ export function StatusBar({
   editorStatus,
   terminalOpen,
   onToggleTerminal,
+  onSwitchRepository,
   onDisconnectSsh,
 }: {
   editorStatus?: EditorStatusInfo | null;
   terminalOpen?: boolean;
   onToggleTerminal?: () => void;
+  /** Opens the repository picker so this tab can move to another workspace. */
+  onSwitchRepository?: () => void;
   onDisconnectSsh?: () => void;
 } = {}) {
   const { repository, state, refresh, busy, fetchRemote, pullRemote, pushRemote, notifications, clearNotifications } =
@@ -100,7 +103,16 @@ export function StatusBar({
         </button>
         {pickerOpen && <RefPicker onClose={() => setPickerOpen(false)} />}
       </div>
-      <span className="status-bar__path" title={displayPath}>{displayPath}</span>
+      <button
+        type="button"
+        className="status-bar__path"
+        aria-label={`Switch repository (current: ${displayPath})`}
+        title={`${displayPath} — click to switch repository`}
+        aria-haspopup="dialog"
+        onClick={() => onSwitchRepository?.()}
+      >
+        {displayPath}
+      </button>
       {ssh && (
         <button type="button" className="status-bar__net-button" title="Disconnect SSH workspace"
           aria-label="Disconnect SSH workspace" disabled={busy} onClick={onDisconnectSsh}>

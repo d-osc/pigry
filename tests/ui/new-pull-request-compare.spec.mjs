@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture, pickPullRequestRef } from './backend.mjs';
+import { installBackend, openFixture, pickPullRequestRef, showApp } from './backend.mjs';
 
 const COMPARISON = {
   baseOid: '1'.repeat(40), compareOid: '2'.repeat(40), baseOnly: 1, compareOnly: 2,
@@ -27,6 +27,7 @@ async function setup(page, { conflicts = null } = {}) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installBackend(page, { branchComparison: COMPARISON });
   await openFixture(page);
+  await showApp(page, 'Github');
   await page.evaluate((conflicts) => {
     const bridge = window.__TAURI_INTERNALS__;
     const invoke = bridge.invoke;
@@ -51,7 +52,7 @@ async function setup(page, { conflicts = null } = {}) {
   }, conflicts);
   await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: /^Pull requests$/ }) }).click();
   await page.getByRole('button', { name: 'New pull request' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Open a pull request' })).toBeVisible();
+  await expect(page.locator('.npr')).toBeVisible();
   await pickPullRequestRef(page, 'Compare branch', 'feat/command-menu');
   await expect(page.locator('.npr-compare__status')).toContainText('2 commits');
 }

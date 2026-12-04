@@ -3,7 +3,7 @@ import { useRequestGate } from '../../hooks/useRequestGate';
  * a selected entry (or the latest one) without leaving the screen. */
 import { useState } from 'react';
 import { ChatAwareDiffEditor } from '../../lib/ChatAwareDiffEditor';
-import { Archive, CheckCircle2, Eye } from 'lucide-react';
+import { CheckCircle2, Eye } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import {
   stashChanges,
@@ -124,10 +124,6 @@ export function StashesScreen() {
   return (
     <div className="stashes-screen">
       <section className="stashes__section stashes__header">
-        <h3 className="stashes__title">
-          <Archive size={14} strokeWidth={1.5} />
-          Stashes Code
-        </h3>
         <div className="stashes__create">
           <input
             type="text"

@@ -4,7 +4,6 @@ import {
   CircleDashed,
   ExternalLink,
   FileCode2,
-  GitBranch,
   Loader2,
   Package,
   Search,
@@ -630,9 +629,6 @@ export function SecurityScreen() {
   if (mode === 'browser') {
     return (
       <div className="screen security-screen">
-        <header className="screen-header">
-          <h1 className="screen-header__title">Security and quality</h1>
-        </header>
         <StatePanel
           tone="empty"
           icon={<ShieldCheck size={26} strokeWidth={1.25} />}
@@ -656,9 +652,6 @@ export function SecurityScreen() {
     const needsAdvancedSecurity = /Advanced Security must be enabled/i.test(firstError);
     return (
       <div className="screen security-screen">
-        <header className="screen-header">
-          <h1 className="screen-header__title">Security and quality</h1>
-        </header>
         <StatePanel
           tone={needsAdvancedSecurity ? 'empty' : 'error'}
           icon={
@@ -705,31 +698,6 @@ export function SecurityScreen() {
 
   return (
     <div className="screen security-screen">
-      <header className="screen-header">
-        <h1 className="screen-header__title">Security and quality</h1>
-        {everythingClean && (
-          <span className="security-screen__badge security-screen__badge--ok">All clear</span>
-        )}
-        <div className="security-screen__header-actions">
-          <button type="button" className="chip-button">
-            <GitBranch size={13} strokeWidth={1.25} />
-            {branch ?? 'no branch'}
-          </button>
-          <button
-            type="button"
-            className="chip-button"
-            onClick={() =>
-              repoBase
-                ? openInBrowser(`${repoBase}/settings/security_analysis`, 'the settings')
-                : notify('This working copy has no GitHub remote', 'error')
-            }
-          >
-            <Settings size={13} strokeWidth={1.25} />
-            Configure checks
-          </button>
-        </div>
-      </header>
-
       {allLoading ? (
         <HeaderSkeleton />
       ) : (
@@ -786,6 +754,23 @@ export function SecurityScreen() {
             {tabCount(key)}
           </button>
         ))}
+        <div className="screen-tools">
+          {everythingClean && (
+            <span className="security-screen__badge security-screen__badge--ok">All clear</span>
+          )}
+          <button
+            type="button"
+            className="chip-button"
+            onClick={() =>
+              repoBase
+                ? openInBrowser(`${repoBase}/settings/security_analysis`, 'the settings')
+                : notify('This working copy has no GitHub remote', 'error')
+            }
+          >
+            <Settings size={13} strokeWidth={1.25} />
+            Configure checks
+          </button>
+        </div>
       </div>
 
       <div className="screen-body security-screen__body">

@@ -15,16 +15,11 @@
   gap: 4px;
 }
 
-.rb__title {
-  margin: 0;
+/* What a rebase does to the current branch (the page has no title of its own). */
+.rb__branch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--fs-sm);
-  color: var(--text-primary);
-}
-
-.rb__branch {
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
@@ -160,7 +155,7 @@
 }
 
 .rb__row-main:hover .rb__summary {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Expanded commit detail — file changes of the clicked commit */
@@ -183,7 +178,7 @@
 
 .rb__detail-sha {
   font-family: var(--font-mono);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   margin-right: 8px;
 }
@@ -265,7 +260,7 @@
 }
 
 .rb__file-status--R {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .rb__file-path {
@@ -329,7 +324,7 @@
 
 .rb__view-mode button.is-active {
   background: var(--accent-tint-1, rgb(139 157 255 / 15%));
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .rb__row--drop .rb__oid,
@@ -438,7 +433,7 @@
 
 .rb__plan-btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .rb__hint {

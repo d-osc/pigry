@@ -1,10 +1,10 @@
 import { demoAppState, demoHistory, demoTree, demoFileContent, demoStats, demoCommitDetail } from '../../src/lib/demoWorkspace.ts';
 
 /** Test-only IPC boundary. No test hook or fake backend is shipped in the app. */
-export async function installBackend(page, { entries, incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0 } = {}) {
+export async function installBackend(page, { entries, extraRepos = [], incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0 } = {}) {
   const state = structuredClone(demoAppState);
   state.activePath = '/fixtures/workspace';
-  state.recent = [state.activePath];
+  state.recent = [state.activePath, ...extraRepos.map((repo) => repo.path)];
   state.repository.localPath = state.activePath;
   for (const branch of state.repository.branches) {
     branch.oid = demoHistory.commits.find(commit => commit.refs.includes(branch.name))?.oid ?? null;
@@ -17,8 +17,35 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
     state.repository.upstream = { name: 'origin/main', ahead: outgoing.length, behind };
   }
   const detail = demoCommitDetail(demoHistory.commits[0].oid);
-  await page.addInitScript(({ state, history, tree, content, stats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing }) => {
-    let opened = false;
+  // Context-wide: a detached tab opens a window of its own, which the
+  // browser preview stands in with a popup that must see the same backend.
+  await page.context().addInitScript(({ state, history, tree, extraRepos, content, stats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing }) => {
+    // The open repository is backend state, shared by every window.
+    const isOpen = () => localStorage.getItem('test:repository-open') === '1';
+    let activeRepoPath = state.activePath;
+    const repoMap = new Map(extraRepos.map((repo) => [repo.path, repo]));
+    const payloadFor = (path) => {
+      const target = path || state.activePath;
+      activeRepoPath = target;
+      const extra = repoMap.get(target);
+      if (!extra) return structuredClone(state);
+      return {
+        ...structuredClone(state),
+        activePath: extra.path,
+        repository: {
+          ...structuredClone(state.repository),
+          name: extra.name,
+          localPath: extra.path,
+          organization: extra.organization ?? '',
+        },
+      };
+    };
+    const userProfile = () => {
+      const login = localStorage.getItem('test:gh-login');
+      const username = login ? login.toLowerCase() : 'tester';
+      const storagePath = `/home/tester/.pigry/users/${username}`;
+      return { login, username, storagePath, workspacePath: `${storagePath}/workspace` };
+    };
     let sshConnection = null;
     let sshPath = null;
     let workspace = null;
@@ -43,6 +70,9 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
     const callbacks = new Map();
     const eventHandlers = new Map();
     let callbackId = 0;
+    // App-owned files (.pigry/…) written during the test are read back as written,
+    // so an application can reopen what it just saved.
+    const written = new Map();
     const control = { failures: {}, calls: [], settled: [], delay: {}, commitFails: false };
     control.emit = (event, payload) => {
       for (const id of eventHandlers.get(event) ?? []) {
@@ -94,19 +124,37 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
               repository: { ...state.repository, localPath: sshPath },
               sshWorkspace: { host: sshConnection.host, port: sshConnection.port, path: sshPath },
             };
+            localStorage.setItem('test:repository-open', '1');
             return workspace;
           }
           case 'cancel_ssh_workspace_start': return null;
           case 'close_repository':
             workspace = null;
-            opened = false;
+            localStorage.removeItem('test:repository-open');
             return { ...state, repository: null, activePath: null };
           case 'pty_kill': case 'pty_resize': case 'pty_write': return null;
-          case 'get_app_state': return workspace ?? (opened ? state : { ...state, repository: null, activePath: null });
+          case 'get_app_state': return workspace ?? (isOpen() ? payloadFor(activeRepoPath) : { ...state, repository: null, activePath: null });
           case 'get_launch_folder': return null;
-          case 'open_repository': case 'pick_repository': workspace = null; opened = true; return state;
+          case 'open_repository':
+            workspace = null;
+            localStorage.setItem('test:repository-open', '1');
+            return payloadFor(args.path);
+          case 'select_repository':
+            workspace = null;
+            return payloadFor(args.path);
+          case 'pick_repository': {
+            workspace = null;
+            localStorage.setItem('test:repository-open', '1');
+            const chosen = control.nextPickPath ?? state.activePath;
+            return payloadFor(chosen);
+          }
+          // Stands in for the native window of a detached tab: a browser tab
+          // booted with the same `?tab=` query.
+          case 'open_tab_window':
+            window.open(`${window.location.pathname}?tab=${args.payload}`, '_blank');
+            return 'tab-window';
           case 'plugin:updater|check': return null;
-          case 'refresh': return structuredClone(workspace ?? state);
+          case 'refresh': return structuredClone(workspace ?? payloadFor(activeRepoPath));
           case 'stage_paths':
             state.repository.files = state.repository.files.map(file => ({ ...file, id: `${file.path}:staged`, staged: true }));
             return structuredClone(state);
@@ -133,9 +181,16 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
             if (!args?.limit || branchHistory.commits.length <= args.limit) return branchHistory;
             return { ...branchHistory, total: branchHistory.commits.length, truncated: true, commits: branchHistory.commits.slice(0, args.limit) };
           case 'get_commit_detail': return { ...detail, oid: args.oid };
-          case 'get_file_tree': return tree;
-          case 'read_worktree_file': return { ...content, path: args.path };
+          case 'get_file_tree': {
+            const extra = repoMap.get(activeRepoPath);
+            return extra ? { ...tree, entries: extra.entries } : tree;
+          }
+          case 'read_worktree_file':
+            return written.has(args.path)
+              ? { content: written.get(args.path), path: args.path, binary: false, tooLarge: false, language: 'plaintext' }
+              : { ...content, path: args.path };
           case 'write_worktree_file':
+            if (String(args.path).startsWith('.pigry/')) written.set(args.path, args.content);
             if (state.repository.commitEdit) {
               state.repository.files = [{ ...changedFile, path: args.path, name: args.path.split('/').at(-1) }];
             }
@@ -145,6 +200,13 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
           case 'verify_commit_sig': return 'unsigned';
           case 'gh_auth_status': return { loggedIn: true, account: 'validation' };
           case 'gh_account_list': return [];
+          // The Pigry user: the gh login (test:gh-login in localStorage) names ~/.pigry/users/<username>.
+          case 'user_profile': return userProfile();
+          case 'ensure_user_workspace': {
+            const path = userProfile().workspacePath;
+            if (!repoMap.has(path)) repoMap.set(path, { path, name: 'workspace', entries: ['README.md'] });
+            return path;
+          }
           case 'gh_pr_list': return [{ number: 42, title: 'Private repository pull request', state: 'OPEN', draft: false, branch: 'feature', baseRef: 'main', author: 'validation', updatedAt: '2026-11-15T00:00:00Z', url: '', review: 'APPROVED', checksTotal: 1, checksOk: 1, comments: 0, labels: [] }];
           case 'gh_pr_detail': return { number: args.number, title: 'Private repository pull request', body: [
             `Reviewable private PR body ${args.number}`,
@@ -223,7 +285,7 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
             state.repository.upstream.behind = 0;
             return structuredClone(state);
           case 'pull_preview': return incomingCommits;
-          case 'compare_branches': return branchComparison;
+          case 'compare_branches': return branchComparison ?? { baseOid: '1'.repeat(40), compareOid: '2'.repeat(40), baseOnly: 0, compareOnly: 0, files: [] };
           case 'duplicate_commit_candidates':
             return branchHistory.commits.filter(row =>
               !row.isMerge && !(duplicateMatches[args.destinationBranch] ?? []).includes(row.oid)).map(row => row.oid);
@@ -278,7 +340,12 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
             return { summary: 'Pulled' };
           case 'read_file_at_commit':
             return { ...content, content: [incoming[0]?.oid, branchComparison?.compareOid].includes(args.oid) ? 'after\n' : 'before\n' };
+          case 'merge_preview': return { upToDate: true, commits: [], files: [] };
+          case 'merge_status': return { inProgress: false, conflicted: [] };
           case 'wiki_check': return { supported: false, hasWiki: false, url: '', cached: false };
+          // An empty period shows the screen's real empty state.
+          case 'get_insights': return { headBranch: 'main', nowSeconds: 1760000000, periodDays: args.days ?? 28, commits: 0, prevCommits: 0, contributors: 0, prevContributors: 0, additions: 0, deletions: 0, weekly: [], prevWeekly: [], days: [], people: [], recent: [], lineCommitsScanned: 0, lineCommitsTotal: 0 };
+          case 'gh_delivery_stats': case 'gh_traffic': throw 'gh not available in browser preview';
           case 'cli_detect': return { claude: false, codex: false };
           case 'detect_zcode_glm': return null;
           case 'validation_ready': return null;
@@ -286,11 +353,12 @@ export async function installBackend(page, { entries, incoming = [], branchCompa
         }
       },
     };
-  }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing });
+  }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, extraRepos, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing });
 }
 
 export async function openFixture(page) {
   await page.goto('/');
+  await page.locator('.home__app[data-app="editor"]').click();
   await page.locator('.home__recent-item').first().click();
 }
 
@@ -298,4 +366,20 @@ export async function pickPullRequestRef(page, label, name, query = name) {
   await page.locator('.npr-compare').getByRole('button', { name: label, exact: true }).click();
   await page.getByRole('combobox', { name: `Search ${label.toLowerCase()}` }).fill(query);
   await page.getByRole('listbox', { name: label, exact: true }).getByRole('option').filter({ hasText: name }).click();
+}
+
+/** The strip's tabs — the Editor's open files are `role="tab"` as well. */
+export const stripTabs = (page) => page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab');
+
+/** Brings a tab of application `app` to the front. */
+/** "Open your workspace" in the tab in front: keeps the repository already open (the first recent one). */
+export async function pickWorkspace(page) {
+  await page.locator('.tab-pane:not(.tab-pane--hidden) .home__recent-item').first().click();
+  await page.locator('.tab-pane:not(.tab-pane--hidden) .workspace-picker').waitFor({ state: 'detached' });
+  // The application mounts once the tab's repository has loaded, with its status bar.
+  await page.locator('.tab-pane:not(.tab-pane--hidden) .status-bar').waitFor();
+}
+
+export async function showApp(page, app) {
+  await stripTabs(page).and(page.getByRole('tab', { name: new RegExp(`${app}$`) })).first().click();
 }

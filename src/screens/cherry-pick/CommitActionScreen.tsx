@@ -201,11 +201,10 @@ export function CommitActionScreen({ config }: { config: CommitActionConfig }) {
   return (
     <div className="cherry-screen">
       <section className="cherry__header">
-        <h3 className="cherry__title">
-          <Icon size={14} strokeWidth={1.5} />
-          {config.title}
-        </h3>
-        <span className="cherry__branch">{config.subtitle(currentBranch || 'the current branch')}</span>
+        <span className="cherry__branch">
+          <Icon size={13} strokeWidth={1.5} />
+          {config.subtitle(currentBranch || 'the current branch')}
+        </span>
       </section>
 
       {conflicted !== null && (

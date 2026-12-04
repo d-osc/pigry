@@ -35,6 +35,23 @@ pub fn reposition_all(app: &tauri::AppHandle) {
     }
 }
 
+/// Re-applies the stored child-webview bounds while `window` is being
+/// dragged, throttled to ~30 fps. Attach it to every window that can host
+/// panel webviews.
+pub fn keep_webviews_attached(window: &tauri::Window) {
+    let handle = window.app_handle().clone();
+    let last_move = std::sync::Mutex::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Moved(_) = event {
+            let mut last = last_move.lock().expect("drag throttle poisoned");
+            if last.elapsed() >= std::time::Duration::from_millis(33) {
+                *last = std::time::Instant::now();
+                reposition_all(&handle);
+            }
+        }
+    });
+}
+
 /// In-page context menu for panel webviews — the menu is built INSIDE the
 /// page (same native layer as the site, so nothing can paint over it).
 /// Reload / Copy page URL run in-page; Open in new tab / Inspect need the

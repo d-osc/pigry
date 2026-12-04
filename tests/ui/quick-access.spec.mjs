@@ -47,7 +47,7 @@ test('menus from Workspace and Extensions are pinned with the pin button, opened
 
   // opening from Quick access goes to the menu
   await quick(page).getByRole('button', { name: 'Drawing', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Drawing', exact: true }).first()).toBeVisible();
+  await expect(page.locator('.drw')).toBeVisible();
   await expect(quick(page).locator('.nav-item--active')).toHaveText('Drawing');
 
   // unpin from Quick access itself
