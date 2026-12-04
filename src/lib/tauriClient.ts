@@ -79,6 +79,19 @@ export async function openRepository(path: string): Promise<AppStatePayload> {
   return invoke('open_repository', { path });
 }
 
+let repoSyncChain: Promise<unknown> = Promise.resolve();
+
+/** Switches the active backend repository context when changing between tabs
+ * that hold different folders. Serialized so rapid tab switches always settle
+ * on the final active tab's folder in order. */
+export function selectRepository(path: string): Promise<AppStatePayload> {
+  if (!isTauri()) return Promise.resolve(demoAppState);
+  const run = async () => invoke<AppStatePayload>('select_repository', { path });
+  const next = repoSyncChain.then(run, run);
+  repoSyncChain = next.catch(() => {});
+  return next;
+}
+
 export async function openSshWorkspace(id: number): Promise<AppStatePayload> {
   return invoke('open_ssh_workspace', { id });
 }

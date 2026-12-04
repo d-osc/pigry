@@ -18,6 +18,7 @@ import {
   GitPullRequest,
   LayoutGrid,
   Network,
+  Settings,
   ShieldCheck,
   Tag,
   BookOpen,
@@ -44,6 +45,10 @@ import {
   Store,
 } from 'lucide-react';
 
+/** Every screen the shell can show. `explorer` is the Editor application,
+ * `app-settings` is the Settings application, each `group: 'extension'` menu
+ * (plus `extensions`) is an Application on the new-tab page, and the Git /
+ * GitHub menus live inside the Github application (see tabs/applications.ts). */
 export type NavId =
   | 'explorer'
   | 'diagram'
@@ -93,10 +98,10 @@ export type NavId =
 /** Workspace menus: each one has its own agents, guide and default screen. */
 export type WorkspaceNavId = Exclude<NavId, 'app-settings' | 'extensions'>;
 
-/** The side bar's Extensions group heading. */
+/** The Extensions group heading. */
 export const EXTENSIONS_GROUP_LABEL = 'Extensions';
 
-/** The Extension Store menu, first item of the Extensions group. It is not a workspace menu: it is where packs are found. */
+/** The Extension Store application, where extension packs are found and managed. */
 export const extensionsNav = { id: 'extensions' as const, label: 'Extension Store', icon: Store };
 
 /** Menus that have a guide behind the info button. */
@@ -108,7 +113,7 @@ export interface NavItem {
   icon: LucideIcon;
   /** Badge count; undefined = no badge */
   badge?: number;
-  /** 'extension': a built-in extension. Its menu is listed in the side bar's Extensions group and can be switched off. */
+  /** 'extension': a built-in extension shown as an Application on the new-tab page (can be switched off). */
   group?: 'extension';
 }
 
@@ -156,3 +161,9 @@ export const workspaceNav: NavItem[] = [
   { id: 'wiki', label: 'Wiki', icon: BookOpen },
   { id: 'insights', label: 'Insights', icon: Activity },
 ];
+
+export const navIcons: Record<NavId, LucideIcon> = {
+  ...(Object.fromEntries(workspaceNav.map((item) => [item.id, item.icon])) as Record<WorkspaceNavId, LucideIcon>),
+  extensions: extensionsNav.icon,
+  'app-settings': Settings,
+};

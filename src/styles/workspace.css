@@ -38,13 +38,6 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .explorer-ai__card { border-radius: 10px; }
 .explorer-ai__input { border-radius: 10px; }
 
-/* Copilot: give the conversation room, without stretching text edge to edge */
-.agent-screen__body { margin-top: 18px; border-top: 1px solid var(--border); }
-.agent-screen__body .explorer-ai { background: var(--bg-workspace); }
-.agent-screen__body .explorer-ai__body { padding: 24px clamp(16px, 4vw, 64px); }
-.agent-screen__body .explorer-ai__footer { padding: 16px clamp(16px, 4vw, 64px); background: var(--bg-panel); }
-.agent-screen__scope { background: var(--accent-tint-1); color: var(--accent); border-radius: 999px; padding: 4px 10px; }
-
 /* Working changes and history: keep diff/graph geometry intact */
 .working-changes__header, .commit-history__header { padding: 22px 24px 18px; gap: 16px; border-bottom: 1px solid var(--border); }
 .working-changes__title-row, .working-changes__context-row, .commit-history__title-row,

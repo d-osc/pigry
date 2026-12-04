@@ -13,9 +13,9 @@ import {
 import { listen } from '@tauri-apps/api/event';
 import * as client from '../lib/tauriClient';
 import { useToasts, type Toast } from '../app/Toast';
+import type { AppStatePayload, RebaseStep } from '../types/repository';
 
 let notificationSeq = 0;
-import type { AppStatePayload, RebaseStep } from '../types/repository';
 
 export type BackendMode = 'tauri' | 'browser';
 
@@ -25,6 +25,21 @@ export interface NotificationItem {
   message: string;
   type: Toast['type'];
   time: number;
+}
+
+/** Per-tab repository isolation: each Editor or Github tab owns its own
+ * folder path and state rather than sharing one workspace across all tabs. */
+export interface TabRepoScope {
+  /** True while this tab is the visible tab of the window. */
+  active: boolean;
+  /** Repository folder (or ssh:// URI) owned by this tab, or null if not picked yet. */
+  repoPath: string | null;
+  /** Initial payload when already fetched (avoids an extra round-trip on mount). */
+  seedPayload?: AppStatePayload | null;
+  /** Called whenever this tab opens, switches, refreshes or closes its repository. */
+  onRepoChange: (path: string | null, payload: AppStatePayload | null) => void;
+  /** Routes toasts into the shell's single ToastContainer. */
+  notify: (message: string, type?: Toast['type']) => void;
 }
 
 export interface RepositoryContextValue {
@@ -39,6 +54,8 @@ export interface RepositoryContextValue {
   notifications: NotificationItem[];
   clearNotifications: () => void;
   repository: NonNullable<AppStatePayload['repository']> | null;
+  /** Mirrors an active tab's payload into the outer shell context (for Copilot / palette). */
+  syncState: (payload: AppStatePayload) => void;
   openRepository: (path: string) => Promise<boolean | void>;
   openSshWorkspace: (id: number, isCurrent: () => boolean) => Promise<boolean>;
   closeRepository: () => Promise<boolean>;
@@ -105,55 +122,173 @@ export interface RepositoryContextValue {
 
 const RepositoryContext = createContext<RepositoryContextValue | null>(null);
 
-export function RepositoryProvider({ children }: { children: ReactNode }) {
+export function RepositoryProvider({
+  children,
+  tabScope,
+}: {
+  children: ReactNode;
+  tabScope?: TabRepoScope;
+}) {
+  const isScoped = tabScope !== undefined;
+  const scopeActive = tabScope?.active ?? true;
+  const scopeRepoPath = tabScope?.repoPath ?? null;
+
   const stateGate = useRequestGate();
   const operationInFlight = useRef(false);
   const queuedWatcherRefresh = useRef(false);
   const [mode] = useState<BackendMode>(() =>
     client.isTauri() ? 'tauri' : 'browser',
   );
-  const [state, setState] = useState<AppStatePayload | null>(null);
+  const [state, setState] = useState<AppStatePayload | null>(() => {
+    if (tabScope?.seedPayload && tabScope.seedPayload.activePath === tabScope.repoPath) {
+      return tabScope.seedPayload;
+    }
+    return null;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [netSummary, setNetSummary] = useState<string | null>(null);
   const { toasts, push } = useToasts();
+
+  const onRepoChangeRef = useRef(tabScope?.onRepoChange);
+  const scopeNotifyRef = useRef(tabScope?.notify);
+  const scopeActiveRef = useRef(scopeActive);
+  const scopeRepoPathRef = useRef(scopeRepoPath);
+  // Tracks a path we just opened while active so the activation effect does not
+  // fire a duplicate `select_repository` call on the immediately following render.
+  const justOpenedPathRef = useRef<string | null>(null);
+  useEffect(() => {
+    onRepoChangeRef.current = tabScope?.onRepoChange;
+    scopeNotifyRef.current = tabScope?.notify;
+    scopeActiveRef.current = scopeActive;
+    scopeRepoPathRef.current = scopeRepoPath;
+  });
+
   // Toasts vanish after 3.5s — keep a log for the status-bar bell.
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const notifyAndLog = useCallback((message: string, type: Toast['type'] = 'success') => {
-    push(message, type);
-    setNotifications((prev) =>
-      [{ id: ++notificationSeq, message, type, time: Date.now() }, ...prev].slice(0, 20),
-    );
-  }, [push]);
+  const notifyAndLog = useCallback(
+    (message: string, type: Toast['type'] = 'success') => {
+      if (scopeNotifyRef.current) scopeNotifyRef.current(message, type);
+      else push(message, type);
+      setNotifications((prev) =>
+        [{ id: ++notificationSeq, message, type, time: Date.now() }, ...prev].slice(0, 20),
+      );
+    },
+    [push],
+  );
   const clearNotifications = useCallback(() => setNotifications([]), []);
+  const syncState = useCallback((payload: AppStatePayload) => {
+    setState(payload);
+  }, []);
 
+  // Outer (unscoped) provider startup: reads initial app state and CLI launch folder.
   useEffect(() => {
-    // In a plain browser getAppState resolves with the design demo fixture.
+    if (isScoped) return;
     const current = stateGate.begin();
-    client.getAppState().then(async (payload) => {
-      try {
-        const folder = await client.getLaunchFolder();
-        if (!current()) return;
-        const opened = folder ? await client.openRepository(folder) : payload;
-        if (current()) setState(opened);
-      } catch (e: unknown) {
-        if (current()) { setState(payload); setError(String(e)); }
-      }
-    })
-      .catch((e: unknown) => { if (current()) setError(String(e)); });
+    client
+      .getAppState()
+      .then(async (payload) => {
+        try {
+          const folder = await client.getLaunchFolder();
+          if (!current()) return;
+          const opened = folder ? await client.openRepository(folder) : payload;
+          if (current()) setState(opened);
+        } catch (e: unknown) {
+          if (current()) {
+            setState(payload);
+            setError(String(e));
+          }
+        }
+      })
+      .catch((e: unknown) => {
+        if (current()) setError(String(e));
+      });
     return () => stateGate.invalidate();
-  }, [mode, stateGate]);
+  }, [isScoped, mode, stateGate]);
+
+  // Scoped (per-tab) provider activation:
+  // - When this tab has no repoPath yet, loads only the `recent` list for WorkspacePicker.
+  // - When this tab becomes active with a local repoPath, points the backend at THIS
+  //   tab's folder and refreshes THIS tab's state without touching any other tab.
+  useEffect(() => {
+    if (!isScoped || !scopeActive) return;
+    if (scopeRepoPath === null) {
+      const current = stateGate.begin();
+      client
+        .getAppState()
+        .then((payload) => {
+          if (current()) setState({ activePath: null, recent: payload.recent, repository: null });
+        })
+        .catch(() => {
+          // keep picker usable even if initial recent fetch fails
+        });
+      return () => stateGate.invalidate();
+    }
+    if (justOpenedPathRef.current === scopeRepoPath) {
+      justOpenedPathRef.current = null;
+      return;
+    }
+    if (scopeRepoPath.startsWith('ssh://')) {
+      return;
+    }
+    const current = stateGate.begin();
+    client
+      .selectRepository(scopeRepoPath)
+      .then((payload) => {
+        if (!current()) return;
+        setState(payload);
+        setError(null);
+        onRepoChangeRef.current?.(payload.activePath, payload);
+      })
+      .catch((e: unknown) => {
+        if (current()) setError(String(e));
+      });
+    return () => stateGate.invalidate();
+  }, [isScoped, scopeActive, scopeRepoPath, stateGate]);
+
+  // Focusing a window with an active local tab re-syncs the backend to that
+  // window's folder (e.g. when switching between detached windows on different repos).
+  useEffect(() => {
+    if (!isScoped || !scopeActive || !scopeRepoPath || scopeRepoPath.startsWith('ssh://')) return;
+    const onFocus = () => {
+      if (operationInFlight.current) return;
+      const current = stateGate.begin();
+      client
+        .selectRepository(scopeRepoPath)
+        .then((payload) => {
+          if (!current()) return;
+          setState(payload);
+          onRepoChangeRef.current?.(payload.activePath, payload);
+        })
+        .catch(() => {
+          // ignore transient focus refresh error
+        });
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [isScoped, scopeActive, scopeRepoPath, stateGate]);
 
   const refreshFromWatcher = useCallback(() => {
+    if (isScoped && (!scopeActiveRef.current || !scopeRepoPathRef.current)) return;
     if (operationInFlight.current) {
       queuedWatcherRefresh.current = true;
       return;
     }
     queuedWatcherRefresh.current = false;
     const current = stateGate.begin();
-    client.refresh().then((payload) => { if (current()) setState(payload); })
-      .catch((e: unknown) => { if (current()) setError(String(e)); });
-  }, [stateGate]);
+    client
+      .refresh()
+      .then((payload) => {
+        if (!current()) return;
+        // Ignore a watcher tick whose backend path belongs to another tab.
+        if (isScoped && scopeRepoPathRef.current && payload.activePath !== scopeRepoPathRef.current) return;
+        setState(payload);
+        if (isScoped) onRepoChangeRef.current?.(payload.activePath, payload);
+      })
+      .catch((e: unknown) => {
+        if (current()) setError(String(e));
+      });
+  }, [isScoped, stateGate]);
 
   // Apply changes that arrived while a repository operation was running.
   useEffect(() => {
@@ -163,16 +298,59 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
   // Auto-refresh when the file watcher detects external changes.
   useEffect(() => {
     if (mode !== 'tauri') return;
+    if (isScoped && (!scopeActive || !scopeRepoPath)) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
     listen('repo-changed', refreshFromWatcher)
-      .then((off) => { if (disposed) off(); else unlisten = off; })
-      .catch((e: unknown) => { if (!disposed) setError(String(e)); });
-    return () => { disposed = true; unlisten?.(); };
-  }, [mode, refreshFromWatcher]);
+      .then((off) => {
+        if (disposed) off();
+        else unlisten = off;
+      })
+      .catch((e: unknown) => {
+        if (!disposed) setError(String(e));
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [isScoped, scopeActive, scopeRepoPath, mode, refreshFromWatcher]);
+
+  // Outer shell only: stay aware of external repo switches when no scoped tab is overriding.
+  useEffect(() => {
+    if (mode !== 'tauri' || isScoped) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    listen('repo-switched', () => {
+      const current = stateGate.begin();
+      client
+        .refresh()
+        .then((payload) => {
+          if (current()) setState(payload);
+        })
+        .catch((e: unknown) => {
+          if (current()) setError(String(e));
+        });
+    })
+      .then((off) => {
+        if (disposed) off();
+        else unlisten = off;
+      })
+      .catch((e: unknown) => {
+        if (!disposed) setError(String(e));
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [isScoped, mode, stateGate]);
 
   const run = useCallback(
-    async <T,>(action: () => Promise<T>, extract: (result: T) => AppStatePayload | null, successMsg?: string) => {
+    async <T,>(
+      action: () => Promise<T>,
+      extract: (result: T) => AppStatePayload | null,
+      successMsg?: string,
+      notifyTabRepo = false,
+    ) => {
       if (operationInFlight.current) {
         notifyAndLog('Another repository operation is still running. Please wait.', 'error');
         return false;
@@ -184,7 +362,17 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
       try {
         const result = await action();
         const payload = extract(result);
-        if (payload) setState(payload);
+        if (payload) {
+          setState(payload);
+          if (isScoped) {
+            if (notifyTabRepo) {
+              justOpenedPathRef.current = payload.activePath;
+              onRepoChangeRef.current?.(payload.activePath, payload);
+            } else if (scopeActiveRef.current) {
+              onRepoChangeRef.current?.(scopeRepoPathRef.current, payload);
+            }
+          }
+        }
         if (successMsg && payload) notifyAndLog(successMsg, 'success');
         return true;
       } catch (e) {
@@ -197,7 +385,7 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [notifyAndLog, stateGate],
+    [isScoped, notifyAndLog, stateGate],
   );
 
   const runNet = useCallback(
@@ -215,6 +403,9 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
         ok = true;
         const payload = await client.refresh();
         setState(payload);
+        if (isScoped && scopeActiveRef.current) {
+          onRepoChangeRef.current?.(scopeRepoPathRef.current, payload);
+        }
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         setError(message);
@@ -225,7 +416,7 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
       }
       return ok;
     },
-    [notifyAndLog, stateGate],
+    [isScoped, notifyAndLog, stateGate],
   );
 
   const runUnpushed = useCallback(
@@ -252,19 +443,36 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
       notifications,
       clearNotifications,
       repository: state?.repository ?? null,
-      openRepository: (path) => run(() => client.openRepository(path), (p) => p, 'Repository opened'),
-      openSshWorkspace: (id, isCurrent) => run(async () => {
-        try {
-          return await client.openSshWorkspace(id);
-        } catch (error) {
-          if (isCurrent()) throw error;
-          return null;
-        }
-      }, (payload) => payload, 'Server workspace opened'),
-      closeRepository: () => run(() => client.closeRepository(), (payload) => payload),
+      syncState,
+      openRepository: (path) => run(() => client.openRepository(path), (p) => p, 'Repository opened', true),
+      openSshWorkspace: (id, isCurrent) =>
+        run(
+          async () => {
+            try {
+              return await client.openSshWorkspace(id);
+            } catch (error) {
+              if (isCurrent()) throw error;
+              return null;
+            }
+          },
+          (payload) => payload,
+          'Server workspace opened',
+          true,
+        ),
+      closeRepository: () => run(() => client.closeRepository(), (payload) => payload, undefined, true),
       pickRepository: async () => {
-        if (!client.isTauri()) return;
-        await run(() => client.pickRepository(), (p) => p, 'Repository opened');
+        if (!client.isTauri()) return false;
+        let picked = false;
+        const ok = await run(
+          () => client.pickRepository(),
+          (p) => {
+            picked = p !== null;
+            return p;
+          },
+          'Repository opened',
+          true,
+        );
+        return ok && picked;
       },
       refresh: () => run(() => client.refresh(), (p) => p),
       stage: (paths) =>
@@ -289,7 +497,7 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
           (p) => p,
           side === 'staged' ? 'Selected lines unstaged' : 'Selected lines staged',
         ),
-      cloneRepo: (url, target) => run(() => client.cloneRepo(url, target), (p) => p, 'Repository cloned'),
+      cloneRepo: (url, target) => run(() => client.cloneRepo(url, target), (p) => p, 'Repository cloned', true),
       rebaseOnto: (base) => run(() => client.rebaseOnto(base), (p) => p, `Rebased onto ${base}`),
       interactiveRebase: (base, steps) =>
         run(
@@ -346,7 +554,7 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
       dropUnpushed: (headOid, oid) => runUnpushed(() => client.dropUnpushedCommit(headOid, oid)),
       redoUnpushed: (headOid, restore) => runUnpushed(() => client.redoUnpushedChange(headOid, restore)),
     }),
-    [mode, state, busy, error, netSummary, toasts, run, runNet, runUnpushed, notifyAndLog, notifications, clearNotifications],
+    [mode, state, busy, error, netSummary, toasts, run, runNet, runUnpushed, notifyAndLog, notifications, clearNotifications, syncState],
   );
 
   return <RepositoryContext.Provider value={value}>{children}</RepositoryContext.Provider>;
@@ -355,7 +563,7 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
 export function useRepository(): RepositoryContextValue {
   const context = useContext(RepositoryContext);
   if (!context) {
-    throw new Error('useRepository must be used inside <RepositoryProvider>');
+    throw new Error('useRepository must be used within a RepositoryProvider');
   }
   return context;
 }

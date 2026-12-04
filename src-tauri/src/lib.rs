@@ -70,6 +70,7 @@ pub mod pty_bash;
 mod watcher;
 mod wiki;
 mod launch;
+mod tabs;
 
 use std::sync::Mutex;
 
@@ -137,21 +138,9 @@ pub fn run() {
             });
 
             // Interactive window drag: WebView2 child webviews track a moving
-            // window late, so they visibly trail behind. Re-apply their stored
-            // bounds on every Moved event (throttled to ~30 fps).
-            let handle = app.handle().clone();
+            // window late, so they visibly trail behind (see browser.rs).
             let main_window = app.get_window("main").ok_or("main window not found")?;
-            let last_move = std::sync::Mutex::new(std::time::Instant::now()
-                - std::time::Duration::from_secs(1));
-            main_window.on_window_event(move |event| {
-                if let tauri::WindowEvent::Moved(_) = event {
-                    let mut last = last_move.lock().expect("drag throttle poisoned");
-                    if last.elapsed() >= std::time::Duration::from_millis(33) {
-                        *last = std::time::Instant::now();
-                        browser::reposition_all(&handle);
-                    }
-                }
-            });
+            browser::keep_webviews_attached(&main_window);
             Ok(())
         })
         .invoke_handler(with_ssh_routing(tauri::generate_handler![
@@ -160,6 +149,7 @@ pub fn run() {
             launch::install_launch_command,
             validation_ready,
             commands::open_repository,
+            commands::select_repository,
             commands::open_ssh_workspace,
             commands::cancel_ssh_workspace_start,
             commands::pick_repository,
@@ -240,6 +230,7 @@ pub fn run() {
             browser::browser_url,
             commands::browser_cdp,
             browser::browser_prune,
+            tabs::open_tab_window,
             commands::gh_code_scanning_alerts,
             commands::gh_code_alert_dismiss,
             commands::gh_dependabot_alerts,

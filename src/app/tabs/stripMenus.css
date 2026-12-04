@@ -1,0 +1,183 @@
+/* Dropdowns of the tab strip: account menu and the title-bar menu.
+   The strip is its own stacking layer above the content. */
+
+.profile-wrap {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+}
+
+/* ---- Account button + menu (sign in / settings / sign out) ---- */
+.profile-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--tabstrip-fg);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.profile-button:hover,
+.profile-button--open {
+  color: var(--text-primary);
+  background: var(--strip-chip-hover);
+}
+
+.profile-button__img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--tabstrip-bg);
+}
+
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: -6px;
+  min-width: 240px;
+  padding: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 40;
+  color: var(--text-secondary);
+}
+
+.profile-menu__account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+}
+
+.profile-menu__avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent-tint-2);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.profile-menu__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile-menu__who strong {
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+}
+
+.profile-menu__who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.profile-menu__sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}
+
+.profile-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-md);
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.profile-menu__item:hover {
+  background: var(--accent-tint-1);
+  color: var(--text-primary);
+}
+
+.profile-menu__label {
+  margin: 6px 8px 4px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.profile-menu__avatar--img {
+  border: 1px solid var(--border-strong);
+}
+
+.profile-menu__item-img {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* ---- Title-bar menu (right-click on the strip) ---- */
+.title-menu {
+  position: fixed;
+  min-width: 200px;
+  padding: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 60;
+}
+
+.title-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.title-menu__item:hover {
+  background: var(--accent-tint-1);
+  color: var(--text-primary);
+}
+
+.title-menu__item--danger:hover {
+  background: var(--red-tint);
+  color: var(--red);
+}
+
+.title-menu__sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}

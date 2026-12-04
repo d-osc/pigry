@@ -305,7 +305,7 @@ export function CommandPalette({
           { row: { id: 'go-offset', title: 'Go to Offset', hint: '::', enabled: true, run: () => setQuery('::'), keepOpen: true }, match: { indices: [], score: 0 } },
           { row: { id: 'sym-editor', title: 'Go to Symbol in Editor', hint: 'Ctrl Shift O', enabled: true, run: () => setQuery('@'), keepOpen: true }, match: { indices: [], score: 0 } },
           { row: { id: 'sym-category', title: 'Go to Symbol in Editor by Category', hint: 'Ctrl Shift O', enabled: true, run: () => setQuery('@:'), keepOpen: true }, match: { indices: [], score: 0 } },
-          { row: { id: 'sym-workspace', title: 'Go to Symbol in Workspace', hint: 'Ctrl T', enabled: true, run: () => setQuery('#'), keepOpen: true }, match: { indices: [], score: 0 } },
+          { row: { id: 'sym-workspace', title: 'Go to Symbol in Workspace', hint: 'Ctrl Shift T', enabled: true, run: () => setQuery('#'), keepOpen: true }, match: { indices: [], score: 0 } },
           { row: { id: 'search-text', title: 'Search for Text', hint: '%', enabled: true, run: () => setQuery('%'), keepOpen: true }, match: { indices: [], score: 0 } },
           { row: { id: 'go-commands', title: 'Show and Run Commands', hint: 'Ctrl Shift P', enabled: true, run: () => setQuery('>'), keepOpen: true }, match: { indices: [], score: 0 } },
         ];

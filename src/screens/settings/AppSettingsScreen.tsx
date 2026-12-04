@@ -566,19 +566,19 @@ export function AppSettingsScreen({
             <section className="app-settings__section">
               <h2>Appearance</h2>
 
-              {rowMatch('default screen', 'startup shown when the app launches') && (
+              {rowMatch('start tab default screen startup launch first repository') && (
                 <div className="app-settings__row">
-                  <strong>Default screen</strong>
-                  <span>Shown when the app launches.</span>
+                  <strong>Start tab</strong>
+                  <span>The tab in front when a repository opens for the first time.</span>
                   <select
                     className="app-settings__control"
                     value={defaultScreen}
                     onChange={(event) => setDefaultScreen(event.target.value as DefaultScreen)}
-                    aria-label="Default screen"
+                    aria-label="Start tab"
                   >
-                    <option value="explorer">Explorer</option>
-                    <option value="commit-graph">Commit graph</option>
-                    <option value="working-changes">Working changes</option>
+                    <option value="explorer">Editor</option>
+                    <option value="commit-graph">Github: Commit graph</option>
+                    <option value="working-changes">Github: Working changes</option>
                   </select>
                 </div>
               )}

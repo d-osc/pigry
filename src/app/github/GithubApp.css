@@ -1,0 +1,23 @@
+/* The Github application: its side bar and, to the right, the screen the
+   tab is on. */
+
+.github-app {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.github-app__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.github-app__unknown {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+}

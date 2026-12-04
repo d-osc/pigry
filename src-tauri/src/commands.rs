@@ -412,6 +412,17 @@ pub(crate) fn stop_active_ssh_workspace(app: &tauri::AppHandle) {
     stop_ssh_workspace(previous);
 }
 
+/// Detached tab windows still show the previously opened repository while
+/// the shared backend state now points elsewhere — tell every window except
+/// the caller to reload.
+fn notify_other_windows(app: &tauri::AppHandle, caller: &tauri::Webview) {
+    for (_, webview) in app.webviews() {
+        if webview.label() != caller.label() {
+            let _ = webview.emit("repo-switched", ());
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn get_app_state(
     state: State<'_, Mutex<AppState>>,
@@ -423,16 +434,49 @@ pub async fn get_app_state(
 #[tauri::command]
 pub async fn open_repository(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, Mutex<AppState>>,
     path: String,
 ) -> Result<AppStatePayload, String> {
-    open_repo_sync(&app, &state, &path)
+    let payload = open_repo_sync(&app, &state, &path)?;
+    notify_other_windows(&app, &webview);
+    Ok(payload)
+}
+
+/// Switches the active backend repository when moving between tabs or windows
+/// that hold different folders. Unlike `open_repository`, it does not broadcast
+/// `repo-switched` to overwrite other tabs/windows or rewrite `config.active`.
+#[tauri::command]
+pub async fn select_repository(
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    path: String,
+) -> Result<AppStatePayload, String> {
+    let repo = git2::Repository::discover(&path)
+        .map_err(|e| format!("not a git repository: {}", e.message()))?;
+    let root = repo
+        .workdir()
+        .ok_or("Open a working repository, not a bare remote")?
+        .to_path_buf();
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    let previous_workspace = state.ssh_workspace.take();
+    state.repo_path = Some(root.clone());
+    if let Some(holder) = app.try_state::<FileWatcherHolder>() {
+        if let Ok(watcher) = holder.watcher.lock() {
+            watcher.watch(&root.to_string_lossy());
+        }
+    }
+    let payload = build_payload(&state);
+    drop(state);
+    stop_ssh_workspace(previous_workspace);
+    Ok(payload)
 }
 
 /// Opens the OS folder picker; None when the user cancels.
 #[tauri::command]
 pub async fn pick_repository(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<Option<AppStatePayload>, String> {
     let picked = app
@@ -443,12 +487,15 @@ pub async fn pick_repository(
     let Some(path) = picked else {
         return Ok(None);
     };
-    open_repo_sync(&app, &state, &path.to_string()).map(Some)
+    let payload = open_repo_sync(&app, &state, &path.to_string())?;
+    notify_other_windows(&app, &webview);
+    Ok(Some(payload))
 }
 
 #[tauri::command]
 pub async fn close_repository(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<AppStatePayload, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
@@ -464,6 +511,7 @@ pub async fn close_repository(
     let payload = build_payload(&state);
     drop(state);
     stop_ssh_workspace(previous_workspace);
+    notify_other_windows(&app, &webview);
     Ok(payload)
 }
 

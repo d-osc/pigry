@@ -1,6 +1,5 @@
 // Keep CSS order stable across lazy navigation. Heavy screen JavaScript stays deferred.
 import '../screens/actions/ActionsScreen.css';
-import '../screens/ai-agent/AiAgentScreen.css';
 import '../screens/branches/BranchesScreen.css';
 import '../screens/cherry-pick/CherryPickScreen.css';
 import '../screens/commit-graph/CommitDetailPanel.css';
@@ -35,7 +34,6 @@ import '../screens/home/HomeScreen.css';
 import '../screens/insights/InsightsScreen.css';
 import '../screens/issues/IssuesScreen.css';
 import '../screens/merge-branch/MergeBranchScreen.css';
-import '../screens/PlaceholderScreen.css';
 import '../screens/projects/ProjectsScreen.css';
 import '../screens/pull-requests/PrDiffDialog.css';
 import '../screens/pull-requests/PullRequestsScreen.css';

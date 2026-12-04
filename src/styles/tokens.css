@@ -72,10 +72,23 @@
   --radius-pill: 999px;
 
   /* ---- Layout constants ---- */
-  --titlebar-height: 56px;
   --sidebar-width: 224px;
   --statusbar-height: 28px;
   --file-list-width: 360px;
+  --tabstrip-height: 40px;
+
+  /* ---- Tab strip (browser-style) ---- */
+  --tabstrip-bg: #05070a;
+  --tabstrip-fg: #9198a1;
+  --tab-hover: rgb(255 255 255 / 8%);
+  --tab-drag-bg: #21262d;
+  --tab-close-hover: rgb(255 255 255 / 14%);
+  --tab-active-bg: #0d1117;
+  --strip-chip-hover: rgb(255 255 255 / 10%);
+  --strip-pill-bg: #21262d;
+  --strip-pill-hover: #30363d;
+  --strip-pill-fg: #e6edf3;
+  --strip-pill-shadow: none;
 
   /* ---- Sidebar accents (per-branch lane colors, cycled) ---- */
   --lane-1: #70ddd2; /* accent teal */
@@ -150,4 +163,17 @@
   --lane-3: #16648e;
   --lane-4: #80530d;
   --nav-active-bg: #e1f4f0;
+
+  /* ---- Tab strip (browser-style) ---- */
+  --tabstrip-bg: #dee1e6;
+  --tabstrip-fg: #444746;
+  --tab-hover: rgb(0 0 0 / 7%);
+  --tab-drag-bg: #ffffff;
+  --tab-close-hover: rgb(0 0 0 / 10%);
+  --tab-active-bg: #ffffff;
+  --strip-chip-hover: rgb(0 0 0 / 8%);
+  --strip-pill-bg: #ffffff;
+  --strip-pill-hover: #f0f2f4;
+  --strip-pill-fg: #1f2328;
+  --strip-pill-shadow: 0 1px 2px rgb(0 0 0 / 20%);
 }

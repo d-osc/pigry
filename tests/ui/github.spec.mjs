@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, showApp } from './backend.mjs';
 const errors = new WeakMap();
 
 test.beforeEach(async ({ page }) => {
@@ -7,6 +7,7 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', error => errors.get(page).push(error.message));
   await installBackend(page);
   await openFixture(page);
+  await showApp(page, 'Github');
 });
 
 test.afterEach(async ({ page }) => {

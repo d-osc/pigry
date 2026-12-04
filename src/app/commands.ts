@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   CloudDownload,
+  ExternalLink,
   FileDiff,
   FolderOpen,
   FolderTree,
@@ -11,23 +12,25 @@ import {
   GitBranchPlus,
   Keyboard,
   Network,
+  Plus,
   RefreshCw,
   Server,
   Settings,
   Terminal,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { isMac } from '../lib/platform';
-import type { NavId } from './navigation';
-import { extensionsNav, workspaceNav } from './navigation';
+import { navIcons, type NavId } from './navigation';
+import { applications, navForApp } from './tabs/applications';
 import { readDisabledMenus } from '../lib/builtinExtensions';
 import type { RepositoryContextValue } from '../hooks/useRepository';
 
 export interface Command {
   id: string;
   title: string;
-  section: 'Navigate' | 'Repository' | 'Sync';
+  section: 'Navigate' | 'Repository' | 'Sync' | 'Tabs';
   icon: LucideIcon;
   hint?: string;
   /** Target screen for navigation commands. */
@@ -37,40 +40,96 @@ export interface Command {
   run: () => void | Promise<void>;
 }
 
+/** Window-level tab actions the palette can trigger. */
+export interface TabCommands {
+  newTab: () => void;
+  closeTab: () => void;
+  /** Moves the visible tab to a window of its own. */
+  detachTab: () => void;
+}
+
 interface CommandDeps {
   navigate: (screen: NavId) => void;
-  activeScreen: NavId;
+  /** Screen of the visible tab, when it shows one. */
+  activeScreen: NavId | null;
   repository: RepositoryContextValue;
   openSettings: () => void;
   openShortcuts: () => void;
   connectSsh: () => void;
+  tabs?: TabCommands;
 }
 
 /** Builds the palette command list from current app state. */
-export function buildCommands({ navigate, activeScreen, repository, openSettings, openShortcuts, connectSsh }: CommandDeps): Command[] {
+export function buildCommands({
+  navigate,
+  activeScreen,
+  repository,
+  openSettings,
+  openShortcuts,
+  connectSsh,
+  tabs,
+}: CommandDeps): Command[] {
   const { repository: repo, refresh, stage, unstage, stash, fetchRemote, pullRemote, pushRemote, pickRepository } =
     repository;
 
   const disabledMenus = readDisabledMenus();
-  const navigation: Command[] = workspaceNav.filter(({ id }) => !disabledMenus.has(id)).map(({ id, label, icon }) => ({
-    id: `nav:${id}`,
-    title: `Go to ${label}`,
-    section: 'Navigate',
-    icon,
-    nav: id,
-    enabled: true,
-    run: () => navigate(id),
-  }));
 
-  navigation.push({
-    id: `nav:${extensionsNav.id}`,
-    title: `Go to ${extensionsNav.label}`,
-    section: 'Navigate',
-    icon: extensionsNav.icon,
-    nav: extensionsNav.id,
-    enabled: true,
-    run: () => navigate(extensionsNav.id),
+  // Every enabled application, then each screen of the ones that have several.
+  const navigation: Command[] = applications.flatMap((app) => {
+    if (app.builtinExtension && disabledMenus.has(app.id)) return [];
+    if (!app.sections) {
+      const nav = navForApp(app.id);
+      return [{
+        id: `nav:${nav}`,
+        title: `Go to ${app.label}`,
+        section: 'Navigate' as const,
+        icon: navIcons[nav],
+        nav,
+        enabled: true,
+        run: () => navigate(nav),
+      }];
+    }
+    return app.sections.map((section) => ({
+      id: `nav:${section.id}`,
+      title: `Go to ${section.label}`,
+      section: 'Navigate' as const,
+      icon: navIcons[section.id],
+      nav: section.id,
+      enabled: true,
+      run: () => navigate(section.id),
+    }));
   });
+
+  const tabCommands: Command[] = tabs
+    ? [
+        {
+          id: 'tab:new',
+          title: 'New tab',
+          section: 'Tabs',
+          icon: Plus,
+          hint: 'Ctrl T',
+          enabled: true,
+          run: tabs.newTab,
+        },
+        {
+          id: 'tab:close',
+          title: 'Close tab',
+          section: 'Tabs',
+          icon: X,
+          hint: 'Ctrl W',
+          enabled: true,
+          run: tabs.closeTab,
+        },
+        {
+          id: 'tab:detach',
+          title: 'Move tab to new window',
+          section: 'Tabs',
+          icon: ExternalLink,
+          enabled: true,
+          run: tabs.detachTab,
+        },
+      ]
+    : [];
 
   const repoCommands: Command[] = [
     ...(isMac && repository.mode === 'tauri' ? [{
@@ -178,7 +237,7 @@ export function buildCommands({ navigate, activeScreen, repository, openSettings
     .map((branch) => ({
       id: `branch:checkout:${branch.name}`,
       title: `Checkout branch ${branch.name}`,
-      section: "Repository" as const,
+      section: 'Repository' as const,
       icon: FolderTree,
       enabled: true,
       run: () => void repository.checkoutBranch(branch.name),
@@ -188,41 +247,41 @@ export function buildCommands({ navigate, activeScreen, repository, openSettings
     .map((branch) => ({
       id: `branch:delete:${branch.name}`,
       title: `Delete branch ${branch.name} (merged)`,
-      section: "Repository" as const,
+      section: 'Repository' as const,
       icon: ListMinus,
       enabled: true,
       run: () => void repository.deleteBranch(branch.name),
     }));
   const createCommand: Command = {
-    id: "branch:create",
-    title: "Create branch from HEAD…",
-    section: "Repository" as const,
+    id: 'branch:create',
+    title: 'Create branch from HEAD…',
+    section: 'Repository' as const,
     icon: FolderTree,
     hint: repo?.currentBranch,
     enabled: true,
     run: () => {
-      const name = window.prompt("New branch name");
+      const name = window.prompt('New branch name');
       if (name && name.trim()) void repository.createBranch(name.trim(), true);
     },
   };
 
   const tagCommands: Command[] = [
     {
-      id: "tag:create",
-      title: "Create tag at HEAD…",
-      section: "Repository" as const,
+      id: 'tag:create',
+      title: 'Create tag at HEAD…',
+      section: 'Repository' as const,
       icon: FolderTree,
       hint: repo?.currentBranch,
       enabled: true,
       run: () => {
-        const name = window.prompt("Tag name");
+        const name = window.prompt('Tag name');
         if (name && name.trim()) void repository.createTag(name.trim());
       },
     },
     ...(repo?.tags ?? []).map((tag) => ({
       id: `tag:delete:${tag.name}`,
       title: `Delete tag ${tag.name}`,
-      section: "Repository" as const,
+      section: 'Repository' as const,
       icon: ListMinus,
       enabled: true,
       run: () => void repository.deleteTag(tag.name),
@@ -232,7 +291,7 @@ export function buildCommands({ navigate, activeScreen, repository, openSettings
   const stashCommands: Command[] = (repo?.stashes ?? []).map((stash) => ({
     id: `stash:pop:${stash.index}`,
     title: `Pop stash ${stash.message}`,
-    section: "Repository" as const,
+    section: 'Repository' as const,
     icon: Archive,
     hint: `#${stash.index}`,
     enabled: true,
@@ -268,7 +327,7 @@ export function buildCommands({ navigate, activeScreen, repository, openSettings
     .map((branch) => ({
       id: `branch:merge:${branch.name}`,
       title: `Merge branch ${branch.name}`,
-      section: "Sync" as const,
+      section: 'Sync' as const,
       icon: GitBranchPlus,
       enabled: true,
       run: () => void repository.mergeBranch(branch.name, undefined),
@@ -324,5 +383,18 @@ export function buildCommands({ navigate, activeScreen, repository, openSettings
     },
   ];
 
-  return [...navigation, ...repoCommands, createCommand, cloneCommand, ...branchCommands, ...deleteCommands, ...tagCommands, ...stashCommands, ...rebaseCommands, ...opCommands, ...syncCommands];
+  return [
+    ...navigation,
+    ...tabCommands,
+    ...repoCommands,
+    createCommand,
+    cloneCommand,
+    ...branchCommands,
+    ...deleteCommands,
+    ...tagCommands,
+    ...stashCommands,
+    ...rebaseCommands,
+    ...opCommands,
+    ...syncCommands,
+  ];
 }

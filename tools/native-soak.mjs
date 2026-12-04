@@ -48,7 +48,7 @@ try {
   }
   if (repo !== '-') {
     await page.locator('.home__recent-item').first().click();
-    await expect(page.locator('.nav-item').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { name: /Github$/ }).first()).toBeVisible({ timeout: 30_000 });
   }
   const cdp = await context.newCDPSession(page);
   const heap = async () => {
@@ -67,15 +67,20 @@ try {
   let lastSample = 0;
   do {
     if (repo !== '-') {
-      for (const name of ['Working changes', 'Commit graph', 'Branches', 'Explorer']) {
-        await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: new RegExp(`^${name}$`, 'i') }) }).click();
+      // The window holds two applications: Github's screens behind one side bar, and the Editor.
+      const stripTab = (name) => page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { name }).first();
+      for (const name of ['Working changes', 'Commit graph', 'Branches', 'Editor']) {
+        await stripTab(name === 'Editor' ? /Editor$/ : /Github$/).click();
+        if (name !== 'Editor') {
+          await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: new RegExp(`^${name}$`, 'i') }) }).click();
+        }
         await expect(page.locator('.screen-loading')).toHaveCount(0);
         await expect(page.locator('.error-boundary')).toHaveCount(0);
         if (name === 'Commit graph') await expect(page.locator('.commit-history__subtitle')).toContainText('10000', { timeout: 30_000 });
-        if (name === 'Explorer') {
+        if (name === 'Editor') {
           await expect(page.locator('.explorer-tree-foot')).toContainText('20200 files', { timeout: 30_000 });
           await page.waitForFunction(() => {
-            const editor = document.querySelector('.monaco-editor');
+            const editor = document.querySelector('.explorer-screen .monaco-editor');
             return editor && editor.getBoundingClientRect().width > 0;
           }, null, { timeout: 30_000 });
           const renderedRows = await page.locator('.file-tree .tree-row').count();

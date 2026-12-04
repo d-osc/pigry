@@ -1,0 +1,326 @@
+/* Browser-style tab strip: account, tabs and "+", then the repository,
+   search, AI chat and the window controls. The visible tab continues into
+   the content area below it, like a browser's toolbar. */
+
+.tab-strip {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--tabstrip-height);
+  padding-left: 8px;
+  background: var(--tabstrip-bg);
+  color: var(--tabstrip-fg);
+  user-select: none;
+}
+
+.tab-strip__start {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-right: 10px;
+}
+
+.tab-strip__tabs {
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+.tab-strip__track {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 100%;
+  padding-top: 4px;
+  gap: 3px;
+}
+
+/* While a tab is dragged the strip positions every tab itself, so the
+   others can slide over with a transition. */
+.tab-strip__track--dragging .tab {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: calc(100% - 4px);
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 var(--tab-w);
+  width: var(--tab-w);
+  min-width: 0;
+  height: 100%;
+  /* 4px less at the bottom: the content sits on the strip's centre line
+     like the account button, "+" and the controls at the right — the tab
+     itself only starts below the strip's top padding. */
+  padding: 0 8px 4px 12px;
+  border-radius: 10px 10px 0 0;
+  color: var(--tabstrip-fg);
+  cursor: default;
+  outline: none;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.tab:hover {
+  background: var(--tab-hover);
+}
+
+.tab--active,
+.tab--active:hover {
+  background: var(--tab-active-bg);
+  color: var(--text-primary);
+}
+
+.tab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.tab--dragging {
+  z-index: 3;
+  border-radius: 10px;
+  background: var(--tab-drag-bg);
+  color: var(--text-primary);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 35%);
+}
+
+/* Out of the strip and about to become its own window — the ghost follows the pointer. */
+.tab--lifted {
+  opacity: 0.35;
+  box-shadow: none;
+}
+
+.tab__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.tab__icon--editor {
+  color: var(--accent);
+}
+
+.tab__icon--copilot {
+  color: var(--purple);
+}
+
+.tab__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  line-height: 1;
+  text-align: left;
+}
+
+.tab__close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--tabstrip-fg);
+  opacity: 0;
+  transition: opacity var(--transition-fast), background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.tab__close svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tab--active .tab__close,
+.tab:hover .tab__close,
+.tab:focus-within .tab__close {
+  opacity: 1;
+}
+
+.tab__close:hover {
+  background: var(--tab-close-hover);
+  color: var(--text-primary);
+}
+
+/* Squeezed tabs keep the icon; the close button takes its place on hover. */
+.tab--narrow {
+  justify-content: center;
+  gap: 0;
+  padding: 0 6px;
+}
+
+.tab--narrow .tab__title {
+  display: none;
+}
+
+.tab--narrow .tab__close {
+  position: absolute;
+  left: calc(50% - 9px);
+}
+
+.tab--narrow:hover .tab__icon {
+  opacity: 0;
+}
+
+.tab-strip__new {
+  display: grid;
+  place-items: center;
+  /* On the strip's centre line; the tabs area it sits in is taller. */
+  align-self: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-left: 6px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--tabstrip-fg);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.tab-strip__new:hover {
+  background: var(--strip-chip-hover);
+  color: var(--text-primary);
+}
+
+/* ---- Right end: repository, search, AI chat, window controls ---- */
+.tab-strip__end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 0 2px 0 8px;
+}
+
+.strip-chip,
+.strip-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.strip-chip {
+  flex-shrink: 0;
+  justify-content: center;
+  width: 28px;
+  background: none;
+  color: var(--tabstrip-fg);
+}
+
+.strip-chip:hover {
+  background: var(--strip-chip-hover);
+  color: var(--text-primary);
+}
+
+.strip-pill {
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 0 12px 0 10px;
+  background: var(--strip-pill-bg);
+  color: var(--strip-pill-fg);
+  box-shadow: var(--strip-pill-shadow);
+}
+
+.strip-pill:hover {
+  background: var(--strip-pill-hover);
+}
+
+.strip-pill--on,
+.strip-pill--on:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.strip-pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.win-controls {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  margin-left: 4px;
+}
+
+.win-controls__button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  border: none;
+  background: none;
+  color: var(--tabstrip-fg);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.win-controls__button:hover {
+  background: var(--strip-chip-hover);
+  color: var(--text-primary);
+}
+
+.win-controls__button--close:hover {
+  background: #e81123;
+  color: #ffffff;
+}
+
+/* ---- Detached-tab drag image ---- */
+.tab-strip__ghost {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  box-shadow: 0 14px 36px rgb(0 0 0 / 40%);
+  font-size: 12.5px;
+  transform: rotate(-2deg);
+  pointer-events: none;
+}
+
+/* ---- Tab context menu ---- */
+.tab-menu {
+  z-index: 60;
+  min-width: 230px;
+}
+
+.tab-menu button {
+  justify-content: space-between;
+}
+
+.tab-menu kbd {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.tab-menu__sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}

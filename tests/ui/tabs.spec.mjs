@@ -1,0 +1,375 @@
+import { test, expect } from '@playwright/test';
+import { installBackend, openFixture, showApp, stripTabs } from './backend.mjs';
+import { applications } from '../../src/app/tabs/applications.ts';
+
+// A tab moved out of the strip gets a window of its own on the desktop; the
+// browser preview stands one in with a popup, booted from the same `?tab=`.
+const EDITOR_TAB = /Editor$/;
+const EDITOR = expect.stringMatching(EDITOR_TAB);
+const WORKING = 'Working changes – Github';
+const SETTINGS = 'Settings';
+/** The strip's tab(s) with an accessible name matching `name`. */
+const stripTab = (page, name) => stripTabs(page).and(page.getByRole('tab', { name }));
+/** The content of the tab in front; the others stay mounted but hidden. */
+const visiblePane = (page) => page.locator('.tab-pane:not(.tab-pane--hidden)');
+const selectedTab = (page) => stripTabs(page).and(page.getByRole('tab', { selected: true }));
+const names = (tabs) => tabs.evaluateAll((list) => list.map((tab) => tab.getAttribute('aria-label')));
+const tabNames = (page) => names(stripTabs(page));
+
+async function launchFromNewTab(page, app) {
+  await page.keyboard.press('Control+t');
+  await page.locator(`.home__app[data-app="${app}"]`).click();
+}
+
+/** Pointer drag of the tab at `box` by (`dx`, `dy`) viewport pixels. */
+async function dragTab(page, box, dx, dy) {
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 10 });
+  await page.mouse.up();
+}
+
+/** Waits for the popup that stands in for the window of a detached tab. */
+async function detachedWindow(popupPromise) {
+  const popup = await popupPromise;
+  await popup.waitForURL((url) => url.searchParams.has('tab'));
+  await popup.waitForLoadState();
+  return popup;
+}
+
+const tabOf = (popup) => new URL(popup.url()).searchParams.get('tab');
+
+test.beforeEach(async ({ page }) => {
+  await installBackend(page);
+});
+
+test.afterEach(async ({ page }) => {
+  await expect(page.locator('.error-boundary')).toHaveCount(0);
+});
+
+test('the new-tab page is a grid of applications only; Editor and Github hold the workspace picker', async ({ page }) => {
+  await page.goto('/');
+  // New tab never shows "Open your workspace" — only the applications grid.
+  await expect(page.locator('.home__card')).toHaveCount(0);
+  await expect(page.locator('.home__app')).toHaveCount(applications.length);
+  expect(await page.locator('.home__app').evaluateAll((tiles) => tiles.map((tile) => [
+    tile.dataset.app, tile.querySelector('.home__app-label').textContent,
+  ]))).toEqual(applications.map((app) => [app.id, app.label]));
+  expect(await page.locator('.home__app').evaluateAll((tiles) => tiles.every((tile) => !tile.disabled))).toBe(true);
+  await expect(page.getByRole('button', { name: 'Show AI chat' })).toBeDisabled();
+  expect(await tabNames(page)).toEqual(['New tab']);
+  // "+" opens a launcher page even when the tab in front already is one.
+  await page.getByRole('button', { name: 'New tab', exact: true }).click();
+  await page.keyboard.press('Control+t');
+  expect(await tabNames(page)).toEqual(['New tab', 'New tab', 'New tab']);
+
+  // Without a repository, Editor and Github each show "Open your workspace".
+  await page.locator('.home__app[data-app="editor"]').click();
+  await expect(page.getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
+  await page.keyboard.press('Control+t');
+  await page.locator('.home__app[data-app="github"]').click();
+  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
+});
+
+test('a new tab launches an application in its own new tab, even when already open', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  // StatusBar is visible in Editor and Github, hidden on New tab, Settings and Extensions.
+  await expect(visiblePane(page).locator('.status-bar')).toBeVisible();
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING]);
+  // The repository switcher chip is no longer shown in the tab strip.
+  await expect(page.getByRole('button', { name: 'Switch repository' })).toHaveCount(0);
+
+  await page.keyboard.press('Control+t');
+  await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
+  await page.locator('.home__app[data-app="settings"]').click();
+  await expect(page.locator('.app-settings')).toBeVisible();
+  await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS]);
+
+  // Launching Editor or Github from a new tab opens a fresh tab on "Open your workspace" first.
+  await launchFromNewTab(page, 'editor');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Editor');
+  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
+  await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
+  await visiblePane(page).locator('.home__recent-item').first().click();
+  await expect(visiblePane(page).locator('.explorer-screen')).toBeVisible();
+  await expect(visiblePane(page).locator('.status-bar')).toBeVisible();
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', EDITOR);
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS, EDITOR]);
+
+  await page.keyboard.press('Control+t');
+  await expect(page.locator('.home__app[data-app="github"]')).toHaveAttribute('data-open', 'true');
+  await page.locator('.home__app[data-app="github"]').click();
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Github');
+  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
+  await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
+  await visiblePane(page).locator('.home__recent-item').first().click();
+  await expect(visiblePane(page).locator('.status-bar')).toBeVisible();
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS, EDITOR, WORKING]);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
+});
+
+test('browser shortcuts select, cycle, open and close tabs', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await launchFromNewTab(page, 'settings');
+  await page.keyboard.press('Control+1');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', EDITOR);
+  await page.keyboard.press('Control+2');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
+  // 9 is the last tab.
+  await page.keyboard.press('Control+9');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', SETTINGS);
+  await page.keyboard.press('Control+Tab');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', EDITOR);
+  await page.keyboard.press('Control+Shift+Tab');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', SETTINGS);
+
+  // A fresh tab closes onto its left neighbour; a middle click closes too.
+  await page.keyboard.press('Control+t');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'New tab');
+  await page.keyboard.press('Control+w');
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS]);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', SETTINGS);
+  await stripTab(page, WORKING).click({ button: 'middle' });
+  expect(await tabNames(page)).toEqual([EDITOR, SETTINGS]);
+});
+
+test('tabs reorder by dragging', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await launchFromNewTab(page, 'settings');
+  const [first, last] = await Promise.all([stripTabs(page).nth(0).boundingBox(), stripTabs(page).nth(2).boundingBox()]);
+  // Settings (active) moves onto the first position.
+  await dragTab(page, last, first.x + 40 - (last.x + last.width / 2), 0);
+  expect(await tabNames(page)).toEqual([SETTINGS, EDITOR, WORKING]);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', SETTINGS);
+  // Dropping it back where it came from: the tab under the pointer is now the first.
+  const [moved, back] = await Promise.all([stripTabs(page).nth(0).boundingBox(), stripTabs(page).nth(2).boundingBox()]);
+  await dragTab(page, moved, back.x + 40 - (moved.x + moved.width / 2), 0);
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS]);
+});
+
+test('a tab dropped outside the strip opens in a window of its own', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await launchFromNewTab(page, 'settings');
+  await expect(page.locator('.app-settings')).toBeVisible();
+
+  const popupPromise = page.context().waitForEvent('page');
+  const box = await stripTab(page, SETTINGS).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + 260, { steps: 10 });
+  // Out of the strip the tab follows the pointer as its own little window.
+  await expect(page.locator('.tab-strip__ghost')).toHaveText(SETTINGS);
+  await page.mouse.up();
+  const popup = await detachedWindow(popupPromise);
+
+  // The new window holds that tab alone and shows it at once.
+  expect(JSON.parse(tabOf(popup))).toEqual({ app: 'settings' });
+  await expect(popup.locator('.app-settings')).toBeVisible();
+  expect(await names(stripTabs(popup))).toEqual([SETTINGS]);
+  // The window it left no longer has it.
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING]);
+  await expect(page.locator('.app-settings')).toHaveCount(0);
+});
+
+test('the tab menu moves a tab to a new window and closes its neighbours', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await launchFromNewTab(page, 'settings');
+
+  const popupPromise = page.context().waitForEvent('page');
+  await stripTab(page, WORKING).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Move tab to new window' }).click();
+  const popup = await detachedWindow(popupPromise);
+  expect(JSON.parse(tabOf(popup))).toEqual({ app: 'github', section: 'working-changes', repoPath: '/fixtures/workspace' });
+  await expect(popup.locator('.nav-item--active .nav-item__label')).toHaveText('Working changes');
+  expect(await tabNames(page)).toEqual([EDITOR, SETTINGS]);
+
+  await stripTab(page, EDITOR_TAB).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Close tabs to the right' }).click();
+  expect(await tabNames(page)).toEqual([EDITOR]);
+  await launchFromNewTab(page, 'github');
+  await stripTab(page, EDITOR_TAB).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Close other tabs' }).click();
+  expect(await tabNames(page)).toEqual([EDITOR]);
+});
+
+test('Ctrl+click opens a Github screen in a tab of its own', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await showApp(page, 'Github');
+  const pullRequests = () => visiblePane(page).locator('.nav-item').filter({ hasText: 'Pull requests' });
+  await pullRequests().click({ modifiers: ['Control'] });
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, 'Pull requests – Github']);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Pull requests – Github');
+  // The first Github tab kept its screen (each Github tab has its own side bar).
+  await stripTab(page, WORKING).click();
+  await expect(visiblePane(page).locator('.nav-item--active .nav-item__label')).toHaveText('Working changes');
+  // A screen that is already open is only shown again.
+  await pullRequests().click({ modifiers: ['Control'] });
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, 'Pull requests – Github']);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Pull requests – Github');
+});
+
+test('the AI chat docks beside the tabs, resizes and expands', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Show AI chat' }).click();
+  const dock = page.getByRole('complementary', { name: 'AI chat' });
+  await expect(dock).toBeVisible();
+  const dockWidth = async () => Math.round((await dock.boundingBox()).width);
+  expect(await dockWidth()).toBe(380);
+
+  // The divider widens the chat towards the left.
+  const divider = await page.getByRole('separator', { name: 'Resize AI chat' }).boundingBox();
+  await page.mouse.move(divider.x + 2, divider.y + divider.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(divider.x + 2 - 120, divider.y + divider.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(dockWidth).toBe(500);
+
+  // Expanded, the chat takes most of the window.
+  await page.getByRole('button', { name: 'Expand chat' }).click();
+  await expect(dock).toHaveClass(/ai-dock--expanded/);
+  expect(await dockWidth()).toBeGreaterThan(600);
+  await page.getByRole('button', { name: 'Restore chat width' }).click();
+  await expect.poll(dockWidth).toBe(500);
+
+  // The chat belongs to the window, not to a tab, and comes back with it.
+  await page.keyboard.press('Control+2');
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
+  await expect(dock).toBeVisible();
+  await page.reload();
+  await expect(dock).toBeVisible();
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
+  await expect.poll(dockWidth).toBe(500);
+  await page.getByRole('button', { name: 'Hide AI chat' }).click();
+  await expect(dock).toHaveCount(0);
+});
+
+test('the tabs of the window come back after a restart', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await launchFromNewTab(page, 'settings');
+  await expect(page.locator('.app-settings')).toBeVisible();
+  await page.keyboard.press('Control+t');
+  await expect(page.locator('.home__app').first()).toBeVisible();
+
+  // The launcher page is not worth restoring; the applications and the tab in front are.
+  await page.reload();
+  await expect(page.locator('.app-settings')).toBeVisible();
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS]);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', SETTINGS);
+});
+
+test('the start tab setting chooses the application in front when a repository first opens', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pigry:default-screen', 'commit-graph'));
+  await openFixture(page);
+  await expect(page.locator('.commit-history')).toBeVisible();
+  expect(await tabNames(page)).toEqual([EDITOR, 'Commit graph – Github']);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Commit graph – Github');
+});
+
+test('a window never ends up without a tab', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await page.keyboard.press('Control+w');
+  await page.keyboard.press('Control+w');
+  expect(await tabNames(page)).toEqual(['New tab']);
+  // A repository is open: the page is the app grid alone, without the repository picker.
+  await expect(page.locator('.home__card')).toHaveCount(0);
+  await expect(page.locator('.home__app')).toHaveCount(applications.length);
+  await page.locator('.home__app[data-app="github"]').click();
+  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
+  await visiblePane(page).locator('.home__recent-item').first().click();
+  expect(await tabNames(page)).toEqual([WORKING]);
+});
+
+test('the account button opens the strip and leads to the Settings application', async ({ page }) => {
+  await page.goto('/');
+  const account = page.getByRole('button', { name: 'Account', exact: true });
+  const [accountBox, tabsBox] = await Promise.all([account.boundingBox(), page.getByRole('tablist').boundingBox()]);
+  expect(accountBox.x).toBeLessThan(tabsBox.x);
+
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await account.click();
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Settings' }).click();
+  await expect(page.locator('.app-settings')).toBeVisible();
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS]);
+});
+
+test('every Extensions-group menu is an application on the new-tab page and opens in its own tab', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+
+  await page.keyboard.press('Control+t');
+  const extensionApps = applications.filter((app) => app.category === 'extension');
+  await expect(page.locator('.home__app[data-category="extension"]')).toHaveCount(extensionApps.length);
+
+  // Opening an extension launches it in place of the new-tab page (without the Git status bar).
+  await page.locator('.home__app[data-app="diagram"]').click();
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, 'Diagram']);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Diagram');
+  await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
+
+  // Opening the same extension from another new tab creates a new tab for it too.
+  await page.keyboard.press('Control+t');
+  await expect(page.locator('.home__app[data-app="diagram"]')).toHaveAttribute('data-open', 'true');
+  await page.locator('.home__app[data-app="diagram"]').click();
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, 'Diagram', 'Diagram']);
+
+  // Switching off a built-in extension hides its tile from the new-tab page.
+  await page.evaluate(() => {
+    localStorage.setItem('pigry:disabled-menus', JSON.stringify(['board']));
+    window.dispatchEvent(new CustomEvent('pigry:extensions-changed'));
+  });
+  await page.keyboard.press('Control+t');
+  await expect(page.locator('.home__app[data-app="board"]')).toHaveCount(0);
+  await expect(page.locator('.home__app[data-category="extension"]')).toHaveCount(extensionApps.length - 1);
+});
+
+test('two Editor tabs keep independent repositories when opened on different folders', async ({ page }) => {
+  await installBackend(page, {
+    entries: ['alpha.ts'],
+    extraRepos: [{ path: '/fixtures/second-repo', name: 'second-repo', entries: ['beta.rs'] }],
+  });
+  await openFixture(page);
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/workspace');
+  await expect(visiblePane(page).getByRole('button', { name: 'alpha.ts', exact: true })).toBeVisible();
+
+  // Open a second Editor tab via New tab and pick a different repository folder.
+  await launchFromNewTab(page, 'editor');
+  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
+  await page.evaluate(() => { window.testBackend.nextPickPath = '/fixtures/second-repo'; });
+  await visiblePane(page).getByRole('button', { name: /Open repository/ }).click();
+
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/second-repo');
+  await expect(visiblePane(page).getByRole('button', { name: 'beta.rs', exact: true })).toBeVisible();
+  await expect(visiblePane(page).getByRole('button', { name: 'alpha.ts', exact: true })).toHaveCount(0);
+
+  // Switching back to the first Editor tab keeps its original folder and files intact.
+  await stripTabs(page).nth(0).click();
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/workspace');
+  await expect(visiblePane(page).getByRole('button', { name: 'alpha.ts', exact: true })).toBeVisible();
+  await expect(visiblePane(page).getByRole('button', { name: 'beta.rs', exact: true })).toHaveCount(0);
+  await expect.poll(() =>
+    page.evaluate(() =>
+      window.testBackend.calls.filter((call) => call.cmd === 'select_repository').at(-1)?.args?.path,
+    ),
+  ).toBe('/fixtures/workspace');
+
+  // Switching back to the second Editor tab keeps its second folder and re-selects it on the backend.
+  await stripTabs(page).nth(2).click();
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/second-repo');
+  await expect(visiblePane(page).getByRole('button', { name: 'beta.rs', exact: true })).toBeVisible();
+  await expect.poll(() =>
+    page.evaluate(() =>
+      window.testBackend.calls.filter((call) => call.cmd === 'select_repository').at(-1)?.args?.path,
+    ),
+  ).toBe('/fixtures/second-repo');
+});

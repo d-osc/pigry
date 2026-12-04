@@ -1,0 +1,349 @@
+/**
+ * Tab session — pure state transitions for the browser-style tab strip.
+ * A window shows exactly one session: the tabs it holds, which one is
+ * visible and which application tabs have been opened (and therefore stay
+ * mounted in the background, keeping their state).
+ */
+import { applications, defaultSection, sectionLabel, type AppId } from './applications.ts';
+import type { NavId } from '../navigation.ts';
+
+/** A tab showing one application, narrowed to one of its screens. */
+export interface AppTab {
+  id: string;
+  kind: 'app';
+  app: AppId;
+  section?: string;
+  /** Repository folder (or ssh:// URI) opened in this tab, independent of other tabs. */
+  repoPath?: string;
+  /** True for a freshly launched Editor or Github tab until the user picks a
+   * workspace inside it. Not persisted across restarts. */
+  needsWorkspace?: boolean;
+}
+
+/** The launcher page a new tab starts on. */
+export interface NewTabPage {
+  id: string;
+  kind: 'newtab';
+}
+
+export type Tab = AppTab | NewTabPage;
+
+export interface TabSession {
+  tabs: Tab[];
+  /** The visible tab; null only while the session has no tabs left. */
+  activeId: string | null;
+  /** Application tabs that were opened at least once and stay mounted. */
+  mounted: string[];
+}
+
+interface OpenOptions {
+  /** Apps that keep a single tab per window — opening them again focuses
+   * the tab they already have. */
+  singletons?: readonly AppId[];
+}
+
+export function isAppTab(tab: Tab): tab is AppTab {
+  return tab.kind === 'app';
+}
+
+/** Builds a session around `tabs`, showing the last one unless `activeId` names another. */
+export function sessionOf(tabs: Tab[], activeId?: string | null): TabSession {
+  const last = tabs.length > 0 ? tabs[tabs.length - 1].id : null;
+  const active = activeId != null && tabs.some((tab) => tab.id === activeId) ? activeId : last;
+  return { tabs, activeId: active, mounted: active !== null ? [active] : [] };
+}
+
+/** The tabs of a window that has never saved any: the Editor and the Github
+ * application, showing `start` — the Editor, or one of the Github screens. */
+export function firstSession(start: NavId, nextId: () => string, repoPath?: string | null): TabSession {
+  const repo = repoPath ? { repoPath } : {};
+  const editor: Tab = { id: nextId(), kind: 'app', app: 'editor', ...repo };
+  const github: Tab = {
+    id: nextId(),
+    kind: 'app',
+    app: 'github',
+    section: start === 'explorer' ? defaultSection('github') : start,
+    ...repo,
+  };
+  return sessionOf([editor, github], start === 'explorer' ? editor.id : github.id);
+}
+
+export function activateTab(session: TabSession, id: string): TabSession {
+  if (session.activeId === id || !session.tabs.some((tab) => tab.id === id)) return session;
+  return {
+    ...session,
+    activeId: id,
+    mounted: session.mounted.includes(id) ? session.mounted : [...session.mounted, id],
+  };
+}
+
+/** The existing tab `tab` would be merged into, if any. */
+function mergedInto(session: TabSession, tab: Tab, singletons: readonly AppId[]): AppTab | undefined {
+  if (!isAppTab(tab) || !singletons.includes(tab.app)) return undefined;
+  return session.tabs.find((item): item is AppTab => isAppTab(item) && item.app === tab.app);
+}
+
+/** The strip with `tab`'s screen applied to an existing tab of the same application. */
+function withSection(session: TabSession, existing: AppTab, tab: Tab): TabSession {
+  if (!isAppTab(tab) || tab.section === undefined || existing.section === tab.section) return session;
+  return {
+    ...session,
+    tabs: session.tabs.map((item) => (item.id === existing.id ? { ...item, section: tab.section } : item)),
+  };
+}
+
+/** `tabs` with `id` visible; everything shown before stays mounted. */
+function showing(session: TabSession, tabs: Tab[], id: string): TabSession {
+  const kept = session.mounted.filter((mounted) => tabs.some((tab) => tab.id === mounted));
+  return { tabs, activeId: id, mounted: kept.includes(id) ? kept : [...kept, id] };
+}
+
+/** Adds `tab` to the right end of the strip and shows it. A singleton
+ * application re-uses the tab it already has, moving it to `tab.section`. */
+export function openTab(session: TabSession, tab: Tab, options: OpenOptions = {}): TabSession {
+  const existing = mergedInto(session, tab, options.singletons ?? []);
+  if (!existing) return showing(session, [...session.tabs, tab], tab.id);
+  return activateTab(withSection(session, existing, tab), existing.id);
+}
+
+/** The new-tab page `id` becomes `tab`, in the same position — the way a
+ * browser navigates a fresh tab. A singleton application already open
+ * elsewhere closes the page and shows that tab instead. */
+export function replaceTab(session: TabSession, id: string, tab: Tab, options: OpenOptions = {}): TabSession {
+  if (!session.tabs.some((item) => item.id === id)) return openTab(session, tab, options);
+  const existing = mergedInto(session, tab, options.singletons ?? []);
+  if (!existing) {
+    return showing({ ...session, mounted: session.mounted.filter((mounted) => mounted !== id) },
+      session.tabs.map((item) => (item.id === id ? tab : item)), tab.id);
+  }
+  const merged = withSection(session, existing, tab);
+  return activateTab({ ...merged, tabs: merged.tabs.filter((item) => item.id !== id) }, existing.id);
+}
+
+/** Removes a tab. When the visible tab goes, the one to its right takes
+ * over, otherwise the one to its left. */
+export function closeTab(session: TabSession, id: string): TabSession {
+  const index = session.tabs.findIndex((tab) => tab.id === id);
+  if (index < 0) return session;
+  const tabs = session.tabs.filter((tab) => tab.id !== id);
+  const neighbour = tabs[Math.min(index, tabs.length - 1)];
+  const mounted = session.mounted.filter((item) => item !== id);
+  // The tab taking over may never have been shown (a restored session).
+  if (neighbour && session.activeId === id && !mounted.includes(neighbour.id)) mounted.push(neighbour.id);
+  return {
+    tabs,
+    activeId: session.activeId === id ? (neighbour?.id ?? null) : session.activeId,
+    mounted,
+  };
+}
+
+/** Moves a tab to `toIndex` (clamped to the strip). */
+export function moveTab(session: TabSession, id: string, toIndex: number): TabSession {
+  const from = session.tabs.findIndex((tab) => tab.id === id);
+  if (from < 0) return session;
+  const to = Math.max(0, Math.min(toIndex, session.tabs.length - 1));
+  if (from === to) return session;
+  const tabs = session.tabs.filter((tab) => tab.id !== id);
+  tabs.splice(to, 0, session.tabs[from]);
+  return { ...session, tabs };
+}
+
+/** Closes every tab to the right of `id`, which stays. It also becomes the
+ * visible tab when the visible one was closed. */
+export function closeTabsAfter(session: TabSession, id: string): TabSession {
+  const index = session.tabs.findIndex((tab) => tab.id === id);
+  if (index < 0 || index === session.tabs.length - 1) return session;
+  const removed = new Set(session.tabs.slice(index + 1).map((tab) => tab.id));
+  const activeGone = session.activeId !== null && removed.has(session.activeId);
+  const mounted = session.mounted.filter((item) => !removed.has(item));
+  if (activeGone && !mounted.includes(id)) mounted.push(id);
+  return {
+    tabs: session.tabs.slice(0, index + 1),
+    activeId: activeGone ? id : session.activeId,
+    mounted,
+  };
+}
+
+/** Closes every tab but `keep`, which becomes the visible one. */
+export function closeOtherTabs(session: TabSession, keep: string): TabSession {
+  const kept = session.tabs.find((tab) => tab.id === keep);
+  if (!kept) return session;
+  return { tabs: [kept], activeId: keep, mounted: [keep] };
+}
+
+/** Sets or clears the repository path owned by tab `id`, clearing `needsWorkspace` when set. */
+export function setTabRepo(session: TabSession, id: string, repoPath: string | null): TabSession {
+  const target = session.tabs.find((tab): tab is AppTab => tab.id === id && isAppTab(tab));
+  if (!target) return session;
+  const normalized = repoPath || undefined;
+  const nextNeeds = normalized ? undefined : target.needsWorkspace;
+  if (target.repoPath === normalized && target.needsWorkspace === nextNeeds) return session;
+  return {
+    ...session,
+    tabs: session.tabs.map((tab) => {
+      if (tab.id !== id || !isAppTab(tab)) return tab;
+      const { repoPath: _r, needsWorkspace: _n, ...rest } = tab;
+      void _r;
+      void _n;
+      return {
+        ...rest,
+        ...(normalized ? { repoPath: normalized } : {}),
+        ...(nextNeeds ? { needsWorkspace: true } : {}),
+      };
+    }),
+  };
+}
+
+/** Clears the initial workspace picker flag once a workspace is chosen for `id`. */
+export function markWorkspaceReady(session: TabSession, id: string): TabSession {
+  if (!session.tabs.some((tab) => tab.id === id && isAppTab(tab) && tab.needsWorkspace)) return session;
+  return {
+    ...session,
+    tabs: session.tabs.map((tab) => {
+      if (tab.id !== id || !isAppTab(tab) || !tab.needsWorkspace) return tab;
+      const { needsWorkspace: _, ...rest } = tab;
+      void _;
+      return rest;
+    }),
+  };
+}
+
+/** Switches an application tab to another of its screens. */
+export function setSection(session: TabSession, id: string, section: string): TabSession {
+  if (!session.tabs.some((tab) => tab.id === id && isAppTab(tab) && tab.section !== section)) return session;
+  return {
+    ...session,
+    tabs: session.tabs.map((tab) => (tab.id === id && isAppTab(tab) ? { ...tab, section } : tab)),
+  };
+}
+
+/** The tab a "go to this application screen" request should reuse: the
+ * visible one when it already shows that application, else the first tab
+ * that does. Undefined asks for a new tab. */
+export function reusableTab(session: TabSession, app: AppId): AppTab | undefined {
+  const showing = (tab: Tab): tab is AppTab => isAppTab(tab) && tab.app === app;
+  const active = tabById(session, session.activeId);
+  return active && showing(active) ? active : session.tabs.find(showing);
+}
+
+export function activeTab(session: TabSession): Tab | undefined {
+  return tabById(session, session.activeId);
+}
+
+export function tabById(session: TabSession, id: string | null): Tab | undefined {
+  if (id === null) return undefined;
+  return session.tabs.find((tab) => tab.id === id);
+}
+
+/** Strip title, like a browser's page title: the screen or file first, then the application. */
+export function tabTitle(tab: Tab, activeFile: string | null = null): string {
+  if (!isAppTab(tab)) return 'New tab';
+  const app = tab.app;
+  if (tab.needsWorkspace) return appLabel(app);
+  if (app === 'editor' && activeFile) {
+    const name = activeFile.split('/').pop()?.split('\\').pop() || activeFile;
+    return `${name} – ${appLabel(app)}`;
+  }
+  const section = sectionLabel(app, tab.section);
+  return section ? `${section} – ${appLabel(app)}` : appLabel(app);
+}
+
+function appLabel(app: AppId): string {
+  return applications.find((candidate) => candidate.id === app)?.label ?? app;
+}
+
+// ---- Persistence and detached windows -------------------------------------
+
+/** The parts of a tab that are worth sending between sessions and windows. */
+export interface TabPayload {
+  app: AppId;
+  section?: string;
+  repoPath?: string;
+}
+
+function payloadOf(tab: AppTab): TabPayload {
+  return {
+    app: tab.app,
+    ...(tab.section !== undefined ? { section: tab.section } : {}),
+    ...(tab.repoPath ? { repoPath: tab.repoPath } : {}),
+  };
+}
+
+function isKnownApp(value: unknown): value is AppId {
+  return typeof value === 'string' && applications.some((candidate) => candidate.id === value);
+}
+
+/** Reads one stored tab. Unknown applications are rejected; a screen this
+ * build does not know falls back to the application's first one. */
+function payloadFrom(value: unknown): TabPayload | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { app, section, repoPath } = value as Partial<TabPayload>;
+  if (!isKnownApp(app)) return null;
+  const repo = typeof repoPath === 'string' && repoPath.length > 0 ? { repoPath } : {};
+  if (section === undefined) return { app, ...repo };
+  const known = applications.find((candidate) => candidate.id === app)?.sections?.some((item) => item.id === section);
+  return known ? { app, section, ...repo } : { app, ...repo };
+}
+
+function tabFrom(payload: TabPayload, nextId: () => string): AppTab {
+  return {
+    id: nextId(),
+    kind: 'app',
+    app: payload.app,
+    ...(payload.section ? { section: payload.section } : {}),
+    ...(payload.repoPath ? { repoPath: payload.repoPath } : {}),
+  };
+}
+
+/** What survives a restart: which applications were open, on which screen,
+ * which repository each tab held, and which tab was visible. The new-tab
+ * page is not worth restoring. */
+export function serializeSession(session: TabSession): string {
+  const tabs = session.tabs.filter(isAppTab).map(payloadOf);
+  const active = session.tabs.filter(isAppTab).findIndex((tab) => tab.id === session.activeId);
+  return JSON.stringify({ version: 1, active, tabs });
+}
+
+/** Rebuilds a stored session with fresh tab ids from `nextId`. Unknown
+ * applications are dropped and unknown screens fall back to the first one;
+ * anything that is not a stored session yields null. */
+export function restoreSession(raw: string | null, nextId: () => string): TabSession | null {
+  if (!raw) return null;
+  let stored: unknown;
+  try {
+    stored = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof stored !== 'object' || stored === null) return null;
+  const { version, active, tabs } = stored as { version?: unknown; active?: unknown; tabs?: unknown };
+  if (version !== 1 || !Array.isArray(tabs)) return null;
+  const restored: AppTab[] = [];
+  for (const item of tabs) {
+    const payload = payloadFrom(item);
+    if (!payload) continue;
+    restored.push(tabFrom(payload, nextId));
+  }
+  if (restored.length === 0) return null;
+  const wanted = typeof active === 'number' && Number.isInteger(active) ? restored[active] : undefined;
+  return sessionOf(restored, wanted?.id);
+}
+
+/** The `tab=` query value that boots a detached window on `tab`. */
+export function encodeTabPayload(tab: AppTab): string {
+  return encodeURIComponent(JSON.stringify(payloadOf(tab)));
+}
+
+/** The tab a detached window was opened for, from its `tab=` query value.
+ * Null when the value is missing or not a tab this build knows. */
+export function decodeTabPayload(payload: string | null, nextId: () => string): AppTab | null {
+  if (!payload) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(decodeURIComponent(payload));
+  } catch {
+    return null;
+  }
+  const decoded = payloadFrom(value);
+  return decoded ? tabFrom(decoded, nextId) : null;
+}

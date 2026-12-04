@@ -45,7 +45,7 @@ function decodeDirectory(chunks: string[]): RemoteDirectory | null {
   };
 }
 
-export function SshWorkspace() {
+export function SshWorkspace({ onWorkspaceReady }: { onWorkspaceReady?: () => void } = {}) {
   const desktop = isTauri();
   const theme = useTerminalTheme();
   const { openSshWorkspace, error: workspaceError } = useRepository();
@@ -202,7 +202,8 @@ export function SshWorkspace() {
       setupId.current = info.id;
       setSetup(info);
       const opened = await openSshWorkspace(info.id, isCurrent);
-      if (!opened) await cancelSshWorkspaceStart(info.id);
+      if (opened) onWorkspaceReady?.();
+      else await cancelSshWorkspaceStart(info.id);
     } catch (error) {
       if (isCurrent()) {
         setOpeningPath(null);
