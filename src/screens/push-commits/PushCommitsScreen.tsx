@@ -431,7 +431,6 @@ export function PushCommitsScreen() {
           <CommitPreviewList
             key={previewScope}
             commits={shownCommits}
-            source="Push Commits"
             onRowContextMenu={(commit, event) => setMenu({ x: event.clientX, y: event.clientY, commit })}
             renderActions={(commit) => {
               const count = undoCount(preview.commits, commit.oid);

@@ -178,6 +178,13 @@ export interface FileDiffContent {
   language: string;
 }
 
+/** Where the details of a commit are read: the commit itself, then the diff of one of its files. The repository
+ *  is one source (see `getCommitDetail`); a pull request's commits on GitHub are another. */
+export interface CommitDetailReader {
+  detail: (oid: string) => Promise<CommitDetail>;
+  diff: (oid: string, path: string, previousPath?: string) => Promise<FileDiffContent>;
+}
+
 export interface AppStatePayload {
   activePath: string | null;
   recent: string[];
@@ -225,8 +232,9 @@ export interface CommitHistory {
 export interface FileTree {
   /** All visible file paths (tracked + untracked, ignored excluded). */
   entries: string[];
-  /** Per-file pending-change status (M/A/U/D/R/C) for the tree chips. */
-  changed: { path: string; status: string }[];
+  /** Per-file pending-change status (M/A/U/D/R/C) for the tree chips, with the lines changed when the tree lists
+   *  the files of a change. No status where it is not known: the row then says nothing of it. */
+  changed: { path: string; status?: string; additions?: number; deletions?: number }[];
   /** Paths touched by unpushed commits (upstream..HEAD). */
   unpushedPaths: string[];
   /** Git-ignored files and folders (trailing slash), shown dimmed in Explorer. */

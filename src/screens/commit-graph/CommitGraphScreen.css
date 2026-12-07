@@ -167,13 +167,16 @@
 
 .commit-history__table {
   flex: 1;
-  min-height: 0;
+  /* What the list keeps when the details below take the rest: its header and two rows. */
+  min-height: 120px;
   overflow-y: auto;
   min-width: 0;
 }
 
+/* Scrolled into view when the details panel opens under it, the selected row clears the sticky header. */
 .commit-row--clickable {
   cursor: pointer;
+  scroll-margin-top: 40px;
 }
 
 .commit-history__empty {
@@ -498,6 +501,7 @@
 /* Show more — reveal older graph rows */
 .commit-history__show-more {
   display: block;
+  flex-shrink: 0;
   width: 100%;
   margin-top: 10px;
   padding: 8px 10px;

@@ -93,7 +93,7 @@ export const applications: readonly AppDefinition[] = [
   {
     id: 'settings',
     label: 'Settings',
-    description: 'Appearance, editor, AI providers, extensions and GitHub accounts.',
+    description: 'Appearance, editor, Copilot, extensions and GitHub accounts.',
     category: 'workspace',
   },
   {

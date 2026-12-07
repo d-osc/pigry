@@ -1,16 +1,19 @@
-/* The Github application: its side bar and, to the right, the screen the
-   tab is on. */
+/* The Github application: its side bar and, a gap across the workbench frame, the screen
+   the tab is on. */
 
 .github-app {
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
+  gap: var(--frame-gap);
+  background: var(--bg-frame);
 }
 
 .github-app__main {
   flex: 1;
   min-width: 0;
+  background: var(--bg-workspace);
 }
 
 .github-app__unknown {

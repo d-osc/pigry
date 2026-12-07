@@ -325,6 +325,36 @@
   border-color: var(--border-strong);
 }
 
+/* Adding the servers to another coding agent */
+.apanel__send {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apanel__send-label {
+  margin-right: auto;
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+
+.apanel__send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  font-size: var(--fs-xs);
+  color: var(--text-primary);
+}
+
+.apanel__send-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
 /* Dialog (centered over the window) */
 .apanel__overlay {
   position: fixed;
@@ -425,6 +455,135 @@
 
 .apanel__dialog-primary:disabled {
   opacity: 0.5;
+}
+
+/* The servers picked for a coding agent */
+.apanel__mcp-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.apanel__mcp-note code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--accent-text);
+}
+
+.apanel__mcp-pick {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.apanel__mcp-pick label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sidebar);
+  cursor: pointer;
+}
+
+.apanel__mcp-pick input {
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.apanel__mcp-pick label > span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.apanel__mcp-pick strong {
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+}
+
+.apanel__mcp-pick code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the coding agent's command answered for each server */
+.apanel__mcp-report {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apanel__mcp-report li {
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.apanel__mcp-report strong {
+  color: var(--text-primary);
+}
+
+.apanel__mcp-report-line--ok strong {
+  color: var(--green);
+}
+
+.apanel__mcp-report-line--failed strong {
+  color: var(--red);
+}
+
+.apanel__mcp-report code {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Coding agents ready to add as servers of their own */
+.apanel__presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apanel__presets span {
+  margin-right: auto;
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+
+.apanel__presets button {
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-code);
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+}
+
+.apanel__presets button:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
 }
 
 /* Instructions editor */
@@ -714,6 +873,151 @@
   color: var(--accent-text);
   font-size: var(--fs-2xs);
   font-weight: 600;
+}
+
+/* Agents as cards, in a grid as wide as the page (Settings › Copilot); the dock lists rows. */
+.apanel__agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.apanel__agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.apanel__agent-card--off {
+  opacity: 0.55;
+}
+
+.apanel__agent-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The avatars of the built-in agents are SVG pictures: they need their size given. */
+.apanel__agent-card-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.apanel__agent-card-avatar--blank {
+  display: grid;
+  place-items: center;
+  background: var(--accent-tint-1);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.apanel__agent-card-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.apanel__agent-card-id strong {
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apanel__agent-card-tier {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.apanel__agent-card-tier--default {
+  background: rgb(139 157 255 / 15%);
+  color: var(--accent-text);
+  border: 1px solid var(--accent);
+}
+
+.apanel__agent-card-tier--base {
+  background: rgb(98 206 231 / 12%);
+  color: var(--cyan, #62cee7);
+  border: 1px solid var(--cyan, #62cee7);
+}
+
+.apanel__agent-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A card has the room for the whole job title. */
+.apanel__agent-card-chips .apanel__role {
+  max-width: none;
+}
+
+/* What the agent does, its first three lines; the details dialog has all of it. */
+.apanel__agent-card-desc {
+  margin: 0;
+  flex: 1;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.apanel__agent-card-scope {
+  margin: 0;
+  font-size: var(--fs-2xs);
+  color: var(--cyan);
+}
+
+.apanel__agent-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* The switch of an extension agent's card: on the left, the buttons on the right. */
+.apanel__agent-card-actions .app-settings__switch {
+  margin: 0 auto 0 0;
+}
+
+.apanel__agent-card-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.apanel__agent-card-actions > button:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
 }
 
 /* Agent details dialog — hero header, sections, capability chips. */

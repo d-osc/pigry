@@ -8,6 +8,8 @@ interface PrDiffFile {
   original: string;
   modified: string;
   language: string;
+  /** What became of the file, where the patch says (A, M, D or R). */
+  status?: string;
 }
 
 function fileStat(file: PrDiffFile): { added: number; removed: number } {
@@ -58,11 +60,14 @@ export function PrDiffDialog({
 }) {
   const [selectedPath, setSelectedPath] = useState(initialPath ?? files[0]?.path ?? '');
   const active = files.find((file) => file.path === selectedPath) ?? files[0];
+  // Each file with the lines GitHub's patch holds of it, and with what became of it: a file whose patch says
+  // nothing of it was changed.
   const listed = useMemo(
-    () => files.map((file) => {
-      const stat = fileStat(file);
-      return { path: file.path, additions: stat.added, deletions: stat.removed };
-    }),
+    () =>
+      files.map((file) => {
+        const stat = fileStat(file);
+        return { path: file.path, status: file.status ?? 'M', additions: stat.added, deletions: stat.removed };
+      }),
     [files],
   );
 

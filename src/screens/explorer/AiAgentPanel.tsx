@@ -3451,7 +3451,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
   const active =
     allProviders.find((provider) => provider.id === activeId) ?? allProviders[0] ?? null;
 
-  // Mirror the Settings → AI Provider manager (localStorage-driven).
+  // Mirror the provider manager of Settings → Copilot (localStorage-driven).
   useEffect(() => {
     const sync = () => {
       setProviders(loadProviderStore());
@@ -3790,7 +3790,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
         ...m,
         {
           role: 'assistant',
-          text: 'No AI provider configured — add one in Settings → AI Provider.',
+          text: 'No AI provider configured — add one in Settings → Copilot › Provider.',
           error: true,
           time: now(),
           agent: agentUsername,
@@ -5079,7 +5079,7 @@ export function ModelPickerDialog({
           </aside>
           <section className="model-dlg__models" aria-label={`Models of ${viewed?.name ?? ''}`}>
             {viewed && viewed.models.filter(isChatModel).length === 0 && (
-              <p className="model-dlg__empty">{isCliProvider(viewed) ? 'This CLI uses its own default model (set it in the CLI itself).' : 'No models — add some in Settings → AI Provider.'}</p>
+              <p className="model-dlg__empty">{isCliProvider(viewed) ? 'This CLI uses its own default model (set it in the CLI itself).' : 'No models — add some in Settings → Copilot › Provider.'}</p>
             )}
             {viewed?.models.filter(isChatModel).map((model) => {
               const isChosen = viewed.id === activeId && model.name === (activeModel || viewed.model);
@@ -5157,7 +5157,7 @@ export function ModelPickerDialog({
           </section>
         </div>
         <footer className="model-dlg__foot">
-          <span className="model-dlg__hint">Manage providers in Settings → AI Provider.</span>
+          <span className="model-dlg__hint">Manage providers in Settings → Copilot › Provider.</span>
         </footer>
       </div>
     </div>

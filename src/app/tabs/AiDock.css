@@ -1,5 +1,6 @@
-/* AI chat docked to the right of the tab content. Its left edge is the
-   shell's resize handle; the expand button sits on that edge. */
+/* AI chat docked to the right of the tab content: a side panel of the workbench frame,
+   inset from the window like the others. Its left edge is next to the shell's resize
+   handle, which takes 1px of the gap; the expand button sits on that edge. */
 
 .ai-dock {
   position: relative;
@@ -7,16 +8,20 @@
   flex-direction: column;
   flex-shrink: 0;
   min-width: 0;
-  height: 100%;
-  background: var(--bg-panel);
-  border-left: 1px solid var(--border);
+  margin: 0 var(--frame-inset) var(--frame-inset) calc(var(--frame-gap) - 1px);
 }
 
-/* The panel brings its own width — inside the dock it fills it instead. */
+/* The panel brings its own width — inside the dock it fills it instead. It carries the
+   panel's edge and is clipped here rather than on the dock, which would also clip the
+   expand button. */
 .ai-dock .explorer-ai {
   flex: 1;
   min-height: 0;
   width: 100% !important;
+  overflow: clip;
+  border-left: none;
+  border-radius: var(--frame-radius);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
 
 .ai-dock__expand {

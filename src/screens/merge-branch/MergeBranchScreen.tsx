@@ -7,13 +7,12 @@ import { useRepository } from '../../hooks/useRepository';
 import { relativeTime } from '../../lib/relativeTime';
 import { shareCommitWithChat } from '../../lib/chatBridge';
 import {
-  getCommitFileDiff, listCheckoutRefs, mergeBranch as runMerge, mergePreview, mergeStatus, readFileAtCommit,
+  listCheckoutRefs, mergeBranch as runMerge, mergePreview, mergeStatus, readFileAtCommit,
   type CheckoutRefInfo, type MergePreview, type MergeStatusInfo,
 } from '../../lib/tauriClient';
-import type { CommitDetail } from '../../types/repository';
 import { describeRef, fullRefName, RefCombobox } from '../compare-branch/RefCombobox';
-import { NprCommitDetails } from '../pull-requests/NprCommitDetails';
-import { diffContent, RefDiffDialog, versionsContent } from '../pull-requests/RefDiffDialog';
+import { useCommitDetails } from '../commit-preview/CommitDetailsHost';
+import { RefDiffDialog, versionsContent } from '../pull-requests/RefDiffDialog';
 import { MergeConflictPanel } from './MergeConflictPanel';
 import '../commit-preview/CommitListControls.css';
 import '../pull-requests/NewPullRequest.css';
@@ -52,7 +51,7 @@ export function MergeBranchScreen() {
   const [conflict, setConflict] = useState<MergeStatusInfo | null>(null);
   const [log, setLog] = useState<Array<{ text: string; kind: 'info' | 'success' | 'error' }>>([]);
   const [tab, setTab] = useState<'commits' | 'files'>('commits');
-  const [expandedCommit, setExpandedCommit] = useState<string | null>(null);
+  const details = useCommitDetails();
   const [diffView, setDiffView] = useState<DiffView | null>(null);
   const [previewResult, setPreviewResult] = useState<Preview | null>(null);
   const [revision, setRevision] = useState(0);
@@ -83,17 +82,9 @@ export function MergeBranchScreen() {
   }, [sourceRef, targetRef, previewKey]);
 
   const resetDetails = () => {
-    setExpandedCommit(null);
+    details.close();
     setDiffView(null);
   };
-
-  const openCommitFile = (detail: CommitDetail, initialPath: string) => setDiffView({
-    title: `Commit ${detail.shortOid}`,
-    files: detail.files,
-    initialPath,
-    headRef: detail.oid,
-    load: async path => diffContent(await getCommitFileDiff(detail.oid, path, detail.files.find(file => file.path === path)?.previousPath)),
-  });
 
   const openBranchFile = (initialPath: string) => {
     if (!preview) return;
@@ -320,19 +311,18 @@ export function MergeBranchScreen() {
           preview.commits.length === 0 ? <p className="npr-muted npr-none">No incoming commits.</p> : (
             <ul className="npr-list" aria-label="Incoming commits">
               {preview.commits.map(commit => {
-                const open = expandedCommit === commit.oid;
+                const open = details.oid === commit.oid;
                 return (
                   <li key={commit.oid}>
-                    <CommitAccordionButton className="npr-list__row" expanded={open} title={commit.summary}
+                    <CommitAccordionButton className="npr-list__row" expanded={open} data-commit-oid={commit.oid} title={commit.summary}
                       onClick={() => {
-                        setExpandedCommit(open ? null : commit.oid);
+                        details.show(commit.oid);
                         if (!open) shareCommitWithChat({ oid: commit.oid, summary: commit.summary });
                       }}>
                       <span className="npr-list__main">{commit.summary}</span>
                       <span className="npr-list__meta"><AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {relativeTime(commit.timeSeconds)}</span>
                       <code>{commit.shortOid}</code>
                     </CommitAccordionButton>
-                    {open && <NprCommitDetails oid={commit.oid} onOpenFile={openCommitFile} />}
                   </li>
                 );
               })}

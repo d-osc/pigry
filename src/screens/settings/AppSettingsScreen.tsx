@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, Check, Copy, KeyRound, Loader2, LogIn, LogOut, Search, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Copy, KeyRound, Loader2, LogIn, LogOut, Search, X } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { PigryMark } from '../../app/PigryMark';
 import { ghAccountList, ghAuthStatus, ghDeviceFlowPoll, ghDeviceFlowStart, ghInstall, ghLoginWithToken, ghOpenUrl, ghSwitchAccount, ghTokenScopes } from '../../lib/tauriClient';
 import type { AppUpdateState } from '../../hooks/useAppUpdate';
 import { readThemePreference, writeThemePreference, type ThemePreference } from '../../lib/theme';
 import { ProviderManager } from './ProviderManager';
+import { AgentToolsTab, AgentsTab, HooksTab, InstructionsTab, McpTab, PluginsTab } from '../explorer/AgentPanelTabs';
 import { ImportAgentsPanel } from './ImportAgentsPanel';
 import { IMPORT_AGENTS_ENABLED } from '../../lib/featureFlags';
 import {
@@ -17,13 +18,54 @@ import type { GhAccount } from '../../types/repository';
 import './AppSettingsScreen.css';
 
 type DefaultScreen = 'explorer' | 'commit-graph' | 'working-changes';
-export type SectionId = 'appearance' | 'text-editor' | 'ai-provider' | 'import' | 'extensions' | 'token' | 'accounts' | 'update' | 'about';
+export type SectionId = 'appearance' | 'text-editor' | 'copilot' | 'import' | 'extensions' | 'token' | 'accounts' | 'update' | 'about';
 type GhStatus = 'unknown' | 'checking' | 'in' | 'out' | 'missing';
+
+type CopilotPage = 'provider' | 'tools' | 'mcp' | 'plugins' | 'agents' | 'hooks' | 'instructions';
+
+interface CopilotPageEntry {
+  id: CopilotPage;
+  label: string;
+  /** What the settings search finds the page on, besides its label. */
+  keywords: string;
+}
+
+/** The pages of the Copilot section, as the menu lists them. */
+const COPILOT_PAGES: CopilotPageEntry[] = [
+  { id: 'provider', label: 'Provider', keywords: 'ai provider model base url api key openai anthropic ollama custom' },
+  { id: 'tools', label: 'Tools', keywords: 'tools read_file write_file run_command search_code git github web browser terminal' },
+  { id: 'mcp', label: 'MCP', keywords: 'mcp servers model context protocol .mcp.json claude code codex' },
+  { id: 'plugins', label: 'Plugins', keywords: 'plugins bundle switch agents hooks' },
+  { id: 'agents', label: 'Agents', keywords: 'agents sub-agent team @mention job title model effort' },
+  { id: 'hooks', label: 'Hooks', keywords: 'hooks before-send after-reply shell command' },
+  { id: 'instructions', label: 'Instructions', keywords: 'instructions .pigry/instructions.md rules' },
+];
+
+/** What a page of the Copilot section shows: the provider manager, or the panel the Copilot dock has under the same name. */
+function copilotPanel(page: CopilotPage) {
+  switch (page) {
+    case 'provider':
+      return <ProviderManager />;
+    case 'tools':
+      return <AgentToolsTab />;
+    case 'mcp':
+      return <McpTab />;
+    case 'plugins':
+      return <PluginsTab />;
+    case 'agents':
+      // The page is as wide as the window: the agents go in cards, not in the dock's rows.
+      return <AgentsTab cards />;
+    case 'hooks':
+      return <HooksTab />;
+    case 'instructions':
+      return <InstructionsTab />;
+  }
+}
 
 const ALL_SECTIONS: Array<{ id: SectionId; label: string }> = [
   { id: 'appearance', label: 'Appearance' },
   { id: 'text-editor', label: 'Text Editor' },
-  { id: 'ai-provider', label: 'AI Provider' },
+  { id: 'copilot', label: 'Copilot' },
   { id: 'import', label: 'Import agents' },
   { id: 'extensions', label: 'Extensions' },
   { id: 'token', label: 'Personal access token' },
@@ -97,6 +139,10 @@ export function AppSettingsScreen({
   const [activeSection, setActiveSection] = useState<SectionId>(
     initialSection && SECTIONS.some((section) => section.id === initialSection) ? initialSection : 'appearance',
   );
+  /** The page of the Copilot section on show; Copilot opens on the one seen last. */
+  const [copilotPage, setCopilotPage] = useState<CopilotPage>('provider');
+  /** Whether the menu lists the pages of Copilot under its name. */
+  const [copilotOpen, setCopilotOpen] = useState(initialSection === 'copilot');
   const [search, setSearch] = useState('');
 
   // Appearance / startup
@@ -317,13 +363,22 @@ export function AppSettingsScreen({
     loadAccounts();
   }, []);
 
-  // Escape returns to the previous screen.
+  // Escape returns to the previous screen. A key pressed inside a dialog over the settings is the
+  // dialog's — it closes that, and the settings stay (the dialogs close themselves on Escape).
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onBack();
+    let inDialog = false;
+    const trace = (event: KeyboardEvent) => {
+      inDialog = event.target instanceof Element && event.target.closest('[role="dialog"]') !== null;
     };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !inDialog) onBack();
+    };
+    window.addEventListener('keydown', trace, true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', trace, true);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [onBack]);
 
   const saveToken = () => {
@@ -488,7 +543,8 @@ export function AppSettingsScreen({
     rowMatch('line numbers', 'gutter') ||
     rowMatch('ai completions', 'copilot ghost text inline suggestions autocomplete') ||
     rowMatch('ai completion model', 'copilot model provider');
-  const aiMatch = rowMatch('ai provider', 'model base url api key openai anthropic ollama custom');
+  const copilotMatches = COPILOT_PAGES.filter((page) => rowMatch('copilot', page.label, page.keywords));
+  const copilotMatch = copilotMatches.length > 0;
   const importMatch = rowMatch('import from other agents', 'claude code codex antigravity gemini agy skills instructions mcp servers claude.md agents.md migrate');
   const extensionsMatch = rowMatch('extensions', 'extension pack install plugin agents skills hooks mcp servers marketplace');
   const tokenMatch = rowMatch('personal access token', 'github token pat');
@@ -503,7 +559,7 @@ export function AppSettingsScreen({
     q
       ? (id === 'appearance' && appearanceMatch) ||
         (id === 'text-editor' && textEditorMatch) ||
-        (id === 'ai-provider' && aiMatch) ||
+        (id === 'copilot' && copilotMatch) ||
         (id === 'import' && importMatch) ||
         (id === 'extensions' && extensionsMatch) ||
         (id === 'token' && tokenMatch) ||
@@ -512,6 +568,10 @@ export function AppSettingsScreen({
         (id === 'about' && aboutMatch)
       : true,
   );
+  const onCopilot = !q && activeSection === 'copilot';
+  // The pages the menu lists under Copilot: all of them once it is opened, or the ones the search found.
+  const copilotMenuPages = q ? copilotMatches : copilotOpen ? COPILOT_PAGES : [];
+  const copilotShown = q ? copilotMatches : [COPILOT_PAGES.find((page) => page.id === copilotPage) ?? COPILOT_PAGES[0]];
 
   return (
     <div className="app-settings">
@@ -546,19 +606,73 @@ export function AppSettingsScreen({
       <div className="app-settings__layout">
         <nav className="app-settings__menu" aria-label="Settings sections">
           <p className="app-settings__menu-label">User</p>
-          {menuSections.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              className={`app-settings__menu-item${!q && activeSection === id ? ' app-settings__menu-item--active' : ''}`}
-              onClick={() => {
-                setActiveSection(id);
-                setSearch('');
-              }}
-            >
-              {label}
-            </button>
-          ))}
+          {/* Copilot has pages of its own: a branch that opens like a folder, its pages listed under its name. */}
+          {menuSections.map(({ id, label }) =>
+            id === 'copilot' ? (
+              <div key={id} className="app-settings__branch">
+                <div className={`app-settings__branch-row${onCopilot ? ' app-settings__branch-row--active' : ''}`}>
+                  {!q && (
+                    <button
+                      type="button"
+                      className="app-settings__twisty"
+                      aria-expanded={copilotOpen}
+                      aria-controls="copilot-pages"
+                      aria-label={copilotOpen ? 'Collapse Copilot' : 'Expand Copilot'}
+                      onClick={() => setCopilotOpen((open) => !open)}
+                    >
+                      <ChevronRight
+                        size={13}
+                        strokeWidth={1.75}
+                        className={copilotOpen ? 'app-settings__twisty--open' : undefined}
+                      />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="app-settings__menu-item app-settings__menu-item--branch"
+                    onClick={() => {
+                      setActiveSection('copilot');
+                      setCopilotOpen(true);
+                      setSearch('');
+                    }}
+                  >
+                    {label}
+                  </button>
+                </div>
+                {copilotMenuPages.length > 0 && (
+                  <div className="app-settings__pages" id="copilot-pages">
+                    {copilotMenuPages.map((page) => (
+                      <button
+                        key={page.id}
+                        type="button"
+                        className={`app-settings__menu-item app-settings__menu-item--page${onCopilot && copilotPage === page.id ? ' app-settings__menu-item--active' : ''}`}
+                        onClick={() => {
+                          setActiveSection('copilot');
+                          setCopilotPage(page.id);
+                          setCopilotOpen(true);
+                          setSearch('');
+                        }}
+                      >
+                        {page.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                key={id}
+                type="button"
+                className={`app-settings__menu-item${!q && activeSection === id ? ' app-settings__menu-item--active' : ''}`}
+                onClick={() => {
+                  setActiveSection(id);
+                  setSearch('');
+                }}
+              >
+                {label}
+              </button>
+            ),
+          )}
         </nav>
 
         <div className="app-settings__content">
@@ -773,7 +887,7 @@ export function AppSettingsScreen({
                   <strong>Editor: AI Completion Model</strong>
                   <span>
                     {!aiModels
-                      ? 'Connect a provider in AI Provider first.'
+                      ? 'Connect a provider in Copilot › Provider first.'
                       : aiModels.models.length > 1
                         ? `Model for ghost text from ${aiModels.provider}. A small, fast model works best.`
                         : `${aiModels.provider} has one model, so completions use it.`}
@@ -797,12 +911,21 @@ export function AppSettingsScreen({
             </section>
           )}
 
-          {showSection('ai-provider', aiMatch) && (
-            <section className="app-settings__section">
-              <h2>AI Provider</h2>
-              <ProviderManager />
-            </section>
-          )}
+          {showSection('copilot', copilotMatch) &&
+            copilotShown.map((page) => (
+              <section key={page.id} className="app-settings__section">
+                <h2>
+                  Copilot<span className="app-settings__crumb"> › {page.label}</span>
+                </h2>
+                {page.id === 'provider' ? (
+                  <ProviderManager />
+                ) : (
+                  <div className={`app-settings__copilot-pane app-settings__copilot-pane--${page.id}`}>
+                    {copilotPanel(page.id)}
+                  </div>
+                )}
+              </section>
+            ))}
 
           {IMPORT_AGENTS_ENABLED && showSection('import', importMatch) && (
             <section className="app-settings__section">

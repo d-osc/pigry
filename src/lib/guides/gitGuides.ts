@@ -13,18 +13,19 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
       "You can stage a whole file, or only some hunks of it, which is the way to split one messy edit into several clean commits. The diff on the right is read-only and can be shown Split (side by side) or Unified.",
     ],
     features: [
-      { title: "Stage and unstage", text: "Stage all / Unstage all, or move single files. Inside a diff use Stage hunk and Unstage hunk for part of a file." },
+      { title: "The file list", text: "Unstaged and staged changes are listed as the Editor lists files: folders open and close, a filter keeps the files it matches, and every file shows its status and the lines it changed." },
+      { title: "Stage and unstage", text: "Stage all / Unstage all, or the + on the row of a file to stage it and the − to unstage it. Inside a diff use Stage hunk and Unstage hunk for part of a file." },
       { title: "Discard", text: "Discard file or Discard hunk throws the change away and restores the committed version." },
-      { title: "Filter and diff options", text: "Filter files by name, toggle Ignore whitespace, and switch between Split and Unified." },
+      { title: "Diff options", text: "Toggle Ignore whitespace, and switch between Split and Unified." },
       { title: "Commit message", text: "Write a summary line and a description. 'Compose a message from the staged diff' asks the AI to propose one for you to edit." },
       { title: "Create commit / Amend", text: "Create commit (Ctrl/Cmd+Enter) records the staged changes. Amend last commit rewrites the previous commit with the staged changes and a new message." },
       { title: "Stash changes", text: "Put all current changes aside without committing, from the More actions menu or the Stash button." },
       { title: "Copy status summary", text: "Copies a short list of changed files, handy for a chat message or a ticket." },
     ],
     tutorial: [
-      { title: "Look at the list", text: "Open Working changes. Click a file to see its diff." },
+      { title: "Look at the list", text: "Open Working changes. Click a file in the list to see its diff; open a folder to reach the files inside it." },
       { title: "Review each change", text: "Read the diff. If a hunk does not belong in this commit, leave it unstaged." },
-      { title: "Stage", text: "Press Stage all, or Stage hunk on the parts you want." },
+      { title: "Stage", text: "Press Stage all, the + on the row of a file, or Stage hunk on the parts you want." },
       { title: "Write the message", text: "Type a summary line, or press the compose button to get a suggestion from the staged diff, then edit it." },
       { title: "Commit", text: "Press Create commit (Ctrl/Cmd+Enter). The files disappear from the list." },
       { title: "Next step", text: "Open Push Commits to send the commit to the remote." },
@@ -195,7 +196,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
     features: [
       { title: "Base and Compare", text: "Select the two branches. Press Refresh comparison after the branches changed." },
       { title: "Unique commits", text: "See what is on Compare but not on Base, and the other way round." },
-      { title: "Changed files", text: "Click a file for its diff. Large and binary files are reported but not shown." },
+      { title: "Changed files", text: "The files the two branches differ on are listed as the Editor lists files, under a filter: click one for its diff. Large and binary files are reported but not shown." },
       { title: "Layout", text: "Switch between Split and Unified diffs." },
     ],
     tutorial: [
@@ -254,17 +255,17 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
     summary: "Copy the changes of one commit from anywhere in history onto the branch you are on.",
     overview: [
       "Cherry-picking takes a single commit, possibly from another branch, and applies its changes to your current branch. Pigry stages the result so you can review it and commit it yourself.",
-      "Browse the commits of all branches or of one branch, open a commit to read its files and diffs, then press Cherry-pick.",
+      "Browse the commits of all branches or of one branch, click a commit to read its files and diffs under the list, then press Cherry-pick on its row.",
     ],
     features: [
       { title: "Browse and filter", text: "Choose a branch or All branches, search by SHA or message, filter by author and time range, and sort." },
-      { title: "Inspect a commit", text: "Open a commit to see its message, files and a before/after diff of every file." },
+      { title: "Inspect a commit", text: "Click a commit to see its message, files and a before/after diff of every file, docked under the list." },
       { title: "Cherry-pick", text: "Applies the commit's changes to the working tree and stages them. Merge commits cannot be cherry-picked." },
       { title: "Conflicts", text: "If the commit does not apply cleanly the conflicted files are listed with an Abort cherry-pick button." },
     ],
     tutorial: [
       { title: "Find the commit", text: "Pick the branch that has the fix and search for its message." },
-      { title: "Read it", text: "Open the commit and check the files." },
+      { title: "Read it", text: "Click the commit and check its files under the list." },
       { title: "Cherry-pick", text: "Press Cherry-pick. The changes are now staged on your branch." },
       { title: "Finish", text: "Open Working changes, review the staged diff and create the commit." },
     ],
@@ -278,7 +279,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
       "Abort cherry-pick resets the working tree; do not use it if you have other uncommitted work you want to keep.",
     ],
     agents: { default: "cherry-pick", base: "pick-reviewer" },
-    shots: [{ file: "cherry-pick.jpg", caption: "The branch selector and commit list, and an opened commit with its files and the Cherry-pick button." }],
+    shots: [{ file: "cherry-pick.jpg", caption: "The branch selector and commit list, a commit with its files docked under the list, and the Cherry-pick button on its row." }],
   },
 
   "revert-commit": {
@@ -289,7 +290,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
     ],
     features: [
       { title: "Current branch history", text: "Only commits reachable from your branch are listed, since only those can be reverted." },
-      { title: "Inspect first", text: "Open a commit to read its files and before/after diffs." },
+      { title: "Inspect first", text: "Click a commit to read its files and before/after diffs." },
       { title: "Revert", text: "Creates the 'Revert …' commit with the original message referenced. Merge commits cannot be reverted here." },
       { title: "Conflict handling", text: "Shows the conflicted files with Abort revert, which restores the branch." },
     ],
@@ -310,7 +311,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
       "If you later want the changes back, you have to revert the revert.",
     ],
     agents: { default: "revert-commit", base: "revert-checker" },
-    shots: [{ file: "revert-commit.jpg", caption: "Commits of the current branch, an opened commit with its files, and the Revert button." }],
+    shots: [{ file: "revert-commit.jpg", caption: "Commits of the current branch, a commit with its files docked under the list, and the Revert button on each row." }],
   },
 
   "duplicate-commit": {
@@ -322,7 +323,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
     features: [
       { title: "Source and destination", text: "Pick two local branches. The list of source commits updates." },
       { title: "Eligibility", text: "'Can duplicate to the selected branch' commits are available; 'Already in destination' commits are not." },
-      { title: "Review before copying", text: "Open a commit to read its files and diffs." },
+      { title: "Review before copying", text: "Click a commit to read its files and diffs." },
       { title: "Duplicate commit", text: "Creates the copy on the destination branch." },
     ],
     tutorial: [
@@ -353,7 +354,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
     features: [
       { title: "Search", text: "Find a commit by message, SHA or author." },
       { title: "Filters", text: "Narrow the list by author or date, and choose the sort order." },
-      { title: "Compare", text: "Expand a commit and click one of its changed files to inspect the diff." },
+      { title: "Compare", text: "Click a commit to dock its details under the list, where the Changes tab opens the diff of each changed file." },
       { title: "Review reset", text: "Check the branch, target and mode before confirming." },
     ],
     tutorial: [
@@ -382,7 +383,7 @@ export const GIT_GUIDES: Record<GitGuideId, MenuGuide> = {
     ],
     features: [
       { title: "Checkboxes", text: "Check each commit you want to combine." },
-      { title: "Commit details", text: "Expand a commit to read its details and open a changed file in the Split or Unified diff." },
+      { title: "Commit details", text: "Click a commit to read its details under the list, and open a changed file there in the Split or Unified diff." },
       { title: "Search", text: "Filter by message, SHA, or author while keeping your selection." },
       { title: "More commits", text: "Use Show more to display the next 40 older commits; Pigry loads further history as you reach the end." },
       { title: "Commit message", text: "Edit the proposed message before confirming." },

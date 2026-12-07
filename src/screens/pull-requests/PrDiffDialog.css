@@ -1,7 +1,12 @@
-/* Fullscreen compare dialog (editor-style diff, like the Working changes view) */
+/* The compare view takes the whole workbench — under the tab strip, which is the header bar of the window and
+   stays in view — and is inset from the window edges like the panels it covers (editor-style diff, like the
+   Working changes view). */
 .pr-diff-dialog {
   position: fixed;
-  inset: 0;
+  top: var(--tabstrip-height);
+  right: var(--frame-inset);
+  bottom: var(--frame-inset);
+  left: var(--frame-inset);
   z-index: 260;
   background: rgba(0, 0, 0, 0.55);
   display: flex;
@@ -11,9 +16,10 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel);
-  border-left: 1px solid var(--border-strong);
   min-width: 0;
+  overflow: hidden;
+  border-radius: var(--frame-radius);
+  background: var(--bg-panel);
 }
 
 .pr-diff-dialog__head {
@@ -43,7 +49,7 @@
   color: var(--text-muted);
 }
 
-/* Two-pane body: changed-file list (left) + compare editor (right) */
+/* Two-pane body: changed files (left) + compare editor (right) */
 .pr-diff-dialog__body {
   flex: 1;
   min-height: 0;
@@ -54,59 +60,94 @@
 .pr-diff-dialog__files {
   min-width: 220px;
   flex-shrink: 0;
-  overflow: auto;
-  padding: 10px 8px;
+  padding: 8px 0 10px;
   border-right: 1px solid var(--border);
   background: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+}
+
+/* The filter over the files, as the Editor's Files has one. It stays; what is below it scrolls. */
+.pr-diff-dialog__filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin: 0 12px 6px;
+  padding: 0 4px 0 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: border-color var(--transition-fast);
+}
+
+.pr-diff-dialog__filter:hover {
+  border-color: var(--border-strong);
+}
+
+.pr-diff-dialog__filter:focus-within {
+  border-color: var(--accent);
+}
+
+.pr-diff-dialog__filter-icon {
+  flex-shrink: 0;
+}
+
+.pr-diff-dialog__filter input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  outline: none;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+}
+
+.pr-diff-dialog__filter input::placeholder {
+  color: var(--text-muted);
+}
+
+.pr-diff-dialog__filter-clear {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.pr-diff-dialog__filter-clear:hover {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.pr-diff-dialog__files-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+/* The files are the Editor's file tree. That tree scrolls when it stands in a pane of its own; here the list
+   around them scrolls, so the tree is as tall as its rows. */
+.pr-diff-dialog__files .file-tree {
+  flex: none;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
 .pr-diff-dialog__files-label {
-  margin: 2px 8px 8px;
+  margin: 2px 8px 4px;
   font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
-}
-
-.pr-diff-dialog__file {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--fs-md);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.pr-diff-dialog__file:hover {
-  background: var(--accent-tint-1);
-  color: var(--text-primary);
-}
-
-.pr-diff-dialog__file--active,
-.pr-diff-dialog__file--active:hover {
-  background: var(--accent-tint-2);
-  color: var(--text-primary);
-}
-
-.pr-diff-dialog__file-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pr-diff-dialog__file-stat {
-  font-size: var(--fs-xs);
 }
 
 .pr-diff-dialog__compare {
@@ -217,23 +258,4 @@
 
 .pr-diff-dialog__history .file-history {
   height: 100%;
-}
-
-/* Shared file list (DiffWorkbench) — used by the dialog and inline views */
-.pr-diff-dialog__file-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pr-diff-dialog__file-list .pr-diff-dialog__file {
-  width: 100%;
-}
-
-.pr-diff-dialog__file-path .push__file-status {
-  display: inline-block;
-  margin-right: 6px;
 }

@@ -6,7 +6,7 @@ import { getBranchCommits, type ResetMode } from '../../lib/tauriClient';
 import type { CommitHistory } from '../../types/repository';
 import { CommitFilters, CommitSearch, CommitSortSelect } from '../commit-preview/CommitListControls';
 import { browseCommits, useCommitTimeRange, type CommitSort } from '../commit-preview/commitList';
-import { InlineCommitDetails } from '../commit-preview/InlineCommitDetails';
+import { useCommitDetails } from '../commit-preview/CommitDetailsHost';
 import '../cherry-pick/CherryPickScreen.css';
 
 const PAGE_SIZE = 40;
@@ -39,7 +39,7 @@ function ResetPicker({ branch, headOid }: { branch: string; headOid: string }) {
   const [history, setHistory] = useState<CommitHistory | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const details = useCommitDetails();
   const [query, setQuery] = useState('');
   const [account, setAccount] = useState('');
   const [sort, setSort] = useState<CommitSort>('newest');
@@ -60,6 +60,8 @@ function ResetPicker({ branch, headOid }: { branch: string; headOid: string }) {
 
   const commits = history?.commits ?? [];
   const matching = browseCommits(commits, sort, query, account, cutoff);
+  // The commit on show under the screen is the reset target.
+  const selected = details.oid;
   const target = commits.find(commit => commit.oid === selected);
   const cancel = () => {
     setConfirming(false);
@@ -121,13 +123,13 @@ function ResetPicker({ branch, headOid }: { branch: string; headOid: string }) {
               return (
                 <li key={commit.oid} className="cherry__row-item">
                   <CommitAccordionButton className={`cherry__row${open ? ' is-selected' : ''}`}
+                    data-commit-oid={commit.oid}
                     expanded={open} title={commit.summary} disabled={busy}
-                    onClick={() => { setSelected(open ? null : commit.oid); cancel(); }}>
+                    onClick={() => { details.show(commit.oid); cancel(); }}>
                     <code className="cherry__row-sha">{commit.shortOid}</code>
                     <span className="cherry__row-summary">{commit.summary}</span>
                     <span className="cherry__row-meta"><AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {new Date(commit.timeSeconds * 1000).toLocaleDateString()}</span>
                   </CommitAccordionButton>
-                  {open && <InlineCommitDetails oid={commit.oid} source="Reset Commit" />}
                 </li>
               );
             })}

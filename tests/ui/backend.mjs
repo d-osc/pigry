@@ -1,7 +1,7 @@
 import { demoAppState, demoHistory, demoTree, demoFileContent, demoStats, demoCommitDetail } from '../../src/lib/demoWorkspace.ts';
 
 /** Test-only IPC boundary. No test hook or fake backend is shipped in the app. */
-export async function installBackend(page, { entries, extraRepos = [], incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0 } = {}) {
+export async function installBackend(page, { entries, extraRepos = [], incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0, files = null } = {}) {
   const state = structuredClone(demoAppState);
   state.activePath = '/fixtures/workspace';
   state.recent = [state.activePath, ...extraRepos.map((repo) => repo.path)];
@@ -10,7 +10,8 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
     branch.oid = demoHistory.commits.find(commit => commit.refs.includes(branch.name))?.oid ?? null;
   }
   const changedFile = { id: 'fixture.txt:unstaged', path: 'fixture.txt', name: 'fixture.txt', directory: '', status: 'M', additions: 1, deletions: 1, staged: false, untracked: false };
-  state.repository.files = clean ? [] : [changedFile];
+  // The files with uncommitted changes: one by default, none when clean, or those given.
+  state.repository.files = files ?? (clean ? [] : [changedFile]);
   // Unpushed commits (oldest first) for Push Commits; HEAD is the newest.
   if (outgoing) {
     state.repository.headOid = outgoing.at(-1)?.oid ?? state.repository.headOid;
@@ -46,6 +47,9 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
       const storagePath = `/home/tester/.pigry/users/${username}`;
       return { login, username, storagePath, workspacePath: `${storagePath}/workspace` };
     };
+    // The user's workspace is a repository of its own, like one on disk from its first use on.
+    const userWorkspace = userProfile().workspacePath;
+    if (!repoMap.has(userWorkspace)) repoMap.set(userWorkspace, { path: userWorkspace, name: 'workspace', entries: ['README.md'] });
     let sshConnection = null;
     let sshPath = null;
     let workspace = null;
@@ -67,13 +71,22 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
       repo.files = [...repo.files, ...staged];
       return { change: { oldHead, newHead, count }, state: structuredClone(state) };
     };
+    // Staging and unstaging: the files of the given paths change group; a file staged twice is one file.
+    const setStaged = (paths, staged) => {
+      const wanted = new Set(paths ?? state.repository.files.map((file) => file.path));
+      const next = state.repository.files.map((file) => wanted.has(file.path)
+        ? { ...file, id: `${file.path}:${staged ? 'staged' : 'unstaged'}`, staged }
+        : file);
+      state.repository.files = [...new Map(next.map((file) => [file.id, file])).values()];
+      return structuredClone(state);
+    };
     const callbacks = new Map();
     const eventHandlers = new Map();
     let callbackId = 0;
     // App-owned files (.pigry/…) written during the test are read back as written,
     // so an application can reopen what it just saved.
     const written = new Map();
-    const control = { failures: {}, calls: [], settled: [], delay: {}, commitFails: false };
+    const control = { failures: {}, calls: [], settled: [], delay: {}, commitFails: false, mcpClis: ['claude', 'codex'], mcpAnswers: {} };
     control.emit = (event, payload) => {
       for (const id of eventHandlers.get(event) ?? []) {
         callbacks.get(id)?.({ event, id, payload });
@@ -143,6 +156,8 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
             workspace = null;
             return payloadFor(args.path);
           case 'pick_repository': {
+            // The dialog closed without a folder.
+            if (control.cancelPick) return null;
             workspace = null;
             localStorage.setItem('test:repository-open', '1');
             const chosen = control.nextPickPath ?? state.activePath;
@@ -155,9 +170,8 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
             return 'tab-window';
           case 'plugin:updater|check': return null;
           case 'refresh': return structuredClone(workspace ?? payloadFor(activeRepoPath));
-          case 'stage_paths':
-            state.repository.files = state.repository.files.map(file => ({ ...file, id: `${file.path}:staged`, staged: true }));
-            return structuredClone(state);
+          case 'stage_paths': return setStaged(args?.paths, true);
+          case 'unstage_paths': return setStaged(args?.paths, false);
           case 'commit':
             if (control.commitFails) throw 'Pre-commit hook rejected the commit';
             state.repository.files = [];
@@ -347,6 +361,16 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
           case 'get_insights': return { headBranch: 'main', nowSeconds: 1760000000, periodDays: args.days ?? 28, commits: 0, prevCommits: 0, contributors: 0, prevContributors: 0, additions: 0, deletions: 0, weekly: [], prevWeekly: [], days: [], people: [], recent: [], lineCommitsScanned: 0, lineCommitsTotal: 0 };
           case 'gh_delivery_stats': case 'gh_traffic': throw 'gh not available in browser preview';
           case 'cli_detect': return { claude: false, codex: false };
+          // The coding agents installed for MCP servers (control.mcpClis), and what one of them answers
+          // to a server of a given name: control.mcpAnswers[name], in order, or success.
+          case 'mcp_cli_status': return control.mcpClis.map((id) => ({ id, found: true, program: `C:\\tools\\${id}.exe` }));
+          case 'mcp_cli_run': {
+            const call = args.args;
+            const name = call[2] === '--transport' ? call[4] : call[2];
+            const queued = control.mcpAnswers[name];
+            const answer = Array.isArray(queued) ? queued.shift() : queued;
+            return answer ?? { ok: true, output: `${call[1] === 'remove' ? 'Removed' : 'Added'} MCP server ${name}` };
+          }
           case 'detect_zcode_glm': return null;
           case 'validation_ready': return null;
           default: return [];
@@ -356,10 +380,26 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
   }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, extraRepos, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing });
 }
 
+/** The repository the new-tab page in front opens its applications in: the user's own workspace
+ *  ("user") until another is chosen there. */
+export const repository = (page) =>
+  page.locator('.tab-pane:not(.tab-pane--hidden)').getByRole('combobox', { name: 'Repository' });
+
 export async function openFixture(page) {
   await page.goto('/');
+  // The new-tab page opens the Editor right in the repository chosen on it: the fixture's.
+  await repository(page).selectOption('/fixtures/workspace');
   await page.locator('.home__app[data-app="editor"]').click();
-  await page.locator('.home__recent-item').first().click();
+  // The Editor and Github of the window's first repository; the one in front has the status bar.
+  await page.locator('.tab-pane:not(.tab-pane--hidden) .status-bar').waitFor();
+}
+
+/** Opens `app` from a new tab, right in the fixture repository chosen on that page. */
+export async function launchFromNewTab(page, app) {
+  await page.keyboard.press('Control+t');
+  await repository(page).selectOption('/fixtures/workspace');
+  await page.locator(`.home__app[data-app="${app}"]`).click();
+  await page.locator('.tab-pane:not(.tab-pane--hidden) .status-bar').waitFor();
 }
 
 export async function pickPullRequestRef(page, label, name, query = name) {

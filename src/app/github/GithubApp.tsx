@@ -3,6 +3,7 @@ import { ChevronsRight } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
 import { ErrorBoundary } from '../ErrorBoundary';
 import type { NavId } from '../navigation';
+import { CommitDetailsHost } from '../../screens/commit-preview/CommitDetailsHost';
 import { GithubSidebar } from './GithubSidebar';
 import './GithubApp.css';
 
@@ -146,11 +147,13 @@ export function GithubApp({
         </button>
       )}
       <main className="app-shell__workspace github-app__main">
-        <ErrorBoundary key={screenKey}>
-          <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
-            {screen}
-          </Suspense>
-        </ErrorBoundary>
+        <CommitDetailsHost scope={boundaryKey} onStartRebase={onStartRebase}>
+          <ErrorBoundary key={screenKey}>
+            <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
+              {screen}
+            </Suspense>
+          </ErrorBoundary>
+        </CommitDetailsHost>
       </main>
     </div>
   );

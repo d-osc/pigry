@@ -1,9 +1,20 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { buildTree, flattenVisibleTree, type TreeNode } from '../../lib/fileTree';
 import { fileIcon, folderIcon } from '../../lib/fileTreeIcons';
 import type { FileTree as FileTreeData } from '../../types/repository';
 import './FileTree.css';
+
+/** A button of its own at the right end of every file row of a tree — to stage a changed file, say. */
+export interface TreeRowAction {
+  /** What the button does, for assistive technology: given the path of the file of its row. */
+  label: (path: string) => string;
+  /** The same, for a pointer resting on the button. */
+  title: string;
+  icon: ReactNode;
+  onAction: (path: string) => void;
+  disabled?: boolean;
+}
 
 interface FileTreeProps {
   tree: FileTreeData | null;
@@ -30,6 +41,14 @@ interface FileTreeProps {
   onMove?: (sourcePath: string, targetFolder: string) => void;
   /** Bump when a file is opened externally — reveals + scrolls to its row. */
   revealPath?: string | null;
+  /** Said when the tree has no rows; the Explorer's tree says "Empty repository". */
+  emptyMessage?: string;
+  /** A button of its own at the right end of every file row. It stands beside the row, not inside it, so that the
+   *  keyboard reaches the row and then its button. */
+  rowAction?: TreeRowAction;
+  /** Whether to scroll the selected row into view when it changes (the default, as the Explorer does for the file
+   *  on show). A list whose first row is chosen for it, as the working changes are, stays where it was scrolled. */
+  revealSelected?: boolean;
 }
 
 /** Font Awesome glyph for a file or folder row; see lib/fileTreeIcons for the mapping. */
@@ -44,6 +63,14 @@ function FileTreeIcon({ name, folder = false, open = false }: { name: string; fo
 
 /** Paths git ignores — their rows are drawn faded, like VS Code. */
 const IgnoredContext = createContext<Set<string>>(new Set());
+
+/** Lines a commit added to and removed from a file, or the working tree's changes to it, where the tree lists them. */
+interface ChangeStats {
+  additions: number;
+  deletions: number;
+}
+
+const ChangeStatsContext = createContext<ReadonlyMap<string, ChangeStats>>(new Map());
 
 function TreeRow({
   node,
@@ -61,6 +88,7 @@ function TreeRow({
   onRenameCancel,
   onMove,
   revealPath,
+  rowAction,
   flat = false,
 }: {
   node: TreeNode;
@@ -82,6 +110,7 @@ function TreeRow({
   onRenameCancel?: () => void;
   onMove?: (sourcePath: string, targetFolder: string) => void;
   revealPath?: string | null;
+  rowAction?: TreeRowAction;
   flat?: boolean;
 }) {
   // Drag state for DnD move (VS Code style: file/folder onto a folder row).
@@ -95,6 +124,7 @@ function TreeRow({
   const isSelected = !isFolder && selectedPath === node.path;
   const ignoredPaths = useContext(IgnoredContext);
   const ignored = ignoredPaths.has(node.path);
+  const stats = useContext(ChangeStatsContext).get(node.path);
   const fileStatus = !isFolder ? statusMap.get(node.path) : undefined;
   const unpushed = !isFolder && unpushedSet.has(node.path);
 
@@ -191,12 +221,12 @@ function TreeRow({
     );
   }
 
-  return (
-    <>
+  const row = (
       <button
         ref={rowRef}
         data-path={node.path}
         type="button"
+        aria-current={isSelected ? 'true' : undefined}
         className={`tree-row${isFolder ? ' tree-row--folder' : ''}${isSelected ? ' tree-row--selected' : ''}${dropTarget ? ' tree-row--droptarget' : ''}${ignored ? ' tree-row--ignored' : ''}`}
         style={indentStyle}
         onClick={handleClick}
@@ -229,6 +259,12 @@ function TreeRow({
       >
         {rowIcons}
         <span className="tree-row__name">{node.name}</span>
+        {stats && (
+          <span className="tree-row__stats">
+            <span className="tree-row__added">+{stats.additions}</span>
+            <span className="tree-row__removed">−{stats.deletions}</span>
+          </span>
+        )}
         {fileStatus && (
           <span
             className={`tree-row__status tree-row__status--${fileStatus}`}
@@ -241,6 +277,24 @@ function TreeRow({
           <span className="tree-row__unpushed" title="In commits that have not been pushed">↑</span>
         )}
       </button>
+    );
+  return (
+    <>
+      {rowAction && !isFolder ? (
+        <div className={`tree-row-wrap${isSelected ? ' tree-row-wrap--selected' : ''}`}>
+          {row}
+          <button
+            type="button"
+            className="tree-row__action"
+            aria-label={rowAction.label(node.path)}
+            title={rowAction.title}
+            disabled={rowAction.disabled}
+            onClick={() => rowAction.onAction(node.path)}
+          >
+            {rowAction.icon}
+          </button>
+        </div>
+      ) : row}
       {!flat && isFolder && isOpen && (
         <>
           {node.children.map((child) => (
@@ -259,6 +313,7 @@ function TreeRow({
               onRenameSubmit={onRenameSubmit}
               onMove={onMove}
               revealPath={revealPath}
+              rowAction={rowAction}
               onRenameCancel={onRenameCancel}
             />
           ))}
@@ -282,6 +337,9 @@ export function FileTree({
   onRenameSubmit,
   onRenameCancel,
   onMove,
+  emptyMessage,
+  rowAction,
+  revealSelected = true,
 }: FileTreeProps & {
   onMove?: (sourcePath: string, targetFolder: string) => void;
 }) {
@@ -299,7 +357,7 @@ export function FileTree({
   // VS Code-style reveal: scroll the active row into view when it changes.
   useEffect(() => {
     const host = treeRef.current;
-    if (!selectedPath || !host) return;
+    if (!revealSelected || !selectedPath || !host) return;
     const timer = window.setTimeout(() => {
       const row = host.querySelector(
         `[data-path="${CSS.escape(selectedPath)}"]`,
@@ -307,7 +365,7 @@ export function FileTree({
       row?.scrollIntoView({ block: 'nearest' });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [selectedPath, tree]);
+  }, [selectedPath, tree, revealSelected]);
 
   const visibleEntries = useMemo(() => {
     if (!filter) return tree?.entries ?? [];
@@ -329,26 +387,44 @@ export function FileTree({
   const start = Math.min(Math.max(0, rows.length - count), Math.max(0, Math.floor((scrollTop - rootOffset) / 32) - 8));
   useEffect(() => {
     const host = treeRef.current;
-    if (!virtual || !host) return;
+    if (!virtual || !host || (!revealSelected && !renamingPath)) return;
     const index = rows.findIndex(({ node }) => node.path === (renamingPath ?? selectedPath));
     if (index < 0) return;
     const top = rootOffset + index * 32;
     if (top < host.scrollTop) host.scrollTop = top;
     else if (top + 30 > host.scrollTop + host.clientHeight) host.scrollTop = top + 30 - host.clientHeight;
-  }, [virtual, rows, selectedPath, renamingPath, rootOffset]);
+  }, [virtual, rows, selectedPath, renamingPath, rootOffset, revealSelected]);
   const statusMap = useMemo(
-    () => new Map((tree?.changed ?? []).map((file) => [file.path, file.status])),
+    () =>
+      new Map(
+        (tree?.changed ?? []).flatMap((file): [string, string][] =>
+          file.status ? [[file.path, file.status]] : [],
+        ),
+      ),
     [tree],
   );
   const unpushedSet = useMemo(
     () => new Set(tree?.unpushedPaths ?? []),
     [tree],
   );
+  // Only the files of a commit come with the lines changed.
+  const changeStats = useMemo(
+    () =>
+      new Map(
+        (tree?.changed ?? []).flatMap((file): [string, ChangeStats][] =>
+          file.additions == null
+            ? []
+            : [[file.path, { additions: file.additions, deletions: file.deletions ?? 0 }]],
+        ),
+      ),
+    [tree],
+  );
 
   return (
     <IgnoredContext.Provider value={ignoredSet}>
+    <ChangeStatsContext.Provider value={changeStats}>
     <div
-      className="file-tree"
+      className={`file-tree${rowAction ? ' file-tree--with-actions' : ''}`}
       ref={treeRef}
       onScroll={event => setScrollTop(event.currentTarget.scrollTop)}
       // Rows handle their own right-click; what reaches here is the repository row or empty space.
@@ -382,7 +458,7 @@ export function FileTree({
         </div>
       )}
       {rows.length === 0 && !filter && (
-        <div className="file-tree__empty">Empty repository</div>
+        <div className="file-tree__empty">{emptyMessage ?? 'Empty repository'}</div>
       )}
       {rows.length === 0 && filter && (
         <div className="file-tree__empty">No files match this filter</div>
@@ -395,7 +471,7 @@ export function FileTree({
                 statusMap={statusMap} unpushedSet={unpushedSet} expanded={expanded}
                 onToggle={onToggleFolder} onSelect={onSelect} onContextMenu={onItemContextMenu}
                 renaming={node.path === renamingPath} onRenameSubmit={onRenameSubmit}
-                onRenameCancel={onRenameCancel} onMove={onMove} />
+                onRenameCancel={onRenameCancel} onMove={onMove} rowAction={rowAction} />
             </div>
           ))}
         </div>
@@ -416,9 +492,11 @@ export function FileTree({
             onRenameSubmit={onRenameSubmit}
             onRenameCancel={onRenameCancel}
             onMove={onMove}
+            rowAction={rowAction}
           />
         ))}
     </div>
+    </ChangeStatsContext.Provider>
     </IgnoredContext.Provider>
   );
 }

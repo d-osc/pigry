@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
+import { installBackend, openFixture, launchFromNewTab } from './backend.mjs';
 import { SPEC_FAIL, SPEC_PASS, installE2eEnvironment, installTestBrowser } from './e2e-helpers.mjs';
 
 async function setup(page, seed = {}) {
@@ -13,9 +13,7 @@ async function setup(page, seed = {}) {
     '.pigry/e2e/specs/user/broken.cy.js': SPEC_FAIL,
     ...seed,
   });
-  await page.keyboard.press('Control+t');
-  await page.locator('.home__app[data-app="e2e"]').click();
-  await pickWorkspace(page);
+  await launchFromNewTab(page, 'e2e');
   await expect(page.getByRole('complementary', { name: 'Specs, runs and settings' })).toBeVisible();
   return browser;
 }

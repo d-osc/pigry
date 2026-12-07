@@ -3,7 +3,7 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  background: var(--bg-workspace);
+  background: var(--bg-frame);
 }
 
 /* ---- Body ---- */
@@ -13,14 +13,19 @@
   display: flex;
 }
 
-/* ---- File tree column ---- */
+/* ---- File tree column: a side panel of the workbench frame, a gap from the editor. The
+   resize handle that follows it takes 1px of that gap. ---- */
 .explorer-screen__tree {
   width: 288px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--border);
+  margin-right: calc(var(--frame-gap) - 1px);
+  overflow: clip;
+  border-radius: var(--frame-radius);
+  background: var(--bg-sidebar);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
 
 .explorer-tree-head {
@@ -58,6 +63,10 @@
 .explorer-tree-head__actions button:hover {
   color: var(--text-primary);
   background: var(--bg-card);
+}
+
+.explorer-tree-foot {
+  padding: 2px 14px 8px;
 }
 
 /* Search widget — VS Code behavior, pigry theme colors */
@@ -206,12 +215,15 @@
 
 /* ---- Editor groups (VS Code-style splits) ---- */
 .explorer-screen__editor {
+  --editor-tabs-height: 36px;
   flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  border-radius: var(--frame-radius);
+  background: var(--bg-workspace);
 }
 
 .explorer-screen__groups {
@@ -231,6 +243,7 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+  position: relative;
 }
 
 /* Unfocused splits dim slightly, like VS Code's inactive editor groups. */
@@ -257,13 +270,38 @@
   background: var(--bg-card);
 }
 
+/* ---- File tabs, VS Code's: a row of rounded-topped tabs on the frame colour, each a gap
+   from the next; the active one takes the editor's colour and reaches down into the editor
+   over the bar's bottom line. ---- */
 .explorer-tabs {
   display: flex;
   align-items: stretch;
-  height: 36px;
-  border-bottom: 1px solid var(--border);
+  gap: 2px;
+  height: var(--editor-tabs-height);
+  padding-right: var(--frame-gap);
+  background: var(--bg-frame);
+  box-shadow: inset 0 -1px 0 var(--border);
   flex-shrink: 0;
   overflow-x: auto;
+}
+
+/* The place a dragged tab would take in a strip: a line over the gap before it, which it
+   takes no room from. */
+.explorer-tabs__drop {
+  flex-shrink: 0;
+  align-self: center;
+  width: 2px;
+  height: 22px;
+  margin: 0 -2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* Before the first tab there is no gap: the line lies over the tab's own edge instead. */
+.explorer-tabs__drop--first {
+  margin-right: -4px;
+  margin-left: 0;
 }
 
 .explorer-tab {
@@ -271,21 +309,27 @@
   align-items: center;
   gap: 7px;
   padding: 0 10px;
-  border-right: 1px solid var(--border);
+  border-radius: var(--frame-radius) var(--frame-radius) 0 0;
   color: var(--text-muted);
   font-size: var(--fs-sm);
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
 }
 
 .explorer-tab:hover {
   color: var(--text-secondary);
+  background: var(--tab-hover);
 }
 
-.explorer-tab--active {
+.explorer-tab--active,
+.explorer-tab--active:hover {
   color: var(--text-primary);
-  border-bottom-color: var(--accent);
-  background: var(--bg-panel);
+  background: var(--bg-workspace);
+}
+
+/* The dragged tab is out of its strip once the drag is under way: the others close its gap,
+   and the browser carries its picture. */
+.explorer-tab--dragging {
+  display: none;
 }
 
 .explorer-tab__lang {
@@ -337,6 +381,35 @@
   display: grid;
   place-items: center;
   color: var(--text-muted);
+}
+
+/* A file tab dragged over an editor. The third of the editor it is over lights up: on the
+   sides the tab opens in a new group there, in the middle it joins this group. The zones
+   are drawn only: the layer must stay the one element under the pointer, or a drop right
+   where the zones appeared would not arrive. */
+.explorer-screen__drop {
+  position: absolute;
+  z-index: 40;
+  inset: var(--editor-tabs-height) 0 0;
+  display: flex;
+  padding: 6px;
+}
+
+.explorer-screen__drop--active {
+  background: color-mix(in srgb, var(--accent-tint-1) 45%, transparent);
+}
+
+.explorer-screen__drop-zone {
+  flex: 1;
+  border-radius: var(--radius-sm);
+  outline: 1px dashed var(--accent-tint-3);
+  outline-offset: -1px;
+  pointer-events: none;
+}
+
+.explorer-screen__drop-zone--active {
+  background: var(--accent-tint-1);
+  outline: 1px solid var(--accent-tint-3);
 }
 
 /* ---- AI rail (design node 17:3) ---- */
@@ -944,6 +1017,7 @@
   margin-right: 2px;
 }
 
+/* The folded file tree: the same side panel, narrowed to a strip. */
 .files-strip {
   display: flex;
   flex-direction: column;
@@ -952,10 +1026,12 @@
   width: 28px;
   flex-shrink: 0;
   align-self: stretch;
+  margin-right: var(--frame-gap);
   padding: 10px 0;
   border: none;
-  border-right: 1px solid var(--border);
+  border-radius: var(--frame-radius);
   background: var(--bg-sidebar);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-muted);
   cursor: pointer;
   transition: color var(--transition-fast), background var(--transition-fast);

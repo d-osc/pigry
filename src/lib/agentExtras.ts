@@ -5,6 +5,7 @@
  */
 import { workspaceNav, type WorkspaceNavId } from '../app/navigation';
 import { newId } from './aiProviders';
+import { announceChange, onChange } from './storedChange.ts';
 import {
   deleteWorktreeFile,
   getFileTree,
@@ -271,12 +272,16 @@ export async function syncTeamAgents(
 export function saveAgents(agents: AgentEntry[]) {
   try {
     localStorage.setItem(AGENTS_KEY, JSON.stringify(agents));
+    announceChange(AGENTS_KEY);
   } catch {
     // session-only
   }
   // Consolidated repo mirror — agents.json now holds registry + definitions.
   void mirrorAgentsToRepo(agents);
 }
+
+/** Says the agents were saved — by any panel that shows them. */
+export const onAgentsChanged = (listener: () => void) => onChange(AGENTS_KEY, listener);
 
 /* ---- Built-in agents, hard-coded in tiers (never stored in agents.json,
  * never editable or deletable) ---- */
@@ -1368,10 +1373,14 @@ export async function mirrorHooks(list: HookEntry[]): Promise<void> {
 export function saveHooks(hooks: HookEntry[]) {
   try {
     localStorage.setItem(HOOKS_KEY, JSON.stringify(hooks));
+    announceChange(HOOKS_KEY);
   } catch {
     // session-only
   }
 }
+
+/** Says the hooks were saved — by any panel that shows them. */
+export const onHooksChanged = (listener: () => void) => onChange(HOOKS_KEY, listener);
 
 /** Runs every enabled hook for `event` in the repository root. Failures are
  * swallowed per-hook — a broken hook must not break the chat. */
@@ -1445,10 +1454,14 @@ export async function mirrorPlugins(list: PluginEntry[]): Promise<void> {
 export function savePlugins(plugins: PluginEntry[]) {
   try {
     localStorage.setItem(PLUGINS_KEY, JSON.stringify(plugins));
+    announceChange(PLUGINS_KEY);
   } catch {
     // session-only
   }
 }
+
+/** Says the plugins were saved — by any panel that shows them. */
+export const onPluginsChanged = (listener: () => void) => onChange(PLUGINS_KEY, listener);
 
 /** Applies a plugin toggle to its member agents and hooks (existing values
  * of non-member entries stay untouched). */

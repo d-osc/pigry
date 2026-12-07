@@ -1,11 +1,14 @@
+/* One bar across the tab, under the application's panel and flush with the bottom of
+   the window. */
 .status-bar {
   display: flex;
   align-items: center;
   gap: 8px;
   height: var(--statusbar-height);
+  margin-top: var(--frame-gap);
   padding: 0 12px;
-  background: var(--bg-statusbar);
-  border-top: 1px solid var(--border);
+  border-radius: var(--frame-radius);
+  background: var(--bg-workspace);
   font-size: var(--fs-xs);
   color: var(--text-muted);
   flex-shrink: 0;

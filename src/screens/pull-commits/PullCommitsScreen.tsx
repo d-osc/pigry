@@ -112,7 +112,7 @@ export function PullCommitsScreen() {
           {matches.length === 0 ? (
             <p className="push__empty" role="status">No commits match the search.</p>
           ) : (
-            <CommitPreviewList key={scope} commits={matches.slice(0, visibleCount)} source="Pull commit" />
+            <CommitPreviewList key={scope} commits={matches.slice(0, visibleCount)} />
           )}
           {matches.length > visibleCount && (
             <button

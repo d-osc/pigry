@@ -30,16 +30,18 @@ test('Revert commit: browse the current branch, open a commit and revert it', as
   await setup(page);
   // only the checked-out branch is listed: there is no branch picker like in Cherry Pick
   await expect(page.locator('.cherry__branch-select')).toHaveCount(0);
-  const rows = page.locator('.cherry__row');
+  const rows = page.locator('.cherry__row-item');
   await expect(rows.first()).toBeVisible();
-  const summary = (await rows.first().locator('.cherry__row-summary').textContent()) ?? '';
-
-  await rows.first().click();
-  const revert = page.locator('.cherry__pick-btn');
-  await expect(revert).toContainText(/^Revert [0-9a-f]{7}$/);
+  // The first commit in the fixture is a merge, which cannot be reverted: the button on its row is disabled.
+  const row = rows.nth(1);
+  const revert = row.getByRole('button', { name: /^Revert [0-9a-f]{7}$/ });
   await expect(revert).toBeVisible();
-  await expect(page.locator('.cherry__detail')).toContainText(summary);
-  await expect(page.locator('.cherry__files')).toBeVisible();
+  await expect(rows.first().getByRole('button', { name: /^Revert [0-9a-f]{7}$/ })).toBeDisabled();
+
+  // The row docks the details of its commit under the screen, as every list of commits does.
+  await row.locator('.cherry__row').click();
+  const dock = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(dock).toBeVisible();
 
   await revert.click();
   await expect.poll(async () => (await callsOf(page, 'revert_commit')).length).toBe(1);
@@ -50,8 +52,7 @@ test('Revert commit: browse the current branch, open a commit and revert it', as
 
 test('Revert commit: a conflicting revert lists the files and can be aborted', async ({ page }) => {
   await setup(page, { conflict: true });
-  await page.locator('.cherry__row').first().click();
-  await page.locator('.cherry__pick-btn').click();
+  await page.locator('.cherry__row-item').nth(1).getByRole('button', { name: /^Revert [0-9a-f]{7}$/ }).click();
 
   const panel = page.locator('.cherry__conflict');
   await expect(panel).toContainText('Revert conflicts');
@@ -67,6 +68,5 @@ test('Cherry Pick still has its branch picker and its own wording', async ({ pag
   await page.locator('.nav-item').filter({ hasText: 'Cherry Pick' }).click();
   await expect(page.locator('.cherry-screen')).toBeVisible();
   await expect(page.locator('.cherry__branch-select')).toBeVisible();
-  await page.locator('.cherry__row').first().click();
-  await expect(page.locator('.cherry__pick-btn')).toContainText(/^Cherry-pick [0-9a-f]{7}$/);
+  await expect(page.locator('.cherry__row-item').nth(1).getByRole('button', { name: /^Cherry-pick [0-9a-f]{7}$/ })).toBeVisible();
 });

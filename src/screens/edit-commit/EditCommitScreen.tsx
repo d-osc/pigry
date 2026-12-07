@@ -8,6 +8,7 @@ import { useRepository } from '../../hooks/useRepository';
 import { relativeTime } from '../../lib/relativeTime';
 import { getBranchCommits } from '../../lib/tauriClient';
 import type { CommitHistory } from '../../types/repository';
+import { useCommitDetails } from '../commit-preview/CommitDetailsHost';
 import { InlineCommitDetails } from '../commit-preview/InlineCommitDetails';
 import '../cherry-pick/CherryPickScreen.css';
 
@@ -47,7 +48,7 @@ function CommitPicker({ branch, headOid, dirty }: { branch: string; headOid: str
   const [history, setHistory] = useState<CommitHistory | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const details = useCommitDetails();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<CommitSort>('newest');
   const [account, setAccount] = useState('');
@@ -64,6 +65,8 @@ function CommitPicker({ branch, headOid, dirty }: { branch: string; headOid: str
   }, [branch, retry]);
 
   const commits = history && browseCommits(history.commits, sort, query, account, cutoff);
+  // The commit on show under the screen is the one to edit.
+  const selected = details.oid;
 
   return (
     <section className="cherry__browse" aria-label="Editable commits">
@@ -92,24 +95,24 @@ function CommitPicker({ branch, headOid, dirty }: { branch: string; headOid: str
               placeholder="Search commit message or SHA"
               value={query}
               onChange={event => {
-                setQuery(event.target.value);
-                setSelected(null);
-                setVisible(PAGE_SIZE);
+              setQuery(event.target.value);
+              details.close();
+              setVisible(PAGE_SIZE);
               }}
             />
             <button
               type="button"
               className="settings__btn settings__btn--primary"
               disabled={!selected || busy || dirty}
-              onClick={() => { if (selected) void startCommitEdit(branch, headOid, selected); }}
+              onClick={() => { details.close(); if (selected) void startCommitEdit(branch, headOid, selected); }}
             >
               <Pencil size={13} /> Start editing
             </button>
           </div>
           <div className="commit-list-controls">
             <CommitFilters commits={history?.commits ?? []} account={account} range={range}
-              onAccountChange={value => { setAccount(value); setSelected(null); setVisible(PAGE_SIZE); }}
-              onRangeChange={value => { setRange(value); setSelected(null); setVisible(PAGE_SIZE); }} />
+              onAccountChange={value => { setAccount(value); details.close(); setVisible(PAGE_SIZE); }}
+              onRangeChange={value => { setRange(value); details.close(); setVisible(PAGE_SIZE); }} />
             <CommitSortSelect sort={sort} onChange={value => { setSort(value); setVisible(PAGE_SIZE); }} />
           </div>
           {history?.truncated && (
@@ -123,17 +126,17 @@ function CommitPicker({ branch, headOid, dirty }: { branch: string; headOid: str
                 <li className="cherry__row-item" key={commit.oid}>
                   <CommitAccordionButton
                     className={`cherry__row${expanded ? ' is-selected' : ''}`}
+                    data-commit-oid={commit.oid}
                     title={commit.summary}
                     expanded={expanded}
                     disabled={busy}
-                    onClick={() => setSelected(expanded ? null : commit.oid)}
+                    onClick={() => details.show(commit.oid)}
                   >
                     <span className="cherry__row-sha">{commit.shortOid}</span>
                     <span className="cherry__row-summary">{commit.summary}</span>
                     <span className="cherry__row-meta"><AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {relativeTime(commit.timeSeconds)}</span>
-                  </CommitAccordionButton>
-                  {expanded && <InlineCommitDetails oid={commit.oid} source="Edit commit" />}
-                </li>
+                </CommitAccordionButton>
+              </li>
               );
             })}
           </ul>

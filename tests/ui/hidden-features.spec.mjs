@@ -5,7 +5,7 @@ import { CLI_PROVIDERS_ENABLED, IMPORT_AGENTS_ENABLED } from '../../src/lib/feat
 /** Provider CLI and Settings → Import agents are switched off for now: nothing of them shows and no CLI is scanned. */
 test.skip(CLI_PROVIDERS_ENABLED || IMPORT_AGENTS_ENABLED, 'only meaningful while both features are switched off');
 
-test('Settings has no Import agents section and AI Provider shows no Provider CLI', async ({ page }) => {
+test('Settings has no Import agents section and the Provider page of Copilot shows no Provider CLI', async ({ page }) => {
   await installBackend(page);
   await openFixture(page);
   await page.evaluate(() => {
@@ -20,11 +20,11 @@ test('Settings has no Import agents section and AI Provider shows no Provider CL
   await page.locator('.profile-button').click();
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
   const menu = page.locator('.app-settings__menu-item');
-  await expect(menu.filter({ hasText: 'AI Provider' })).toBeVisible();
+  await expect(menu.filter({ hasText: 'Copilot' })).toBeVisible();
   await expect(menu.filter({ hasText: 'Import agents' })).toHaveCount(0);
 
-  await menu.filter({ hasText: 'AI Provider' }).click();
-  await expect(page.getByRole('heading', { name: 'AI Provider', level: 2 })).toBeVisible();
+  await menu.filter({ hasText: 'Copilot' }).click();
+  await expect(page.getByRole('heading', { name: 'Copilot › Provider', level: 2 })).toBeVisible();
   await expect(page.getByText('Provider CLI')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Rescan CLIs' })).toHaveCount(0);
   await expect(page.getByTestId('cli-empty')).toHaveCount(0);

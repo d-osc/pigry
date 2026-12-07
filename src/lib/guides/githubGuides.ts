@@ -8,20 +8,20 @@ export const GITHUB_GUIDES: Record<GithubGuideId, MenuGuide> = {
   "commit-graph": {
     summary: "See the whole history of the repository as a graph, inspect any commit, and act on it: cherry-pick, revert, create a branch or start a rebase.",
     overview: [
-      "The commit graph draws every branch as a coloured lane and every commit as a dot, so you can see where branches split and join. Click a commit to open its details on the right: message, author, signature, changed files and a diff.",
+      "The commit graph draws every branch as a coloured lane and every commit as a dot, so you can see where branches split and join. Click a commit to open its details below the list: message, author, signature, changed files and a diff.",
       "It is the quickest way to answer 'what happened here and when?'. Search by message or SHA, filter by file path, and show or hide remote branches.",
     ],
     features: [
       { title: "Search and filter", text: "Search commits by message or SHA, filter by a path such as src/components or a file, and choose All branches or one branch." },
       { title: "Show remotes and columns", text: "Show remote branches in the graph and choose which columns (time, author, SHA…) to display." },
-      { title: "Commit details", text: "Overview, changed files with a diff (Unified or Split, compared to the first parent), Previous file / Next file, and the GPG signature status." },
+      { title: "Commit details", text: "Overview, and the changed files listed as the Editor lists them, each with a diff (Unified or Split, compared to the first parent), Previous file / Next file, and the GPG signature status." },
       { title: "Cherry-pick and Revert", text: "Buttons on a commit copy it onto the current branch or undo it with a new commit." },
       { title: "New branch", text: "Create a branch from the selected commit and optionally check it out." },
       { title: "Interactive rebase", text: "Start the rebase planner from a commit to reorder, squash or drop commits after it." },
     ],
     tutorial: [
       { title: "Find a commit", text: "Type part of the message or paste a SHA in the search box." },
-      { title: "Open it", text: "Click the commit. The panel on the right shows who made it and which files changed." },
+      { title: "Open it", text: "Click the commit. Its details open below the list: who made it, its message and which files changed. Click the commit again, or the close button, to give the list the whole window back." },
       { title: "Read the change", text: "Click a file to see its diff; use Previous file and Next file to move through them." },
       { title: "Act on it", text: "Press Cherry-pick to bring it to your branch, or Revert to undo it." },
       { title: "Branch from it", text: "Use New branch to start work from this point in history." },
@@ -37,13 +37,13 @@ export const GITHUB_GUIDES: Record<GithubGuideId, MenuGuide> = {
       "On very large repositories the graph loads in pages; use search or a path filter to find old commits.",
     ],
     agents: { default: "commit-graph", base: "bug-hunter" },
-    shots: [{ file: "commit-graph.jpg", caption: "Left: the commit graph with branch lanes and the search and filter bar. Right: the details of the selected commit with its files and diff." }],
+    shots: [{ file: "commit-graph.jpg", caption: "Top: the commit graph with branch lanes and the search and filter bar. Below: the details of the selected commit with its files and diff." }],
   },
 
   branches: {
     summary: "List local and remote branches, check one out, create new ones, rename or delete them and look at their commits.",
     overview: [
-      "Branches shows every local and remote branch with the one you are on marked HEAD. Select a branch to see its commits and the diff of any commit on the right.",
+      "Branches shows every local and remote branch with the one you are on marked HEAD. Select a branch to see its commits, then click one of them to see its details below, with the diff of every file it changed.",
       "A branch is just a movable label on a commit, so creating one is instant and cheap. Use one branch per task.",
     ],
     features: [
@@ -81,7 +81,8 @@ export const GITHUB_GUIDES: Record<GithubGuideId, MenuGuide> = {
     features: [
       { title: "List, search and filters", text: "Search by title, #number or branch; filter by author, review status and label; sort by recently or least recently updated; see Your review queue." },
       { title: "Overview and discussion", text: "Read the summary, check status, reviewers and labels, and write comments with Markdown preview." },
-      { title: "Files changed", text: "Read per-file diffs in Split or Unified view. History shows the PR's commits one by one, Compare compares against a chosen commit and Blame annotates lines." },
+      { title: "Files changed", text: "Read per-file diffs in Split or Unified view. History shows the PR's commits one by one, Compare compares against a chosen commit and Blame annotates lines. View full diff opens the whole change in one window: its files listed as the Editor lists files on the left, with a filter, and the diff of the chosen file on the right." },
+      { title: "Commits", text: "Click a commit of the pull request to see its details under the page: message, author, changed files and the diff of each, as GitHub has them." },
       { title: "Review", text: "Review changes lets you Approve, Request changes or Comment and Submit review." },
       { title: "Check out branch", text: "Fetches the PR branch and switches to it so you can run the code." },
       { title: "Open a pull request", text: "New pull request opens GitHub's compare page: choose the base and compare branches, see how many commits and files differ, then write the title (filled in from the branch or the single commit) and the description with Write and Preview. Create pull request has a menu to open it as a draft, and the side panel adds reviewers, assignees (or yourself) and labels." },

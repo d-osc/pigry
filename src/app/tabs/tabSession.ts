@@ -20,10 +20,17 @@ export interface AppTab {
   needsWorkspace?: boolean;
 }
 
+/** The new-tab page's choice that leaves the repository to its application, which then opens on
+ * "Open your workspace": open or clone a repository, connect a server, or the user's own workspace. */
+export const WORKSPACE_PICKER = 'picker';
+
 /** The launcher page a new tab starts on. */
 export interface NewTabPage {
   id: string;
   kind: 'newtab';
+  /** Repository its applications open in: a folder, `WORKSPACE_PICKER` to choose inside the
+   * application — or none, the default, for the user's own workspace. */
+  workspace?: string;
 }
 
 export type Tab = AppTab | NewTabPage;
@@ -191,6 +198,18 @@ export function setTabRepo(session: TabSession, id: string, repoPath: string | n
         ...(nextNeeds ? { needsWorkspace: true } : {}),
       };
     }),
+  };
+}
+
+/** Sets the repository the new-tab page `id` opens its applications in; undefined is the user's own workspace. */
+export function setPageWorkspace(session: TabSession, id: string, workspace: string | undefined): TabSession {
+  const page = session.tabs.find((tab): tab is NewTabPage => tab.kind === 'newtab' && tab.id === id);
+  if (!page || page.workspace === workspace) return session;
+  const { workspace: _previous, ...bare } = page;
+  void _previous;
+  return {
+    ...session,
+    tabs: session.tabs.map((tab) => (tab !== page ? tab : workspace === undefined ? bare : { ...bare, workspace })),
   };
 }
 

@@ -3,6 +3,7 @@
  * enabled set is announced to the model on every send (see AiAgentPanel),
  * and MCP servers add their own tools on top (see mcpServers.ts).
  */
+import { announceChange, onChange } from './storedChange.ts';
 
 export interface AgentTool {
   id: string;
@@ -251,10 +252,14 @@ export function saveEnabledTools(enabled: Set<string>) {
     );
     const payload: StoredTools = { version: 2, disabled };
     localStorage.setItem(TOOLS_KEY, JSON.stringify(payload));
+    announceChange(TOOLS_KEY);
   } catch {
     // session-only
   }
 }
+
+/** Says the enabled tools were saved — by any panel that shows them. */
+export const onToolsChanged = (listener: () => void) => onChange(TOOLS_KEY, listener);
 
 /** Groups in display order. */
 export const TOOL_GROUPS: AgentTool['group'][] = ['Files', 'Search', 'Terminal', 'Git', 'GitHub', 'Web', 'Diagram', 'Design', 'Drawing', '3D Model', 'Game Engine', 'The Movie', 'Video Editor', 'Audio Editor', 'Sheet', 'Docs', 'Slides', 'Notes', 'RESTful API', 'Board', 'E2E', 'Agents'];

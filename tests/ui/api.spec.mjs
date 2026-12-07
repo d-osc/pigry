@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
+import { installBackend, openFixture, launchFromNewTab } from './backend.mjs';
 
 /** An in-memory worktree (so collections, environments and the local cache persist) and a fake http_send that
  * records what was sent and answers like a small JSON API. */
@@ -57,9 +57,7 @@ async function setup(page) {
   await openFixture(page);
   await installApiBackend(page);
   await page.evaluate(() => localStorage.removeItem('pigry:api-environment'));
-  await page.keyboard.press('Control+t');
-  await page.locator('.home__app[data-app="api"]').click();
-  await pickWorkspace(page);
+  await launchFromNewTab(page, 'api');
   // The screen loads lazily once the tab's repository is in: wait for it before driving its tools.
   await expect(page.locator('.tab-pane:not(.tab-pane--hidden) .screen.api')).toBeVisible();
 }

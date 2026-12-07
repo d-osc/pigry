@@ -8,7 +8,6 @@ const CONFIG: CommitActionConfig = {
   title: 'Cherry Pick',
   Icon: Cherry,
   subtitle: (branch) => `picks onto ${branch} — changes are staged, commit to finish`,
-  source: 'Cherry Pick',
   actionLabel: (shortOid) => `Cherry-pick ${shortOid}`,
   actionBusyLabel: 'Picking…',
   actionTooltip: (shortOid, branch) => `Apply ${shortOid} onto ${branch}`,

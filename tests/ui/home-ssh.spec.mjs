@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, showApp } from './backend.mjs';
+import { installBackend, repository, showApp } from './backend.mjs';
 
 test('opens a remote SSH folder in the regular Explorer and Git workspace', async ({ page }) => {
   await installBackend(page);
   await page.goto('/');
+  // "Open your workspace…" starts the Editor on its picker, where a server is connected.
+  await repository(page).selectOption('picker');
   await page.locator('.home__app[data-app="editor"]').click();
   const local = page.getByRole('button', { name: 'Local', exact: true });
   const server = page.getByRole('button', { name: 'Server', exact: true });

@@ -24,6 +24,7 @@ import {
   replaceTab,
   reusableTab,
   sessionOf,
+  setPageWorkspace,
   setSection,
   setTabRepo,
   serializeSession,
@@ -199,16 +200,20 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
     setSession((current) => openTab(current, launcherPage()));
   }, []);
 
+  /** The repository a new-tab page opens its applications in; undefined is the user's own workspace. */
+  const choosePageWorkspace = useCallback((tabId: string, workspace: string | undefined) => {
+    setSession((current) => setPageWorkspace(current, tabId, workspace));
+  }, []);
+
   /** Opens an application — on one of its screens when given one.
    * Launched from a new-tab page (`from`), that page always becomes a fresh
-   * tab of the application, even when another tab of it is already open.
-   * Every workspace application starts on "Open your workspace" when launched
-   * from a new tab so the user picks which repository that tab opens — unless
-   * `inherit` asks it to keep the repository already in use (the new-tab chat box).
+   * tab of the application, even when another tab of it is already open: in
+   * `repoPath`, the workspace chosen on that page, otherwise on "Open your
+   * workspace" so the user picks which repository the tab opens.
    * Launched programmatically without `from` (e.g. account menu or agent
    * events), an existing tab of that application is focused first, and a new
    * one keeps the repository of the tab in front. */
-  const launchApp = useCallback((app: AppId, section?: string, from?: string, inherit = false) => {
+  const launchApp = useCallback((app: AppId, section?: string, from?: string, repoPath?: string) => {
     setSession((current) => {
       const page =
         from !== undefined && current.tabs.some((item) => item.id === from && item.kind === 'newtab')
@@ -216,18 +221,19 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
           : undefined;
       const screen = section ?? defaultSection(app);
       const showing = activeTab(current);
-      const inheritedRepo =
+      const inUse =
         (showing && isAppTab(showing) && showing.repoPath) ||
         current.tabs.find((item): item is AppTab => isAppTab(item) && Boolean(item.repoPath))?.repoPath;
-      const keepRepo = isWorkspaceApp(app) && Boolean(inheritedRepo) && (page === undefined || inherit);
-      const needsWorkspace = page !== undefined && isWorkspaceApp(app) && !keepRepo;
+      // Launched from a new-tab page: the workspace chosen there. Otherwise: the repository already in use.
+      const repo = page === undefined ? inUse : repoPath;
+      const needsFolder = isWorkspaceApp(app);
       const tab: AppTab = {
         id: nextTabId(),
         kind: 'app',
         app,
         ...(screen ? { section: screen } : {}),
-        ...(keepRepo && inheritedRepo ? { repoPath: inheritedRepo } : {}),
-        ...(needsWorkspace ? { needsWorkspace: true } : {}),
+        ...(needsFolder && repo ? { repoPath: repo } : {}),
+        ...(page !== undefined && needsFolder && !repo ? { needsWorkspace: true } : {}),
       };
       if (page !== undefined) {
         return replaceTab(current, page, tab);
@@ -241,22 +247,24 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
   }, []);
 
   /** Assigns a repository folder (or null when closed) to tab `tabId`.
-   * On the very first repository opened in a fresh main window, bootstraps
-   * the saved session or initial `[Editor, Github]` tabs with that folder;
-   * afterwards each tab tracks its own repository independently. */
+   * On the very first repository opened in a fresh main window, the Editor
+   * and the Github application bootstrap the saved session or the initial
+   * `[Editor, Github]` tabs with that folder; any other application just gets
+   * its repository — afterwards each tab tracks its own repository independently. */
   const assignTabRepo = useCallback(
     (tabId: string, repoPath: string | null) => {
       if (repoPath !== null && isMainWindow && !bootstrapped) {
         setBootstrapped(true);
         setSession((current) => {
           const apps = current.tabs.filter(isAppTab);
+          const picked = apps.find((tab) => tab.id === tabId);
+          const startsWindow = picked !== undefined && (picked.app === 'editor' || picked.app === 'github');
           const onlyPicker = apps.every((tab) => isWorkspaceApp(tab.app));
-          if (apps.length === 0 || onlyPicker) {
+          if (startsWindow && (apps.length === 0 || onlyPicker)) {
             const restored = restoreSession(savedSession, nextTabId);
             if (restored) return fillMissingRepo(restored, repoPath);
             const fresh = firstSession(repoPath);
-            const picked = tabById(current, tabId);
-            const pickedInGithub = picked !== undefined && isAppTab(picked) && picked.app === 'github';
+            const pickedInGithub = picked?.app === 'github';
             const hasExplicitStart = startScreen() !== 'explorer';
             const githubTab = fresh.tabs.find((tab) => isAppTab(tab) && tab.app === 'github');
             return pickedInGithub && !hasExplicitStart && githubTab ? activateTab(fresh, githubTab.id) : fresh;
@@ -469,6 +477,7 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
     reorder,
     newTab,
     launchApp,
+    choosePageWorkspace,
     assignTabRepo,
     markWorkspaceReady,
     navigate,

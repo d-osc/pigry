@@ -118,6 +118,12 @@
   flex-shrink: 0;
   padding: 12px 8px;
   border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+/* The menu scrolls when it is taller than the panel; its rows keep their height. */
+.app-settings__menu > * {
+  flex-shrink: 0;
 }
 
 .app-settings__menu-label {
@@ -153,6 +159,63 @@
 .app-settings__menu-item--active:hover {
   color: var(--text-primary);
   background: var(--accent-tint-2);
+}
+
+/* A section with pages of its own (Copilot): the twisty and the name make one row, coloured as a whole. */
+.app-settings__branch-row {
+  display: flex;
+  align-items: stretch;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.app-settings__branch-row:hover {
+  color: var(--text-primary);
+  background: var(--accent-tint-1);
+}
+
+.app-settings__branch-row--active,
+.app-settings__branch-row--active:hover {
+  color: var(--text-primary);
+  background: var(--accent-tint-2);
+}
+
+.app-settings__branch-row .app-settings__menu-item,
+.app-settings__branch-row .app-settings__menu-item:hover {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  background: none;
+}
+
+.app-settings__twisty {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.app-settings__twisty:hover {
+  color: var(--text-primary);
+}
+
+.app-settings__twisty--open {
+  transform: rotate(90deg);
+}
+
+.app-settings__pages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-settings__menu-item--page {
+  padding-left: 36px;
 }
 
 /* Content pane */
@@ -802,13 +865,65 @@
   font-weight: 600;
 }
 
-/* The AI-provider section stretches to fill the content pane so the
+/* Copilot's Provider page stretches to fill the content pane so the
    provider manager (rail + detail) uses the full panel height. */
 .app-settings__section:has(> .prov-mgr) {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+
+/* The heading of a page of Copilot: "Copilot › Tools". */
+.app-settings__crumb {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* Copilot's other pages hold the panels of the Copilot dock (AgentPanelTabs.css), which are made for a narrow
+   strip: here they are one column of a readable width, without the strip's inner padding. */
+.app-settings__copilot-pane {
+  max-width: 760px;
+}
+
+.app-settings__copilot-pane > .apanel {
+  padding: 0;
+  overflow: visible;
+  gap: 12px;
+}
+
+.app-settings__copilot-pane .apanel__intro {
+  font-size: var(--fs-sm);
+}
+
+.app-settings__copilot-pane .apanel__tool-desc,
+.app-settings__copilot-pane .apanel__server-detail {
+  font-size: var(--fs-xs);
+}
+
+/* Tools has twenty-odd groups: they sit side by side, in as many columns as fit. */
+.app-settings__copilot-pane--tools {
+  max-width: none;
+}
+
+.app-settings__copilot-pane--tools > .apanel {
+  display: block;
+  column-width: 300px;
+  column-gap: 12px;
+}
+
+.app-settings__copilot-pane--tools > .apanel > * {
+  margin-bottom: 12px;
+  break-inside: avoid;
+}
+
+/* Agents fills the width with its cards; what introduces them stays a line that can be read. */
+.app-settings__copilot-pane--agents {
+  max-width: none;
+}
+
+.app-settings__copilot-pane--agents .apanel__intro {
+  max-width: 760px;
 }
 
 /* ---- Settings: import from other agents ---- */

@@ -9,7 +9,7 @@ import { useScopedState } from '../../hooks/useScopedState';
 import { relativeTime } from '../../lib/relativeTime';
 import { getBranchCommits, getDuplicateCommitCandidates, getDuplicateCommitConflicts, type DuplicateConflicts } from '../../lib/tauriClient';
 import type { BranchInfo, CommitHistory, RepositoryState } from '../../types/repository';
-import { InlineCommitDetails } from '../commit-preview/InlineCommitDetails';
+import { useCommitDetails } from '../commit-preview/CommitDetailsHost';
 import { ConflictResolver } from '../merge-conflicts/ConflictResolver';
 import '../cherry-pick/CherryPickScreen.css';
 import './DuplicateCommitScreen.css';
@@ -104,7 +104,7 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
   const [account, setAccount] = useState('');
   const { range, setRange, cutoff } = useCommitTimeRange();
   const [visibleCount, setVisibleCount] = useState(COMMIT_PAGE_SIZE);
-  const [selectedOid, setSelectedOid] = useState<string | null>(null);
+  const details = useCommitDetails();
   const [checking, setChecking] = useState(false);
   /** A duplicate that stopped on conflicts, kept until it is completed or aborted. */
   const [conflicts, setConflicts] = useState<{ destination: string; shortOid: string; data: DuplicateConflicts } | null>(null);
@@ -146,6 +146,8 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
   }
   if (!history) return <p className="cherry__empty" role="status">Loading commits…</p>;
 
+  // The commit on show under the screen is the one to duplicate.
+  const selectedOid = details.oid;
   const selected = history.commits.find(commit => commit.oid === selectedOid);
   const candidates = comparison && 'candidates' in comparison ? comparison.candidates : null;
   const canCopy = Boolean(destinationName && selected && !selected.isMerge && candidates?.has(selected.oid));
@@ -160,6 +162,8 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
     try { found = await getDuplicateCommitConflicts(source, destinationName, selected.oid); } catch { found = null; }
     finally { setChecking(false); }
     if (found && found.files.length > 0) {
+      // The editor takes the screen.
+      details.close();
       setConflicts({ destination: destinationName, shortOid: selected.shortOid, data: found });
       return;
     }
@@ -211,7 +215,7 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
           disabled={busy}
           onChange={event => {
             setQuery(event.target.value);
-            setSelectedOid(null);
+            details.close();
             setVisibleCount(COMMIT_PAGE_SIZE);
           }}
         />
@@ -226,8 +230,8 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
       </div>
       <div className="commit-list-controls">
         <CommitFilters commits={history.commits} account={account} range={range}
-          onAccountChange={value => { setAccount(value); setSelectedOid(null); setVisibleCount(COMMIT_PAGE_SIZE); }}
-          onRangeChange={value => { setRange(value); setSelectedOid(null); setVisibleCount(COMMIT_PAGE_SIZE); }} />
+          onAccountChange={value => { setAccount(value); details.close(); setVisibleCount(COMMIT_PAGE_SIZE); }}
+          onRangeChange={value => { setRange(value); details.close(); setVisibleCount(COMMIT_PAGE_SIZE); }} />
         <CommitSortSelect sort={sort} onChange={value => { setSort(value); setVisibleCount(COMMIT_PAGE_SIZE); }} />
       </div>
       {destinationName && !comparison && <p className="cherry__empty" role="status">Comparing commits…</p>}
@@ -251,10 +255,11 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
           return <li key={commit.oid} className="cherry__row-item">
             <CommitAccordionButton
               className={`cherry__row${expanded ? ' is-selected' : ''}`}
+              data-commit-oid={commit.oid}
               disabled={busy}
               expanded={expanded}
               title={commit.summary}
-              onClick={() => setSelectedOid(expanded ? null : commit.oid)}
+              onClick={() => details.show(commit.oid)}
             >
               <span className="cherry__row-sha">{commit.shortOid}</span>
               <span className="cherry__row-summary">{commit.summary}</span>
@@ -273,7 +278,6 @@ function SourceCommits({ source, destination }: { source: string; destination?: 
                 <AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.isMerge ? 'Merge commit' : `${commit.authorName} · ${relativeTime(commit.timeSeconds)}`}
               </span>
             </CommitAccordionButton>
-            {expanded && <InlineCommitDetails oid={commit.oid} source="Duplicate commit" />}
           </li>;
         })}
       </ul>

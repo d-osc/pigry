@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Undo2 } from 'lucide-react';
 import { useAppUpdate } from '../hooks/useAppUpdate';
 import { OPEN_SETTINGS_EVENT } from '../lib/builtinExtensions';
-import { workspaceTypeFor } from '../lib/userProfile';
+import { ensureUserWorkspace, workspaceTypeFor } from '../lib/userProfile';
 import type { StartChatRequest } from '../screens/home/StartChatComposer';
 import type { WorkspaceType } from '../screens/home/WorkspacePicker';
 import { requestOpenExtension } from '../lib/extensions';
@@ -19,7 +19,7 @@ import { HelpDialog } from './HelpDialog';
 import { workspaceNav, type GuideNavId, type NavId } from './navigation';
 import { buildCommands } from './commands';
 import { CommandPalette, type PaletteMode } from './commandPalette/CommandPalette';
-import { getFileTree, gitCliStatus, openInBrowser, readWorktreeFile, reportValidationReady } from '../lib/tauriClient';
+import { getFileTree, gitCliStatus, isTauri, openInBrowser, openRepository, pickRepository, readWorktreeFile, reportValidationReady } from '../lib/tauriClient';
 import { ResizeHandle } from './ResizeHandle';
 import { ErrorBoundary } from './ErrorBoundary';
 import { GithubApp } from './github/GithubApp';
@@ -27,7 +27,7 @@ import { AiDock } from './tabs/AiDock';
 import { CanvasPublishProvider, CanvasTabProvider } from './tabs/chatCanvas';
 import { TabStrip } from './tabs/TabStrip';
 import { defaultSection, isWorkspaceApp, navForApp, type AppId, type ExtensionAppId } from './tabs/applications';
-import { isAppTab, tabTitle, type AppTab, type Tab } from './tabs/tabSession';
+import { isAppTab, tabTitle, WORKSPACE_PICKER, type AppTab, type Tab } from './tabs/tabSession';
 import { useAiDock } from './tabs/useAiDock';
 import { useTabSession } from './tabs/useTabSession';
 import type { CanvasSelection, EditorPrompt } from '../screens/explorer/AiAgentPanel';
@@ -621,6 +621,7 @@ function AppShellInner() {
     reorder,
     newTab,
     launchApp,
+    choosePageWorkspace,
     assignTabRepo,
     markWorkspaceReady,
     navigate,
@@ -643,11 +644,65 @@ function AppShellInner() {
     unsavedByTabRef.current = unsavedByTab;
   }, [unsavedByTab]);
 
-  /** The new-tab page's chat box: Copilot opens in that page's place and sends the text. */
+  // The new-tab page whose repository is being opened for the application it is opening.
+  const [launchingFrom, setLaunchingFrom] = useState<string | null>(null);
+  const launching = useRef(false);
+
+  /** Opens an application from the new-tab page `from`, in the repository chosen there: the user's
+   * own workspace, created when it is missing, until another one is picked. `WORKSPACE_PICKER` starts
+   * the application on "Open your workspace" instead, to choose the repository inside it.
+   * The repository is opened like one picked there — the backend keeps it as the active one — and a
+   * repository that cannot be opened leaves the choice to the application's picker. */
+  const launchFromPage = useCallback(
+    async (app: AppId, from: string, choice: string | undefined) => {
+      let repoPath: string | undefined;
+      if (isWorkspaceApp(app) && choice !== WORKSPACE_PICKER) {
+        // The browser preview has no backend to create or open a workspace: its applications show the demo workspace.
+        if (!isTauri()) repoPath = repository.state?.activePath ?? undefined;
+        else {
+          // One at a time: a second click while the repository opens opens nothing.
+          if (launching.current) return;
+          launching.current = true;
+          setLaunchingFrom(from);
+          try {
+            const folder = choice === undefined ? await ensureUserWorkspace() : choice;
+            await openRepository(folder);
+            repoPath = folder;
+          } catch (failure) {
+            notify(failure instanceof Error ? failure.message : String(failure), 'error');
+            // The application's picker offers the workspace that failed, to try again from there.
+            if (choice === undefined) setHomeWorkspace('user');
+          } finally {
+            launching.current = false;
+            setLaunchingFrom(null);
+          }
+        }
+      }
+      launchApp(app, undefined, from, repoPath);
+    },
+    [launchApp, notify, repository.state?.activePath],
+  );
+
+  /** "Choose folder…" of a new-tab page's repository select: the applications of that page open in
+   * the folder picked. */
+  const choosePageFolder = useCallback(
+    async (from: string) => {
+      try {
+        const picked = await pickRepository();
+        if (picked?.activePath) choosePageWorkspace(from, picked.activePath);
+      } catch (failure) {
+        notify(failure instanceof Error ? failure.message : String(failure), 'error');
+      }
+    },
+    [choosePageWorkspace, notify],
+  );
+
+  /** The new-tab page's chat box: Copilot opens in that page's place, in the page's repository, and sends the text. */
   const startChat = useCallback(
-    (request: StartChatRequest, from: string) => {
+    (request: StartChatRequest, from: string, choice: string | undefined) => {
+      // Nothing while another application of a new-tab page is still opening its repository.
       const prompt = request.text.trim();
-      if (!prompt) return;
+      if (!prompt || launching.current) return;
       setStartPrompt((previous) => ({
         id: (previous?.id ?? 0) + 1,
         text: prompt,
@@ -655,9 +710,9 @@ function AppShellInner() {
         mode: request.mode,
         images: request.images,
       }));
-      launchApp('copilot', undefined, from, true);
+      void launchFromPage('copilot', from, choice);
     },
-    [launchApp],
+    [launchFromPage],
   );
   const startPromptSent = useCallback((id: number) => {
     setStartPrompt((current) => (current?.id === id ? null : current));
@@ -954,9 +1009,14 @@ function AppShellInner() {
         <section key={tab.id} className="tab-pane" aria-label="New tab">
           <HomeScreen
             onBackToWorkspace={appTabs.length > 0 ? backToWorkspace : undefined}
-            onOpenApp={(app) => launchApp(app, undefined, tab.id)}
+            onOpenApp={(app) => void launchFromPage(app, tab.id, tab.workspace)}
             openApps={appTabs.map((item) => item.app)}
-            onStartChat={(request) => startChat(request, tab.id)}
+            onStartChat={(request) => startChat(request, tab.id, tab.workspace)}
+            workspace={tab.workspace}
+            recent={repository.state?.recent}
+            busy={launchingFrom === tab.id}
+            onWorkspaceChange={(workspace) => choosePageWorkspace(tab.id, workspace)}
+            onChooseFolder={() => void choosePageFolder(tab.id)}
           />
         </section>
       );

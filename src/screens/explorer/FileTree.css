@@ -247,6 +247,62 @@
 .tree-row__unpushed + .tree-row__status,
 .tree-row__status + .tree-row__unpushed { margin-left: 4px; }
 
+/* Lines a commit added to and removed from a file, before its status chip */
+.tree-row__stats {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.tree-row__added { color: var(--success, #6dd6ad); }
+.tree-row__removed { color: var(--danger, var(--red)); }
+
+/* A tree whose file rows each have a button of their own (see `rowAction`): the button lies over the right end
+   of its row, which keeps that end free, and shows when the row is pointed at, chosen, or holds the focus. */
+.file-tree--with-actions .tree-row:not(.tree-row--folder) { padding-right: 38px; }
+
+.tree-row-wrap {
+  display: flex;
+  position: relative;
+  flex-shrink: 0;
+  height: 30px;
+}
+
+.tree-row-wrap > .tree-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.tree-row__action {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tree-row__action:disabled { opacity: 0; }
+
+.tree-row-wrap:hover .tree-row__action:not(:disabled),
+.tree-row-wrap--selected .tree-row__action:not(:disabled),
+.tree-row-wrap:focus-within .tree-row__action:not(:disabled) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tree-row__action:hover {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
 .explorer-tree-foot--unpushed {
   color: var(--accent-text);
 }

@@ -116,7 +116,8 @@ test('shows changed files in batches without requesting the comparison again', a
   await showApp(page, 'Github');
   await page.locator('.nav-item').filter({ hasText: 'Compare branch' }).click();
 
-  const rows = page.getByRole('region', { name: 'Branch comparison' }).getByRole('listitem');
+  // The changed files are the Editor's file tree: a row for each file of the comparison, under the folders.
+  const rows = page.getByRole('region', { name: 'Branch comparison' }).locator('.file-tree .tree-row:not(.tree-row--folder)');
   const showMore = page.getByRole('button', { name: /Show more files/ });
   const comparisonCalls = () => page.evaluate(() =>
     window.testBackend.calls.filter(({ cmd }) => cmd === 'compare_branches').length);

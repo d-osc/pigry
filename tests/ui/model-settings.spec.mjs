@@ -22,7 +22,7 @@ test('model settings prefill, survive reload, and apply to chat requests', async
   const openModels = async () => {
     await page.locator('.profile-button').click();
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'AI Provider', exact: true }).click();
+    await page.getByRole('button', { name: 'Copilot', exact: true }).click();
   };
   await openModels();
   const existing = page.locator('.prov-mgr__model').filter({ hasText: 'gpt-5.4' });

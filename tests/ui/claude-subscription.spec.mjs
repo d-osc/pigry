@@ -134,14 +134,14 @@ test('an old cache is shown at once and refreshed in the background', async ({ p
   expect(Date.now() - stamp).toBeLessThan(60_000);
 });
 
-test('Settings → AI Provider lists the CLI under "Provider CLI", can rescan and pick a model', async ({ page }) => {
+test('Settings → Copilot › Provider lists the CLI under "Provider CLI", can rescan and pick a model', async ({ page }) => {
   await seedCache(page, 'now');
   await installBackend(page);
   await openFixture(page);
   await countDetects(page);
   await page.locator('.profile-button').click();
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'AI Provider', exact: true }).click();
+  await page.getByRole('button', { name: 'Copilot', exact: true }).click();
   const rail = page.getByLabel('Provider list');
   await expect(rail.locator('.prov-mgr__group').first()).toHaveText('Provider CLI');
   await rail.getByRole('button', { name: /Claude subscription · cached/ }).click();
@@ -232,10 +232,10 @@ test('text highlighted in the terminal appears as a chip, goes to the model as d
 async function openProviderSettings(page) {
   await page.locator('.profile-button').click();
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'AI Provider', exact: true }).click();
+  await page.getByRole('button', { name: 'Copilot', exact: true }).click();
 }
 
-test('Settings → AI Provider always shows the Provider CLI group: scanning first, then the CLIs', async ({ page }) => {
+test('Settings → Copilot › Provider always shows the Provider CLI group: scanning first, then the CLIs', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('pigry:ai-providers', JSON.stringify([{ id: 'p1', name: 'My API', type: 'custom', kind: 'custom', apiFormat: 'openai', baseUrl: 'https://x.invalid/v1/chat/completions', apiKey: 'k', enabled: true, model: 'm', models: [{ id: 'm1', name: 'm', enabled: true }] }]));
   });

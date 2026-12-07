@@ -9,7 +9,6 @@ const CONFIG: CommitActionConfig = {
   Icon: Undo2,
   subtitle: (branch) => `undoes a commit on ${branch} with a new revert commit — history is kept`,
   currentBranchOnly: true,
-  source: 'Revert commit',
   actionLabel: (shortOid) => `Revert ${shortOid}`,
   actionBusyLabel: 'Reverting…',
   actionTooltip: (shortOid, branch) => `Create a commit on ${branch} that undoes ${shortOid}`,

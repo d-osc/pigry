@@ -4,31 +4,46 @@ import { AppIcon } from '../../app/tabs/AppIcon';
 import { applications, type AppDefinition, type AppId } from '../../app/tabs/applications';
 import { EXTENSIONS_GROUP_LABEL } from '../../app/navigation';
 import { useDisabledMenus } from '../../hooks/useExtensions';
+import { RepositorySelect } from './RepositorySelect';
 import { StartChatComposer, type StartChatRequest } from './StartChatComposer';
 import './HomeScreen.css';
 
 interface HomeScreenProps {
   /** Present only while an application tab is already open behind this page. */
   onBackToWorkspace?: () => void;
-  /** Opens an application in this tab. */
+  /** Opens an application in this tab, in the repository chosen for it. */
   onOpenApp: (app: AppId) => void;
   /** Applications that already have a tab in this window. */
   openApps?: readonly AppId[];
   /** A message from the start-a-chat box: Copilot opens in this tab's place and sends it. */
   onStartChat?: (request: StartChatRequest) => void;
+  /** The repository the applications open in — see RepositorySelect. */
+  workspace?: string;
+  /** Recent repositories the repository select offers. */
+  recent?: readonly string[];
+  /** A workspace is being prepared for the application that is opening. */
+  busy?: boolean;
+  onWorkspaceChange: (workspace: string | undefined) => void;
+  /** "Choose folder…" of the repository select. */
+  onChooseFolder: () => void;
 }
 
 /**
  * The new-tab page: a box that starts a Copilot chat, then a grid of every
- * application (Workspace apps and every enabled Extensions-group app).
- * Opening a repository lives inside the Editor and Github applications, not
- * on this page.
+ * application (Workspace apps and every enabled Extensions-group app). The
+ * repository they open in is chosen at the top of the page: the user's own
+ * workspace until another one is picked.
  */
 export function HomeScreen({
   onBackToWorkspace,
   onOpenApp,
   openApps = [],
   onStartChat,
+  workspace,
+  recent,
+  busy = false,
+  onWorkspaceChange,
+  onChooseFolder,
 }: HomeScreenProps) {
   const disabledMenus = useDisabledMenus();
 
@@ -47,6 +62,7 @@ export function HomeScreen({
         type="button"
         className={`home__app${isExtension ? ' home__app--extension' : ''}`}
         onClick={() => onOpenApp(app.id)}
+        disabled={busy}
         data-app={app.id}
         data-category={app.category}
         data-open={open || undefined}
@@ -71,16 +87,25 @@ export function HomeScreen({
             </span>
             PIGRY <span className="home__brand-chip">GIT</span>
           </h1>
-          {onBackToWorkspace && (
-            <button
-              type="button"
-              className="outline-button home__back"
-              onClick={onBackToWorkspace}
-            >
-              <ArrowLeft size={12} strokeWidth={1.5} />
-              Back to workspace
-            </button>
-          )}
+          <div className="home__bar">
+            <RepositorySelect
+              value={workspace}
+              recent={recent}
+              busy={busy}
+              onChange={onWorkspaceChange}
+              onChooseFolder={onChooseFolder}
+            />
+            {onBackToWorkspace && (
+              <button
+                type="button"
+                className="outline-button home__back"
+                onClick={onBackToWorkspace}
+              >
+                <ArrowLeft size={12} strokeWidth={1.5} />
+                Back to workspace
+              </button>
+            )}
+          </div>
         </header>
 
         <section className="home__chat" aria-label="Start a chat">
@@ -88,7 +113,7 @@ export function HomeScreen({
           <p className="home__chat-hint">Enter starts a Copilot chat · Shift+Enter adds a line</p>
         </section>
 
-        <section className="home__apps" aria-label="Applications">
+        <section className="home__apps" aria-label="Applications" aria-busy={busy || undefined}>
           <div className="home__apps-heading">
             <h2>Applications</h2>
             <p>Choose what this tab opens.</p>

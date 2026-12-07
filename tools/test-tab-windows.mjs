@@ -61,6 +61,8 @@ try {
   const invoke = (page, command, args) => page.evaluate(([command, args]) => window.__TAURI_INTERNALS__.invoke(command, args), [command, args]);
 
   await expect(main.locator('.home__apps')).toBeVisible({ timeout: 45000 });
+  // The launcher opens an application right in the user workspace; "Open your workspace…" keeps the picker.
+  await main.getByRole('combobox', { name: 'Repository' }).selectOption('picker');
   await main.locator('.home__app[data-app="editor"]').click();
   await expect(main.locator('.home__card')).toBeVisible({ timeout: 30000 });
   await main.locator('.home__recent-item').first().click();

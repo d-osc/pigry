@@ -95,7 +95,7 @@ export function readChatReply(body: string, anthropic: boolean): ChatReply {
 export function emptyReplyMessage(used: string, reply: ChatReply, body: string): string {
   const reason = reply.finishReason;
   if (/length|max_tokens|max_output_tokens/i.test(reason)) {
-    return `${used} ran out of output tokens before it answered (${reason}). Try a lower effort, or raise the model’s max output tokens in Settings → AI Provider.`;
+    return `${used} ran out of output tokens before it answered (${reason}). Try a lower effort, or raise the model’s max output tokens in Settings → Copilot › Provider.`;
   }
   if (reply.reasoningOnly) {
     return `${used} only sent its reasoning and no answer${reason ? ` (${reason})` : ''}. Try again, or try a lower effort.`;

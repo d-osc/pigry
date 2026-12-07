@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
+import { installBackend, openFixture, launchFromNewTab } from './backend.mjs';
 import { installE2eEnvironment, installTestBrowser } from './e2e-helpers.mjs';
 
 const INSTALLED = [
@@ -32,9 +32,7 @@ async function setup(page) {
     '.pigry/e2e/specs/user/wk.cy.js': SPEC_WEBKIT,
   });
   await page.evaluate((installed) => { window.__installedBrowsers = installed; localStorage.removeItem('pigry.e2e.browser'); }, INSTALLED);
-  await page.keyboard.press('Control+t');
-  await page.locator('.home__app[data-app="e2e"]').click();
-  await pickWorkspace(page);
+  await launchFromNewTab(page, 'e2e');
   await expect(page.getByRole('complementary', { name: 'Specs, runs and settings' })).toBeVisible();
 }
 

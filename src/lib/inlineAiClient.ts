@@ -8,7 +8,7 @@ import {
   type CompletionRequest, type InlineEditRequest,
 } from './inlineAi';
 
-export const NO_PROVIDER_MESSAGE = 'No AI provider is connected — add one in Settings → AI Provider, then try again.';
+export const NO_PROVIDER_MESSAGE = 'No AI provider is connected — add one in Settings → Copilot › Provider, then try again.';
 
 const ENABLED_KEY = 'pigry:ai-completions';
 const MODEL_KEY = 'pigry:ai-completions-model';

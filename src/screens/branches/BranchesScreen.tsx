@@ -1,16 +1,15 @@
 import { CommitAccordionButton } from '../commit-preview/CommitAccordionButton';
 import { CommitFilters, CommitSortSelect } from '../commit-preview/CommitListControls';
 import { browseCommits, useCommitTimeRange, type CommitSort } from '../commit-preview/commitList';
-import { useRequestGate } from '../../hooks/useRequestGate';
+import { useCommitDetails } from '../commit-preview/CommitDetailsHost';
 /** Branches screen — every local and remote branch on the left (with
  * local/cloud symbols + search), the selected branch's commits on the right
- * (with commit search, expandable detail and per-file compares).
+ * (with commit search; a row docks the details of its commit under the screen).
  * The panes are split-resizable, only the lists scroll (search stays put),
  * and rows carry branch actions: rename, delete (local/cloud), download a
  * cloud branch to local, and "create branch from" any commit or branch. */
 import { useEffect, useMemo, useState } from 'react';
 import type React from 'react';
-import { ChatAwareDiffEditor } from '../../lib/ChatAwareDiffEditor';
 import {
   Check,
   Cloud,
@@ -29,22 +28,13 @@ import {
   deleteBranch,
   deleteRemoteBranch,
   getBranchCommits,
-  getCommitDetail,
-  readFileAtCommit,
   renameBranch,
 } from '../../lib/tauriClient';
-import type {
-  CommitDetail,
-  CommitFileEntry,
-  CommitRow,
-  WorktreeFileContent,
-} from '../../types/repository';
+import type { CommitRow } from '../../types/repository';
 import { relativeTime } from '../../lib/relativeTime';
 import { CommitSyncIcon } from '../../lib/CommitSyncIcon';
 import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { shareCommitWithChat } from '../../lib/chatBridge';
-import { languageForPath } from '../../lib/ghData';
-import '../../editor/monacoSetup';
 import './BranchesScreen.css';
 
 interface BranchEntry {
@@ -85,8 +75,7 @@ function loadSplitWidth(): number {
 }
 
 export function BranchesScreen() {
-  const fileGate = useRequestGate();
-  const detailGate = useRequestGate();
+  const details = useCommitDetails();
   const { repository, refresh, notify } = useRepository();
   const avatarMap = useCommitAvatars();
   const [branchQuery, setBranchQuery] = useState('');
@@ -100,17 +89,7 @@ export function BranchesScreen() {
   const [sort, setSort] = useState<CommitSort>('newest');
   const [account, setAccount] = useState('');
   const { range, setRange, cutoff } = useCommitTimeRange();
-  const [selectedCommit, setSelectedCommit] = useState<CommitRow | null>(null);
-  const [detail, setDetail] = useState<CommitDetail | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [openFile, setOpenFile] = useState<string | null>(null);
-  const [fileContent, setFileContent] = useState<{
-    before: string;
-    after: string;
-    language: string;
-  } | null>(null);
-  const [loadingFile, setLoadingFile] = useState(false);
-  const [splitView, setSplitView] = useState(true);
+  const closeDetails = details.close;
 
   /** Pane splitter width (px) — persisted per install. */
   const [splitWidth, setSplitWidth] = useState(loadSplitWidth);
@@ -214,18 +193,14 @@ export function BranchesScreen() {
   useEffect(() => {
     if (!effectiveRef) return;
     let cancelled = false;
-    detailGate.invalidate();
-    fileGate.invalidate();
     getBranchCommits(effectiveRef)
       .then((history) => {
         if (cancelled) return;
         setRowsError(null);
         setRows(history.commits);
         setTotal(history.total);
-        setSelectedCommit(null);
-        setDetail(null);
-        setOpenFile(null);
-        setFileContent(null);
+        // Another list: the commit on show is not one of its rows any more.
+        closeDetails();
         setLoadedRowsScope(rowsScope);
       })
       .catch((error: unknown) => {
@@ -237,66 +212,12 @@ export function BranchesScreen() {
     return () => {
       cancelled = true;
     };
-  }, [effectiveRef, rowsScope, detailGate, fileGate]);
+  }, [effectiveRef, rowsScope, closeDetails]);
 
-  const selectCommit = async (row: CommitRow) => {
-    const isCurrent = detailGate.begin();
-    fileGate.invalidate();
-    if (selectedCommit?.oid === row.oid) {
-      setSelectedCommit(null);
-      setDetail(null);
-      setOpenFile(null);
-      setFileContent(null);
-      return;
-    }
-    setSelectedCommit(row);
-    setDetail(null);
-    setOpenFile(null);
-    setFileContent(null);
-    shareCommitWithChat({ oid: row.oid, summary: row.summary });
-    setLoadingDetail(true);
-    try {
-      const result = await getCommitDetail(row.oid);
-      if (isCurrent()) setDetail(result);
-    } catch (error) {
-      if (!isCurrent()) return;
-      notify(error instanceof Error ? error.message : String(error), 'error');
-      setDetail(null);
-    } finally {
-      if (isCurrent()) setLoadingDetail(false);
-    }
-  };
-
-  const openCompare = async (oid: string, parentOid: string | null, filePath: string) => {
-    const isCurrent = fileGate.begin();
-    const key = `${oid}:${filePath}`;
-    if (openFile === key) {
-      setOpenFile(null);
-      setFileContent(null);
-      return;
-    }
-    setOpenFile(key);
-    setFileContent(null);
-    setLoadingFile(true);
-    try {
-      const [before, after]: [WorktreeFileContent | null, WorktreeFileContent] =
-        await Promise.all([
-          parentOid ? readFileAtCommit(filePath, parentOid) : null,
-          readFileAtCommit(filePath, oid),
-        ]);
-      if (!isCurrent()) return;
-      setFileContent({
-        before: before?.content ?? '',
-        after: after?.content ?? '',
-        language: after?.language || before?.language || languageForPath(filePath),
-      });
-    } catch (error) {
-      if (!isCurrent()) return;
-      notify(error instanceof Error ? error.message : String(error), 'error');
-      setFileContent(null);
-    } finally {
-      if (isCurrent()) setLoadingFile(false);
-    }
+  /** A commit row docks the details of its commit under the screen. */
+  const showCommit = (row: CommitRow) => {
+    details.show(row.oid);
+    if (details.oid !== row.oid) shareCommitWithChat({ oid: row.oid, summary: row.summary });
   };
 
   const doCheckout = (entry: BranchEntry) => {
@@ -538,13 +459,14 @@ export function BranchesScreen() {
           {!loadingRows && rowsError && <li className="branches__empty" role="alert">{rowsError}<button className="outline-button" onClick={() => setRowsAttempt((n) => n + 1)}>Try again</button></li>}
           {loadingRows && <li className="branches__empty">Loading commits…</li>}
           {!loadingRows && filteredRows.map((row) => {
-            const isSelected = selectedCommit?.oid === row.oid;
+            const isSelected = details.oid === row.oid;
             return (
               <li key={row.oid} className="branches__row-item">
                 <div className="branches__row-wrap">
                   <CommitAccordionButton expanded={isSelected}
                     className={`branches__row${isSelected ? ' is-selected' : ''}`}
-                    onClick={() => void selectCommit(row)}
+                    data-commit-oid={row.oid}
+                    onClick={() => showCommit(row)}
                   >
                     <span className="branches__row-sha">{row.shortOid}</span>
                     <span className="branches__row-summary">{row.summary}</span>
@@ -572,112 +494,6 @@ export function BranchesScreen() {
                     </button>
                   </span>
                 </div>
-                {isSelected && (
-                  <div className="branches__detail">
-                    {loadingDetail && <p className="branches__empty">Loading commit…</p>}
-                    {detail && (
-                      <>
-                        <div className="branches__detail-head">
-                          <div>
-                            <span className="branches__detail-sha">{detail.shortOid}</span>
-                            <span className="branches__detail-summary">{detail.summary}</span>
-                            <div className="branches__detail-meta">
-                              {detail.authorName} · {relativeTime(detail.timeSeconds)}
-                              {detail.isMerge && ' · merge commit'}
-                            </div>
-                          </div>
-                        </div>
-                        {detail.message !== detail.summary && (
-                          <pre className="branches__detail-body">{detail.message}</pre>
-                        )}
-                        <h4 className="branches__section-title">
-                          Files ({detail.files.length})
-                        </h4>
-                        <ul className="branches__files">
-                          {detail.files.map((file: CommitFileEntry) => {
-                            const parentOid = detail.parents[0] ?? null;
-                            const fileKey = `${detail.oid}:${file.path}`;
-                            const fileOpen = openFile === fileKey;
-                            return (
-                              <li key={`${file.path}:${file.status}`} className="branches__file">
-                                <CommitAccordionButton
-                                  expanded={fileOpen}
-                                  className="branches__file-row"
-                                  title={`Compare ${file.path} (parent vs commit)`}
-                                  onClick={() =>
-                                    void openCompare(detail.oid, parentOid, file.path)
-                                  }
-                                >
-                                  <span
-                                    className={`branches__file-status branches__file-status--${file.status}`}
-                                  >
-                                    {file.status}
-                                  </span>
-                                  <span className="branches__file-path">{file.path}</span>
-                                  <span className="branches__file-stats">
-                                    <span className="stats-add">+{file.additions}</span>
-                                    <span className="stats-del">−{file.deletions}</span>
-                                  </span>
-                                </CommitAccordionButton>
-                                {fileOpen && (
-                                  <>
-                                    {loadingFile && (
-                                      <p className="branches__empty">Loading versions…</p>
-                                    )}
-                                    <div className="branches__file-view">
-                                      <div className="branches__file-view-labels">
-                                        <span>
-                                          BEFORE — {parentOid?.slice(0, 7) ?? '(new file)'}
-                                        </span>
-                                        <span>COMMIT — {detail.shortOid}</span>
-                                        <div
-                                          className="branches__view-mode"
-                                          role="group"
-                                          aria-label="Diff layout"
-                                        >
-                                          <button
-                                            type="button"
-                                            className={splitView ? 'is-active' : ''}
-                                            onClick={() => setSplitView(true)}
-                                          >
-                                            Split
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className={!splitView ? 'is-active' : ''}
-                                            onClick={() => setSplitView(false)}
-                                          >
-                                            Unified
-                                          </button>
-                                        </div>
-                                      </div>
-                                      <ChatAwareDiffEditor
-                                        chatMeta={{ path: file.path, source: 'Branches' }}
-                                        key={fileKey}
-                                        original={fileContent?.before ?? ''}
-                                        modified={fileContent?.after ?? ''}
-                                        language={fileContent?.language ?? 'plaintext'}
-                                        options={{
-                                          readOnly: true,
-                                          renderSideBySide: splitView,
-                                          fontSize: 11,
-                                          lineHeight: 18,
-                                          minimap: { enabled: false },
-                                          scrollBeyondLastLine: false,
-                                          automaticLayout: true,
-                                        }}
-                                      />
-                                    </div>
-                                  </>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </>
-                    )}
-                  </div>
-                )}
               </li>
             );
           })}

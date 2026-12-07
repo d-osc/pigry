@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import {
   ArrowDown,
@@ -72,6 +72,28 @@ export function CommitGraphScreen({
   const [query, setQuery] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedCommit, setSelectedCommit] = useState<string | null>(focusCommit ?? null);
+  /** Height the details panel was dragged to (null = its default): it keeps it from one commit to the next. */
+  const [detailHeight, setDetailHeight] = useState<number | null>(null);
+  const tableRef = useRef<HTMLDivElement | null>(null);
+  // The list gets shorter when the details open or grow: the selected row stays in view. One that
+  // grows only uncovers rows, and is left where it was scrolled.
+  useEffect(() => {
+    const table = tableRef.current;
+    if (!table || typeof ResizeObserver === 'undefined') return;
+    let height = table.clientHeight;
+    let justSelected = true;
+    const keepSelectedInView = () => {
+      const shorter = table.clientHeight < height;
+      height = table.clientHeight;
+      if (justSelected || shorter) {
+        table.querySelector('.commit-row--selected')?.scrollIntoView({ block: 'nearest' });
+      }
+      justSelected = false;
+    };
+    const observer = new ResizeObserver(keepSelectedInView);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [selectedCommit]);
   const [lastFetch, setLastFetch] = useState<number | null>(null);
   const [branchFilter, setBranchFilter] = useState('');
   const [authorFilter, setAuthorFilter] = useState('');
@@ -454,7 +476,10 @@ export function CommitGraphScreen({
 
       <div className="commit-history__content">
         <div className="commit-history__main">
-        <div className={`commit-history__table${resizingCol ? ' commit-history__table--resizing' : ''}`}>
+        <div
+          ref={tableRef}
+          className={`commit-history__table${resizingCol ? ' commit-history__table--resizing' : ''}`}
+        >
           <div
             className="commit-history__head commit-row commit-row--head"
             style={{ gridTemplateColumns: rowTemplate }}
@@ -504,77 +529,68 @@ export function CommitGraphScreen({
                 if (!selected) shareCommitWithChat({ oid: row.oid, summary: row.summary });
               };
               return (
-                <Fragment key={row.oid}>
-                  <div
-                    className={`commit-row commit-row--clickable${selected ? ' commit-row--selected' : ''}`}
-                    style={{ gridTemplateColumns: rowTemplate }}
-                    onClick={toggleCommit}
-                    role="button"
-                    aria-expanded={selected}
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        toggleCommit();
-                      }
-                    }}
-                  >
-                    <span className="commit-row__graph">
-                      <CommitGraphColumn row={row} laneNames={laneNames} />
-                    </span>
-                    <span className="commit-row__message">
-                      <Chevron size={13} className="commit-accordion__chevron" aria-hidden="true" />
-                      {row.refs.map((ref) => (
-                        <span
-                          key={ref}
-                          className="ref-pill"
-                          style={{
-                            color: refColor(ref),
-                            background: 'color-mix(in srgb, currentColor 9%, transparent)',
-                            borderColor: 'color-mix(in srgb, currentColor 25%, transparent)',
-                          }}
-                        >
-                          <RefIcon name={ref} />
-                          {ref}
-                        </span>
-                      ))}
-                      {row.summary}
-                    </span>
-                    {columns.author && (
-                      <span className="commit-row__author">
-                        <AuthorAvatar row={row} avatarMap={avatarMap} className="commit-row__avatar" />
-                        {row.authorName}
-                      </span>
-                    )}
-                    {columns.commit && (
+                <div
+                  key={row.oid}
+                  className={`commit-row commit-row--clickable${selected ? ' commit-row--selected' : ''}`}
+                  style={{ gridTemplateColumns: rowTemplate }}
+                  onClick={toggleCommit}
+                  role="button"
+                  aria-expanded={selected}
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      toggleCommit();
+                    }
+                  }}
+                >
+                  <span className="commit-row__graph">
+                    <CommitGraphColumn row={row} laneNames={laneNames} />
+                  </span>
+                  <span className="commit-row__message">
+                    <Chevron size={13} className="commit-accordion__chevron" aria-hidden="true" />
+                    {row.refs.map((ref) => (
                       <span
-                        className="commit-row__sha"
-                        style={selected ? { color: 'var(--accent-text)' } : undefined}
+                        key={ref}
+                        className="ref-pill"
+                        style={{
+                          color: refColor(ref),
+                          background: 'color-mix(in srgb, currentColor 9%, transparent)',
+                          borderColor: 'color-mix(in srgb, currentColor 25%, transparent)',
+                        }}
                       >
-                        {row.shortOid}
-                        <span
-                          className={`commit-row__pushed${row.pushed ? ' commit-row__pushed--on' : ''}`}
-                          title={row.pushed ? 'Pushed to a remote (cloud)' : 'Local only — not pushed yet'}
-                        >
-                          {row.pushed ? <CloudCheck size={11} /> : <CloudOff size={11} />}
-                        </span>
+                        <RefIcon name={ref} />
+                        {ref}
                       </span>
-                    )}
-                    {columns.time && (
-                      <span className="commit-row__time">
-                        {relativeTime(row.timeSeconds)}
-                      </span>
-                    )}
-                  </div>
-                  {selected && (
-                    <CommitDetailPanel
-                      key={row.oid}
-                      oid={row.oid}
-                      onClose={() => setSelectedCommit(null)}
-                      onStartRebase={onStartRebase}
-                    />
+                    ))}
+                    {row.summary}
+                  </span>
+                  {columns.author && (
+                    <span className="commit-row__author">
+                      <AuthorAvatar row={row} avatarMap={avatarMap} className="commit-row__avatar" />
+                      {row.authorName}
+                    </span>
                   )}
-                </Fragment>
+                  {columns.commit && (
+                    <span
+                      className="commit-row__sha"
+                      style={selected ? { color: 'var(--accent-text)' } : undefined}
+                    >
+                      {row.shortOid}
+                      <span
+                        className={`commit-row__pushed${row.pushed ? ' commit-row__pushed--on' : ''}`}
+                        title={row.pushed ? 'Pushed to a remote (cloud)' : 'Local only — not pushed yet'}
+                      >
+                        {row.pushed ? <CloudCheck size={11} /> : <CloudOff size={11} />}
+                      </span>
+                    </span>
+                  )}
+                  {columns.time && (
+                    <span className="commit-row__time">
+                      {relativeTime(row.timeSeconds)}
+                    </span>
+                  )}
+                </div>
               );
             })
           )}
@@ -588,12 +604,15 @@ export function CommitGraphScreen({
             Show more — {rows.length - visibleCount} older commits
           </button>
         )}
-        {selectedCommit && !rows.slice(0, visibleCount).some((row) => row.oid === selectedCommit) && (
+        {/* The details of the selected commit dock below the list, which keeps every row. */}
+        {selectedCommit && (
           <CommitDetailPanel
             key={selectedCommit}
             oid={selectedCommit}
             onClose={() => setSelectedCommit(null)}
             onStartRebase={onStartRebase}
+            height={detailHeight}
+            onHeightChange={setDetailHeight}
           />
         )}
         </div>

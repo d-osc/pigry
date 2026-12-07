@@ -70,6 +70,20 @@ export function flattenVisibleTree(nodes: TreeNode[], expanded: Set<string>): { 
   return rows;
 }
 
+/** Every folder above these paths: what the tree needs as expanded to show them all. */
+export function folderPaths(paths: readonly string[]): Set<string> {
+  const folders = new Set<string>();
+  for (const path of paths) {
+    const segments = path.split('/');
+    let prefix = '';
+    for (const segment of segments.slice(0, -1)) {
+      prefix = prefix ? `${prefix}/${segment}` : segment;
+      folders.add(prefix);
+    }
+  }
+  return folders;
+}
+
 /**
  * VS Code "compact folders": folders that contain only a single child folder
  * are merged into one row (a/b/c). The node keeps the deepest folder's path.

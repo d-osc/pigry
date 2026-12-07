@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
+import { installBackend, launchFromNewTab, openFixture } from './backend.mjs';
 
 /** A provider with no real endpoint; every turn is answered by `mockReply`. */
 async function seedProvider(page) {
@@ -115,22 +115,19 @@ test('Copilot is a Workspace application that opens as the chat at full width', 
   await page.getByRole('button', { name: 'Show AI chat' }).click();
   await expect(dock(page)).toBeVisible();
 
-  await page.keyboard.press('Control+t');
-  const tile = page.locator('.home__grid--workspace .home__app[data-app="copilot"]');
-  await expect(tile).toContainText('Copilot');
-  await tile.click();
-  // Like every application, it starts on "Open your workspace".
-  await expect(page.getByRole('region', { name: 'Copilot', exact: true }).locator('.workspace-picker')).toBeVisible();
-  await pickWorkspace(page);
-
+  // Like every application, it opens right in the repository the new-tab page has chosen.
+  await launchFromNewTab(page, 'copilot');
   await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Copilot');
   const copilot = copilotPage(page);
   const panel = copilot.locator('.explorer-ai');
   await expect(panel).toBeVisible();
-  // Full width: the panel spans its tab instead of a column at the side.
+  // Full width: the panel spans its tab — inside the workbench frame's insets, like every
+  // panel — instead of a column at the side.
   const pane = await copilot.boundingBox();
   const box = await panel.boundingBox();
-  expect(Math.abs(box.width - pane.width)).toBeLessThan(2);
+  const inset = await page.evaluate(() =>
+    parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--frame-inset')));
+  expect(Math.abs(box.width - (pane.width - 2 * inset))).toBeLessThan(2);
   // It answers as the Copilot menu's own team, and is the only chat in view.
   await expect(copilot).toContainText(/default\s*@copilot answers/);
   await expect(page.locator('.explorer-ai:visible')).toHaveCount(1);
@@ -159,9 +156,7 @@ test('the status-bar path on the Copilot page opens the Switch repository dialog
     extraRepos: [{ path: '/fixtures/second-repo', name: 'second-repo', entries: ['beta.rs'] }],
   });
   await openFixture(page);
-  await page.keyboard.press('Control+t');
-  await page.locator('.home__grid--workspace .home__app[data-app="copilot"]').click();
-  await pickWorkspace(page);
+  await launchFromNewTab(page, 'copilot');
   await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Copilot');
 
   const copilot = copilotPage(page);

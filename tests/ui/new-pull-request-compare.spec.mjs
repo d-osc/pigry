@@ -57,32 +57,28 @@ async function setup(page, { conflicts = null } = {}) {
   await expect(page.locator('.npr-compare__status')).toContainText('2 commits');
 }
 
-test('a commit opens its details and files, and a file opens the commit compare view', async ({ page }) => {
+test('a commit docks its details, and a file of its Changes tab opens the diff of that commit', async ({ page }) => {
   await setup(page);
   const commits = page.getByRole('list', { name: 'Commits in this pull request' });
   const row = commits.getByRole('button').first();
   await expect(row).toHaveAttribute('aria-expanded', 'false');
   await row.click();
   await expect(row).toHaveAttribute('aria-expanded', 'true');
+  // The details dock under the screen, as every list of commits in the application has them.
+  const dock = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(dock).toBeVisible();
   const oid = await page.evaluate(() => window.testBackend.calls.filter(({ cmd }) => cmd === 'get_commit_detail').at(-1).args.oid);
-  const files = commits.getByRole('list', { name: /^Files changed in / });
-  await expect(files.getByRole('button')).not.toHaveCount(0);
-  await expect(commits.getByTitle('Commit SHA')).toHaveText(oid);
 
-  const file = files.getByRole('button').first();
-  const path = (await file.getAttribute('title')).replace(/^Compare /, '');
+  await dock.getByRole('button', { name: /^Changes/ }).click();
+  const file = dock.locator('.tree-row:not(.tree-row--folder)').first();
+  const path = await file.getAttribute('data-path');
   await file.click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.testBackend.calls.filter(({ cmd }) => cmd === 'get_commit_file_diff').at(-1)?.args))
     .toMatchObject({ oid, path });
-  await expect(dialog.locator('.pr-diff-dialog__file, .pr-diff-dialog__files button, li').filter({ hasText: path.split('/').pop() }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Close compare view' }).click();
-  await expect(dialog).toHaveCount(0);
 
   // Clicking the open commit again closes it.
   await row.click();
-  await expect(files).toHaveCount(0);
+  await expect(dock).toHaveCount(0);
 });
 
 test('a changed file opens the compare view of the two branch tips', async ({ page }) => {

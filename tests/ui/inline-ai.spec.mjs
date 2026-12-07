@@ -234,7 +234,7 @@ test('with no AI provider, Ctrl+I says so and keeps the code, and no completion 
   const panel = page.getByRole('dialog', { name: 'AI inline edit' });
   await panel.getByRole('textbox', { name: 'Edit instruction' }).fill('add error handling');
   await panel.getByRole('button', { name: 'Generate' }).click();
-  await expect(panel.getByRole('alert')).toContainText('No AI provider is connected — add one in Settings → AI Provider');
+  await expect(panel.getByRole('alert')).toContainText('No AI provider is connected — add one in Settings → Copilot › Provider');
   expect(await calls(page, 'edit')).toHaveLength(0);
   expect(await calls(page, 'complete')).toHaveLength(0);
   await panel.getByRole('button', { name: 'Close inline edit' }).click();

@@ -1687,6 +1687,22 @@ pub async fn cli_chat(cli: String, model: Option<String>, effort: Option<String>
     ai::cli_chat(&cli, model.as_deref(), effort.as_deref(), &message)
 }
 
+/// Which of the coding agent CLIs that take MCP servers are installed. Nothing is started.
+#[tauri::command]
+pub async fn mcp_cli_status() -> Result<Vec<crate::mcp_cli::CliStatus>, String> {
+    tauri::async_runtime::spawn_blocking(crate::mcp_cli::status)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Runs the `mcp` arguments of one of those CLIs (`claude`, `codex`).
+#[tauri::command]
+pub async fn mcp_cli_run(cli: String, args: Vec<String>) -> Result<crate::mcp_cli::CliRun, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::mcp_cli::run(&cli, &args))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Reads another coding agent's instructions, skills, MCP servers and settings from the home folder (never credentials).
 #[tauri::command]
 pub async fn agent_import_read(agent: String) -> Result<crate::agent_import::ImportRead, String> {

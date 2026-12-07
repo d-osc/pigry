@@ -19,12 +19,14 @@ import {
   RotateCcw,
   Strikethrough,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
   AGENT_TOOLS,
   agentToolId,
   loadEnabledTools,
+  onToolsChanged,
   saveEnabledTools,
   TOOL_GROUPS,
 } from '../../lib/agentTools';
@@ -36,10 +38,20 @@ import { relativeTime } from '../../lib/relativeTime';
 import {
   loadMcpServers,
   mcpJsonExport,
+  onMcpServersChanged,
   saveMcpServers,
   type McpServer,
   type McpTransport,
 } from '../../lib/mcpServers';
+import {
+  MCP_PRESETS,
+  MCP_TARGETS,
+  isAgentItself,
+  mcpCommandLine,
+  sendMcpServer,
+  type McpCliTarget,
+} from '../../lib/mcpTargets';
+import { mcpCliRun, mcpCliStatus, type McpCliStatus } from '../../lib/tauriClient';
 import { listSkills } from '../../lib/skills';
 import {
   applyPlugin,
@@ -54,6 +66,9 @@ import {
   loadAgents,
   loadHooks,
   loadPlugins,
+  onAgentsChanged,
+  onHooksChanged,
+  onPluginsChanged,
   readInstructions,
   saveAgents,
   hydrateAgentsIfEmpty,
@@ -87,6 +102,8 @@ import './AgentPanelTabs.css';
 
 export function AgentToolsTab() {
   const [enabled, setEnabled] = useState<Set<string>>(() => loadEnabledTools());
+  // The page of Settings › Copilot with the same name shows these switches: one saved there is on show here too.
+  useEffect(() => onToolsChanged(() => setEnabled(loadEnabledTools())), []);
 
   const persist = useCallback((next: Set<string>) => {
     setEnabled(next);
@@ -175,10 +192,25 @@ const EMPTY_DRAFT: McpDraft = {
 
 export function McpTab() {
   const [servers, setServers] = useState<McpServer[]>(() => loadMcpServers());
+  // The page of Settings › Copilot with the same name shows these servers: one saved there is on show here too.
+  useEffect(() => onMcpServersChanged(() => setServers(loadMcpServers())), []);
   const [draft, setDraft] = useState<McpDraft | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
+  // The coding agents whose CLI is installed, for adding the servers to them.
+  const [clis, setClis] = useState<McpCliStatus[]>([]);
+  const [sending, setSending] = useState<McpCliTarget | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    mcpCliStatus().then((found) => {
+      if (!cancelled) setClis(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const persist = useCallback((next: McpServer[]) => {
     setServers(next);
@@ -186,7 +218,18 @@ export function McpTab() {
   }, []);
 
   const enabledCount = servers.filter((server) => server.enabled).length;
+  const enabledServers = servers.filter((server) => server.enabled);
   const exported = useMemo(() => mcpJsonExport(servers), [servers]);
+
+  /** Why a coding agent cannot take the servers just now; null when it can. */
+  const cannotSend = (target: McpCliTarget): string | null => {
+    if (clis.length === 0) return 'Adding servers to other agents needs the desktop app';
+    if (!clis.some((cli) => cli.id === target.id && cli.found)) {
+      return `${target.label} is not installed: its ${target.command} command was not found`;
+    }
+    if (enabledServers.length === 0) return 'Enable a server first';
+    return null;
+  };
 
   const toggleServer = (id: string) => {
     persist(
@@ -235,7 +278,8 @@ export function McpTab() {
     <div className="apanel">
       <p className="apanel__intro">
         MCP servers extend the agent with external tools. Enabled servers are announced to the
-        agent and exportable as <code>.mcp.json</code>.
+        agent, exportable as <code>.mcp.json</code>, and can be added to Claude Code or Codex
+        with their own command.
       </p>
 
       <button
@@ -334,13 +378,82 @@ export function McpTab() {
               </>
             )}
           </div>
+
+          <div className="apanel__send">
+            <span className="apanel__send-label">Add to</span>
+            {MCP_TARGETS.map((target) => {
+              const why = cannotSend(target);
+              return (
+                <button
+                  key={target.id}
+                  type="button"
+                  className="apanel__send-btn"
+                  disabled={why !== null}
+                  title={
+                    why ??
+                    `Add the enabled servers to ${target.label} with ${target.command} mcp add`
+                  }
+                  onClick={() => setSending(target)}
+                >
+                  <Upload size={11} strokeWidth={1.5} />
+                  {target.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
+      {sending && (
+        <McpSendDialog
+          target={sending}
+          servers={enabledServers}
+          onClose={() => setSending(null)}
+        />
+      )}
+
       {draft && (
-        <div className="apanel__overlay" role="dialog" aria-label="MCP server">
+        <div
+          className="apanel__overlay"
+          role="dialog"
+          aria-label="MCP server"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setDraft(null);
+          }}
+        >
           <div className="apanel__dialog">
             <h3>{draft.id ? 'Edit server' : 'Add MCP server'}</h3>
+            {!draft.id && (
+              <div className="apanel__presets">
+                <span>Quick add</span>
+                {MCP_PRESETS.map((preset) => {
+                  const taken = servers.some((server) => server.name === preset.name);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={taken}
+                      title={
+                        taken
+                          ? `${preset.label} is in the list already`
+                          : `${preset.command} ${preset.args}: ${preset.label} as an MCP server`
+                      }
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          name: preset.name,
+                          transport: 'stdio',
+                          command: preset.command,
+                          args: preset.args,
+                        })
+                      }
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <label className="apanel__field">
               <span>Name</span>
               <input
@@ -414,6 +527,158 @@ export function McpTab() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---- Adding the servers to another coding agent ---- */
+
+interface McpReportLine {
+  name: string;
+  ok: boolean;
+  replaced: boolean;
+  output: string;
+}
+
+/** Asks before the enabled servers are added to another coding agent, then shows what its
+ * command answered for each of them. */
+function McpSendDialog({
+  target,
+  servers,
+  onClose,
+}: {
+  target: McpCliTarget;
+  servers: McpServer[];
+  onClose: () => void;
+}) {
+  const { notify } = useRepository();
+  // The coding agent itself is left out: added to its own configuration, it would start a copy of itself.
+  const itself = servers.filter((server) => isAgentItself(target.id, server));
+  const [picked, setPicked] = useState<Set<string>>(
+    () => new Set(servers.filter((server) => !isAgentItself(target.id, server)).map((server) => server.id)),
+  );
+  const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState<McpReportLine[] | null>(null);
+
+  const toggle = (id: string) =>
+    setPicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  // One at a time: the commands each write the same configuration file.
+  const send = async () => {
+    setBusy(true);
+    const lines: McpReportLine[] = [];
+    for (const server of servers.filter((one) => picked.has(one.id))) {
+      try {
+        lines.push({ name: server.name, ...(await sendMcpServer(target.id, server, mcpCliRun)) });
+      } catch (error) {
+        lines.push({
+          name: server.name,
+          ok: false,
+          replaced: false,
+          output: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    setReport(lines);
+    setBusy(false);
+    const failed = lines.filter((line) => !line.ok).length;
+    notify(
+      failed === 0
+        ? `${lines.length} server${lines.length === 1 ? '' : 's'} added to ${target.label}`
+        : `${target.label}: ${failed} of ${lines.length} servers could not be added`,
+      failed === 0 ? 'success' : 'error',
+    );
+  };
+
+  if (report) {
+    return (
+      <div className="apanel__overlay" role="dialog" aria-modal="true" aria-label={`Added to ${target.label}`}>
+        <div className="apanel__dialog">
+          <h3>{target.label}</h3>
+          <ul className="apanel__mcp-report" aria-label="Result">
+            {report.map((line) => (
+              <li key={line.name} className={line.ok ? 'apanel__mcp-report-line--ok' : 'apanel__mcp-report-line--failed'}>
+                <strong>{line.name}</strong>
+                {line.ok
+                  ? line.replaced
+                    ? ' — replaced the server of that name'
+                    : ' — added'
+                  : ' — could not be added'}
+                {!line.ok && line.output && <code>{line.output}</code>}
+              </li>
+            ))}
+          </ul>
+          <div className="apanel__dialog-actions">
+            <button type="button" className="apanel__dialog-primary" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="apanel__overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Add to ${target.label}`}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !busy) onClose();
+      }}
+    >
+      <div className="apanel__dialog">
+        <h3>Add to {target.label}</h3>
+        <p className="apanel__mcp-note">
+          <code>{target.command} mcp add</code> adds them to {target.where}. A server that has the
+          same name there is replaced. Their environment variables, tokens included, are saved
+          there too.
+          {itself.length > 0 && (
+            <>
+              {' '}
+              {target.label} itself is not ticked: added to its own configuration, it would start a
+              copy of itself.
+            </>
+          )}
+        </p>
+        <ul className="apanel__mcp-pick">
+          {servers.map((server) => (
+            <li key={server.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={picked.has(server.id)}
+                  onChange={() => toggle(server.id)}
+                />
+                <span>
+                  <strong>{server.name}</strong>
+                  <code>{mcpCommandLine(server)}</code>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <div className="apanel__dialog-actions">
+          <button type="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="apanel__dialog-primary"
+            autoFocus
+            disabled={busy || picked.size === 0}
+            onClick={() => void send()}
+          >
+            {busy ? 'Adding…' : `Add ${picked.size} server${picked.size === 1 ? '' : 's'}`}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -652,6 +917,9 @@ export function AgentDetailsDialog({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
     >
       <div className="know-dlg apanel-dlg" role="dialog" aria-modal="true" aria-label="Agent details">
         <header className="apanel-dlg__hero">
@@ -675,7 +943,7 @@ export function AgentDetailsDialog({
               {agent.tier === 'default' ? 'default agent' : agent.tier === 'base' ? 'base agent' : 'extension'}
             </span>
           )}
-          <button type="button" className="know-dlg__close" onClick={onClose} aria-label="Close details">
+          <button type="button" className="know-dlg__close" onClick={onClose} aria-label="Close details" autoFocus>
             <X size={13} strokeWidth={1.5} />
           </button>
         </header>
@@ -882,8 +1150,12 @@ export function AgentDetailsDialog({
   );
 }
 
-export function AgentsTab({ defaultTeam }: { defaultTeam?: string } = {}) {
+/** The agents, built-in and of extensions. `defaultTeam` is the team a new agent starts with; `cards` lists them
+ *  as cards in a grid, for a page as wide as Settings › Copilot — the dock lists them as rows. */
+export function AgentsTab({ defaultTeam, cards }: { defaultTeam?: string; cards?: boolean } = {}) {
   const [agents, setAgents] = useState<AgentEntry[]>(() => loadAgents());
+  // The page of Settings › Copilot with the same name shows these agents: one saved there is on show here too.
+  useEffect(() => onAgentsChanged(() => setAgents(loadAgents())), []);
   // Full-detail viewer for one agent (built-in or extension).
   const [viewing, setViewing] = useState<AgentEntry | null>(null);
   /** Providers for the per-agent model selector (read once on mount). */
@@ -1082,6 +1354,107 @@ export function AgentsTab({ defaultTeam }: { defaultTeam?: string } = {}) {
     setDraft(null);
   };
 
+  /** An agent as a card: what its row has, with room for what it does. */
+  const agentCard = (agent: AgentEntry) => {
+    const counted = (count: number, what: string) => (count > 0 ? `${count} ${what}${count === 1 ? '' : 's'}` : '');
+    const scope = [
+      counted(agent.tools.length, 'tool'),
+      counted(agent.skills.length, 'skill'),
+      counted(agent.mcpServers.length, 'mcp server'),
+    ].filter(Boolean);
+    return (
+      <article key={agent.id} className={`apanel__agent-card${agent.enabled ? '' : ' apanel__agent-card--off'}`}>
+        <header className="apanel__agent-card-head">
+          {agent.avatar ? (
+            <img className="apanel__agent-card-avatar" src={agent.avatar} alt="" />
+          ) : (
+            <span className="apanel__agent-card-avatar apanel__agent-card-avatar--blank">
+              {agent.name.charAt(0).toUpperCase()}
+            </span>
+          )}
+          <div className="apanel__agent-card-id">
+            <strong>{agent.name}</strong>
+            {agent.username && <span className="apanel__username">@{agent.username}</span>}
+          </div>
+          {agent.tier && (
+            <span className={`apanel__agent-card-tier apanel__agent-card-tier--${agent.tier}`}>
+              {agent.tier === 'default' ? 'default' : 'base'}
+            </span>
+          )}
+        </header>
+        {(agent.role || agent.team) && (
+          <div className="apanel__agent-card-chips">
+            {agent.role && <span className="apanel__role">{agent.role}</span>}
+            {agent.team && <span className="apanel__role apanel__team">{agent.team}</span>}
+          </div>
+        )}
+        {agent.description && <p className="apanel__agent-card-desc">{agent.description}</p>}
+        {scope.length > 0 && <p className="apanel__agent-card-scope">{scope.join(' · ')}</p>}
+        <footer className="apanel__agent-card-actions">
+          {agent.builtIn ? (
+            hasAgentOverride(agent.username) && (
+              <button
+                type="button"
+                title="Reset to the original definition"
+                aria-label={`Reset ${agent.name}`}
+                onClick={() => {
+                  resetAgentOverride(agent.username);
+                  setAgents(loadAgents());
+                }}
+              >
+                <RotateCcw size={11} strokeWidth={1.5} />
+                Reset
+              </button>
+            )
+          ) : (
+            <>
+              <label className="app-settings__switch" title="Enable">
+                <input type="checkbox" checked={agent.enabled} onChange={() => toggle(agent.id)} />
+                <i />
+              </label>
+              {confirmDelete === agent.id ? (
+                <span className="apanel__confirm">
+                  Delete?
+                  <button
+                    type="button"
+                    onClick={() => {
+                      persist(agents.filter((a) => a.id !== agent.id));
+                      setConfirmDelete(null);
+                    }}
+                  >
+                    Yes
+                  </button>
+                  <button type="button" onClick={() => setConfirmDelete(null)}>No</button>
+                </span>
+              ) : (
+                <button type="button" aria-label={`Delete ${agent.name}`} onClick={() => setConfirmDelete(agent.id)}>
+                  <Trash2 size={11} strokeWidth={1.25} />
+                  Delete
+                </button>
+              )}
+            </>
+          )}
+          <button type="button" title="View details" onClick={() => setViewing(agent)}>
+            <Eye size={12} strokeWidth={1.5} />
+            Details
+          </button>
+          <button
+            type="button"
+            title={`Edit ${agent.name}`}
+            aria-label={`Edit ${agent.name}`}
+            onClick={() => {
+              setDescPreview(false);
+              setDraft({ ...agent, isNew: false });
+            }}
+          >
+            <Pencil size={11} strokeWidth={1.5} />
+            Edit
+          </button>
+        </footer>
+      </article>
+    );
+  };
+
   return (
     <div className="apanel">
       <p className="apanel__intro">
@@ -1182,16 +1555,16 @@ export function AgentsTab({ defaultTeam }: { defaultTeam?: string } = {}) {
             <p className="apanel__group-hint">
               One per workspace menu — answers turns typed there without a tag.
             </p>
-            {defaults.map(card)}
+            {cards ? <div className="apanel__agent-grid">{defaults.map(agentCard)}</div> : defaults.map(card)}
             <h4 className="apanel__group-title">Built-in — base agents</h4>
             <p className="apanel__group-hint">Tag them with @username in their team’s menu.</p>
-            {base.map(card)}
+            {cards ? <div className="apanel__agent-grid">{base.map(agentCard)}</div> : base.map(card)}
           </div>
         );
       })()}
-/** Full-detail dialog for one agent — shared by the Agents tab and the
- * chat bubbles (click an agent to inspect it). */
 
+      {/* Full-detail dialog for one agent — shared by the Agents tab and the chat bubbles (click an agent to
+          inspect it). */}
       {viewing && (
         <AgentDetailsDialog
           agent={viewing}
@@ -1204,88 +1577,100 @@ export function AgentsTab({ defaultTeam }: { defaultTeam?: string } = {}) {
         />
       )}
       <h4 className="apanel__group-title">Extension agents</h4>
-      <div className="apanel__servers">
-        {agents.map((agent) => (
-          <section
-            key={agent.id}
-            className={`apanel__server${agent.enabled ? '' : ' apanel__server--off'}`}
-          >
-            <div className="apanel__server-main">
-              <div className="apanel__server-title">
-                {agent.avatar ? (
-                  <img className="apanel__avatar" src={agent.avatar} alt="" />
-                ) : (
-                  <span className={`apanel__dot${agent.enabled ? ' apanel__dot--on' : ''}`} />
+      {cards ? (
+        <div className="apanel__agent-grid">{agents.map(agentCard)}</div>
+      ) : (
+          <div className="apanel__servers">
+          {agents.map((agent) => (
+            <section
+              key={agent.id}
+              className={`apanel__server${agent.enabled ? '' : ' apanel__server--off'}`}
+            >
+              <div className="apanel__server-main">
+                <div className="apanel__server-title">
+                  {agent.avatar ? (
+                    <img className="apanel__avatar" src={agent.avatar} alt="" />
+                  ) : (
+                    <span className={`apanel__dot${agent.enabled ? ' apanel__dot--on' : ''}`} />
+                  )}
+                  <strong>{agent.name}</strong>
+                  {agent.username && <span className="apanel__username">@{agent.username}</span>}
+                  {agent.role && <span className="apanel__role">{agent.role}</span>}
+                  {agent.team && <span className="apanel__role apanel__team">{agent.team}</span>}
+                </div>
+                {agent.description && (
+                  <p className="apanel__server-detail">{agent.description}</p>
                 )}
-                <strong>{agent.name}</strong>
-                {agent.username && <span className="apanel__username">@{agent.username}</span>}
-                {agent.role && <span className="apanel__role">{agent.role}</span>}
-                {agent.team && <span className="apanel__role apanel__team">{agent.team}</span>}
+                {(agent.tools.length > 0 || agent.skills.length > 0 || agent.mcpServers.length > 0) && (
+                  <p className="apanel__server-scope">
+                    {[
+                      agent.tools.length > 0 ? `${agent.tools.length} tools` : '',
+                      agent.skills.length > 0 ? `${agent.skills.length} skills` : '',
+                      agent.mcpServers.length > 0 ? `${agent.mcpServers.length} mcp` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
               </div>
-              {agent.description && (
-                <p className="apanel__server-detail">{agent.description}</p>
-              )}
-              {(agent.tools.length > 0 || agent.skills.length > 0 || agent.mcpServers.length > 0) && (
-                <p className="apanel__server-scope">
-                  {[
-                    agent.tools.length > 0 ? `${agent.tools.length} tools` : '',
-                    agent.skills.length > 0 ? `${agent.skills.length} skills` : '',
-                    agent.mcpServers.length > 0 ? `${agent.mcpServers.length} mcp` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
-            </div>
-            <div className="apanel__server-actions">
-              <button
-                type="button"
-                className="apanel__view-btn"
-                title="View details"
-                onClick={() => setViewing(agent)}
-              >
-                <Eye size={12} strokeWidth={1.5} />
-              </button>
-              <label className="app-settings__switch" title="Enable">
-                <input type="checkbox" checked={agent.enabled} onChange={() => toggle(agent.id)} />
-                <i />
-              </label>
-              <button
-                type="button"
-                aria-label={`Edit ${agent.name}`}
-                onClick={() => {
-                  setDescPreview(false);
-                  setDraft({ ...agent, isNew: false });
-                }}
-              >
-                <Pencil size={11} strokeWidth={1.25} />
-              </button>
-              {confirmDelete === agent.id ? (
-                <span className="apanel__confirm">
-                  Delete?
-                  <button
-                    type="button"
-                    onClick={() => {
-                      persist(agents.filter((a) => a.id !== agent.id));
-                      setConfirmDelete(null);
-                    }}
-                  >
-                    Yes
-                  </button>
-                  <button type="button" onClick={() => setConfirmDelete(null)}>No</button>
-                </span>
-              ) : (
-                <button type="button" aria-label={`Delete ${agent.name}`} onClick={() => setConfirmDelete(agent.id)}>
-                  <Trash2 size={11} strokeWidth={1.25} />
+              <div className="apanel__server-actions">
+                <button
+                  type="button"
+                  className="apanel__view-btn"
+                  title="View details"
+                  onClick={() => setViewing(agent)}
+                >
+                  <Eye size={12} strokeWidth={1.5} />
                 </button>
-              )}
-            </div>
-          </section>
-        ))}
-      </div>
+                <label className="app-settings__switch" title="Enable">
+                  <input type="checkbox" checked={agent.enabled} onChange={() => toggle(agent.id)} />
+                  <i />
+                </label>
+                <button
+                  type="button"
+                  aria-label={`Edit ${agent.name}`}
+                  onClick={() => {
+                    setDescPreview(false);
+                    setDraft({ ...agent, isNew: false });
+                  }}
+                >
+                  <Pencil size={11} strokeWidth={1.25} />
+                </button>
+                {confirmDelete === agent.id ? (
+                  <span className="apanel__confirm">
+                    Delete?
+                    <button
+                      type="button"
+                      onClick={() => {
+                        persist(agents.filter((a) => a.id !== agent.id));
+                        setConfirmDelete(null);
+                      }}
+                    >
+                      Yes
+                    </button>
+                    <button type="button" onClick={() => setConfirmDelete(null)}>No</button>
+                  </span>
+                ) : (
+                  <button type="button" aria-label={`Delete ${agent.name}`} onClick={() => setConfirmDelete(agent.id)}>
+                    <Trash2 size={11} strokeWidth={1.25} />
+                  </button>
+                )}
+              </div>
+            </section>
+          ))}
+          </div>
+      )}
 
       {draft && (
-        <div className="apanel__overlay" role="dialog" aria-label="Agent">
+        <div
+          className="apanel__overlay"
+          role="dialog"
+          aria-label="Agent"
+          onKeyDown={(event) => {
+            // With a mention or skill menu open, Escape only closes that menu (the description field takes it).
+            if (event.key === 'Escape' && !descMention && !descSkill) setDraft(null);
+          }}
+        >
           <div className="apanel__dialog apanel__dialog--wide">
             <h3>{draft.isNew ? 'Add agent' : 'Edit agent'}</h3>
 
@@ -1637,6 +2022,8 @@ const HOOK_EVENT_LABEL: Record<HookEvent, string> = {
 
 export function HooksTab() {
   const [hooks, setHooks] = useState<HookEntry[]>(() => loadHooks());
+  // The page of Settings › Copilot with the same name shows these hooks: one saved there is on show here too.
+  useEffect(() => onHooksChanged(() => setHooks(loadHooks())), []);
   const [draft, setDraft] = useState<(HookEntry & { isNew: boolean }) | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
@@ -1729,7 +2116,14 @@ export function HooksTab() {
       </div>
 
       {draft && (
-        <div className="apanel__overlay" role="dialog" aria-label="Hook">
+        <div
+          className="apanel__overlay"
+          role="dialog"
+          aria-label="Hook"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setDraft(null);
+          }}
+        >
           <div className="apanel__dialog">
             <h3>{draft.isNew ? 'Add hook' : 'Edit hook'}</h3>
             <label className="apanel__field">
@@ -1775,6 +2169,18 @@ export function PluginsTab() {
   const [plugins, setPlugins] = useState<PluginEntry[]>(() => loadPlugins());
   const [agents, setAgents] = useState<AgentEntry[]>(() => loadAgents());
   const [hooks, setHooks] = useState<HookEntry[]>(() => loadHooks());
+  // The page of Settings › Copilot with the same name shows these lists, and turning a plugin on or off changes
+  // its agents and hooks: what is saved there is on show here too.
+  useEffect(() => {
+    const stops = [
+      onPluginsChanged(() => setPlugins(loadPlugins())),
+      onAgentsChanged(() => setAgents(loadAgents())),
+      onHooksChanged(() => setHooks(loadHooks())),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, []);
   const [draft, setDraft] = useState<(PluginEntry & { isNew: boolean }) | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
@@ -1892,7 +2298,14 @@ export function PluginsTab() {
       </div>
 
       {draft && (
-        <div className="apanel__overlay" role="dialog" aria-label="Plugin">
+        <div
+          className="apanel__overlay"
+          role="dialog"
+          aria-label="Plugin"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setDraft(null);
+          }}
+        >
           <div className="apanel__dialog">
             <h3>{draft.isNew ? 'New plugin' : 'Edit plugin'}</h3>
             <label className="apanel__field">

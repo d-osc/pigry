@@ -15,9 +15,11 @@ import {
   reusableTab,
   serializeSession,
   sessionOf,
+  setPageWorkspace,
   setSection,
   setTabRepo,
   tabTitle,
+  WORKSPACE_PICKER,
 } from '../src/app/tabs/tabSession.ts';
 import { SINGLETON_APPS } from '../src/app/tabs/applications.ts';
 
@@ -215,4 +217,32 @@ test('each tab keeps and persists its own repository path independently', () => 
 
   const detached = decodeTabPayload(encodeTabPayload(session.tabs[1]), counter());
   assert.equal(detached.repoPath, '/repos/beta');
+});
+
+test('a new-tab page keeps the repository its applications open in', () => {
+  const [editorTab, launcher] = [editor(), page()];
+  const session = activateTab(open(sessionOf([editorTab]), launcher), launcher.id);
+  // No choice is the user's own workspace.
+  assert.equal(session.tabs[1].workspace, undefined);
+
+  const chosen = setPageWorkspace(session, launcher.id, '/repos/alpha');
+  assert.equal(chosen.tabs[1].workspace, '/repos/alpha');
+  assert.equal(session.tabs[1].workspace, undefined);
+  const picker = setPageWorkspace(chosen, launcher.id, WORKSPACE_PICKER);
+  assert.equal(picker.tabs[1].workspace, 'picker');
+
+  // Back to the user's own workspace: the page holds no repository again.
+  const reset = setPageWorkspace(picker, launcher.id, undefined);
+  assert.deepEqual(reset.tabs[1], { id: launcher.id, kind: 'newtab' });
+
+  // The choice again, an application tab or a missing tab leaves the session as it is.
+  assert.equal(setPageWorkspace(reset, launcher.id, undefined), reset);
+  assert.equal(setPageWorkspace(chosen, launcher.id, '/repos/alpha'), chosen);
+  assert.equal(setPageWorkspace(chosen, editorTab.id, '/repos/beta'), chosen);
+  assert.equal(setPageWorkspace(chosen, 'missing', '/repos/beta'), chosen);
+
+  // Everything else about the session stays, and the page is still not worth restoring.
+  assert.equal(chosen.activeId, session.activeId);
+  assert.deepEqual(chosen.mounted, session.mounted);
+  assert.deepEqual(restoreSession(serializeSession(chosen), counter()).tabs.map(tab => tab.app), ['editor']);
 });

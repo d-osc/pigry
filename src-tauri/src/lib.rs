@@ -71,6 +71,7 @@ pub mod pty_bash;
 mod watcher;
 mod wiki;
 mod launch;
+mod mcp_cli;
 mod tabs;
 
 use std::sync::Mutex;
@@ -258,6 +259,8 @@ pub fn run() {
             commands::cli_chat,
             commands::agent_import_read,
             commands::cli_detect,
+            commands::mcp_cli_status,
+            commands::mcp_cli_run,
             commands::launch_app,
             commands::claude_usage,
             commands::zcode_plan_subscription,

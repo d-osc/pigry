@@ -84,6 +84,12 @@
   --file-list-width: 360px;
   --tabstrip-height: 40px;
 
+  /* ---- Workbench frame: what shows around and between the panels under the tab strip ---- */
+  --bg-frame: #181818;
+  --frame-inset: 4px; /* window edge to a panel */
+  --frame-gap: 4px; /* between two panels */
+  --frame-radius: 8px;
+
   /* ---- Scrollbars ---- */
   --scrollbar-thumb: rgb(121 121 121 / 40%);
   --scrollbar-thumb-hover: rgb(100 100 100 / 70%);
@@ -137,6 +143,7 @@
   --bg-input: #ffffff;
   --bg-code: #ffffff;
   --bg-code-alt: #f2f2f2;
+  --bg-frame: #f8f8f8;
 
   /* ---- Surfaces ---- */
   --border: #cecece;

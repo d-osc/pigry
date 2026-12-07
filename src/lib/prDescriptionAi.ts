@@ -4,7 +4,7 @@ import { chatTarget, completeText } from './aiText';
 import { buildPrDescriptionPrompt, parsePrDescriptionReply } from './prDescription';
 import { prDraftContext } from './tauriClient';
 
-export const NO_PROVIDER_MESSAGE = 'No AI provider is connected — add one in Settings → AI Provider, then try again.';
+export const NO_PROVIDER_MESSAGE = 'No AI provider is connected — add one in Settings → Copilot › Provider, then try again.';
 
 export interface PrDescriptionRequest {
   /** Full refs, e.g. refs/remotes/origin/main and refs/heads/feature. */

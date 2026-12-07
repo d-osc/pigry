@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installBackend, openFixture, showApp } from './backend.mjs';
 
-test('commit details expand below the row and open the selected file diff', async ({ page }) => {
+test('commit details dock below the list and open the selected file diff', async ({ page }) => {
   await installBackend(page);
   await openFixture(page);
   await showApp(page, 'Github');
@@ -9,7 +9,7 @@ test('commit details expand below the row and open the selected file diff', asyn
   const row = page.locator('.commit-row--clickable').first();
   await row.click();
   await expect(row).toHaveAttribute('aria-expanded', 'true');
-  const panel = page.locator('.commit-row--selected + .commit-detail');
+  const panel = page.locator('.commit-detail');
   await panel.locator('.commit-detail__overview-file').first().click();
   await expect(panel.locator('.commit-detail__dcode').filter({ hasText: /^after$/ })).toBeVisible();
   await row.press('Space');

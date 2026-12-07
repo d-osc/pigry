@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { installBackend, openFixture, showApp, stripTabs, pickWorkspace } from './backend.mjs';
+import { installBackend, openFixture, pickWorkspace, repository, showApp, stripTabs } from './backend.mjs';
 import { applications } from '../../src/app/tabs/applications.ts';
 
 // A tab moved out of the strip gets a window of its own on the desktop; the
@@ -16,8 +16,10 @@ const selectedTab = (page) => stripTabs(page).and(page.getByRole('tab', { select
 const names = (tabs) => tabs.evaluateAll((list) => list.map((tab) => tab.getAttribute('aria-label')));
 const tabNames = (page) => names(stripTabs(page));
 
-async function launchFromNewTab(page, app) {
+/** Control+T, then the tile of `app` — after choosing `repo` on the page, when one is given. */
+async function launchFromNewTab(page, app, repo) {
   await page.keyboard.press('Control+t');
+  if (repo) await repository(page).selectOption(repo);
   await page.locator(`.home__app[data-app="${app}"]`).click();
 }
 
@@ -47,7 +49,7 @@ test.afterEach(async ({ page }) => {
   await expect(page.locator('.error-boundary')).toHaveCount(0);
 });
 
-test('the new-tab page is a grid of applications only; Editor and Github hold the workspace picker', async ({ page }) => {
+test('the new-tab page is a grid of applications only; the workspace picker lives inside Editor and Github', async ({ page }) => {
   await page.goto('/');
   // New tab never shows "Open your workspace" — only the applications grid.
   await expect(page.locator('.home__card')).toHaveCount(0);
@@ -63,10 +65,14 @@ test('the new-tab page is a grid of applications only; Editor and Github hold th
   await page.keyboard.press('Control+t');
   expect(await tabNames(page)).toEqual(['New tab', 'New tab', 'New tab']);
 
-  // Without a repository, Editor and Github each show "Open your workspace".
+  // The page chooses the repository on the user's own workspace. "Open your workspace…" sends Editor
+  // and Github to their picker instead, where the repository is chosen inside the application.
+  await expect(repository(page)).toHaveValue('user');
+  await repository(page).selectOption('picker');
   await page.locator('.home__app[data-app="editor"]').click();
   await expect(page.getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
   await page.keyboard.press('Control+t');
+  await repository(page).selectOption('picker');
   await page.locator('.home__app[data-app="github"]').click();
   await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
 });
@@ -87,27 +93,19 @@ test('a new tab launches an application in its own new tab, even when already op
   await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
   expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS]);
 
-  // Launching Editor or Github from a new tab opens a fresh tab on "Open your workspace" first.
+  // Launching Editor or Github from a new tab opens a fresh tab of it, right in the page's repository.
   await launchFromNewTab(page, 'editor');
-  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Editor');
-  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
-  await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
-  await visiblePane(page).locator('.home__recent-item').first().click();
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', EDITOR);
   await expect(visiblePane(page).locator('.explorer-screen')).toBeVisible();
   await expect(visiblePane(page).locator('.status-bar')).toBeVisible();
-  await expect(selectedTab(page)).toHaveAttribute('aria-label', EDITOR);
   expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS, EDITOR]);
 
   await page.keyboard.press('Control+t');
   await expect(page.locator('.home__app[data-app="github"]')).toHaveAttribute('data-open', 'true');
   await page.locator('.home__app[data-app="github"]').click();
-  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Github');
-  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
-  await expect(visiblePane(page).locator('.status-bar')).toHaveCount(0);
-  await visiblePane(page).locator('.home__recent-item').first().click();
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
   await expect(visiblePane(page).locator('.status-bar')).toBeVisible();
   expect(await tabNames(page)).toEqual([EDITOR, WORKING, SETTINGS, EDITOR, WORKING]);
-  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
 });
 
 test('browser shortcuts select, cycle, open and close tabs', async ({ page }) => {
@@ -255,8 +253,7 @@ test('an extension application has no chat of its own — Copilot opens the wind
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openFixture(page);
   await expect(page.locator('.monaco-editor').first()).toBeVisible();
-  await launchFromNewTab(page, 'diagram');
-  await pickWorkspace(page);
+  await launchFromNewTab(page, 'diagram', '/fixtures/workspace');
   const pane = visiblePane(page);
   await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Diagram');
 
@@ -325,9 +322,10 @@ test('a window never ends up without a tab', async ({ page }) => {
   // A repository is open: the page is the app grid alone, without the repository picker.
   await expect(page.locator('.home__card')).toHaveCount(0);
   await expect(page.locator('.home__app')).toHaveCount(applications.length);
+  // Github opens right in the page's repository — the user's own workspace.
   await page.locator('.home__app[data-app="github"]').click();
-  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
-  await visiblePane(page).locator('.home__recent-item').first().click();
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/users/tester/workspace');
   expect(await tabNames(page)).toEqual([WORKING]);
 });
 
@@ -353,8 +351,9 @@ test('every Extensions-group menu is an application on the new-tab page and open
   const extensionApps = applications.filter((app) => app.category === 'extension');
   await expect(page.locator('.home__app[data-category="extension"]')).toHaveCount(extensionApps.length);
 
-  // Opening an extension launches it in place of the new-tab page, on "Open your workspace"
-  // like every application; once a repository is picked it has the status bar of that repository.
+  // Opening an extension launches it in place of the new-tab page, right in the page's repository,
+  // with the status bar of that repository; "Open your workspace…" sends it to the picker instead.
+  await repository(page).selectOption('picker');
   await page.locator('.home__app[data-app="diagram"]').click();
   expect(await tabNames(page)).toEqual([EDITOR, WORKING, 'Diagram']);
   await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Diagram');
@@ -367,6 +366,7 @@ test('every Extensions-group menu is an application on the new-tab page and open
   await page.keyboard.press('Control+t');
   await expect(page.locator('.home__app[data-app="diagram"]')).toHaveAttribute('data-open', 'true');
   await page.locator('.home__app[data-app="diagram"]').click();
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/users/tester/workspace');
   expect(await tabNames(page)).toEqual([EDITOR, WORKING, 'Diagram', 'Diagram']);
 
   // Switching off a built-in extension hides its tile from the new-tab page.
@@ -388,12 +388,8 @@ test('two Editor tabs keep independent repositories when opened on different fol
   await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/workspace');
   await expect(visiblePane(page).getByRole('button', { name: 'alpha.ts', exact: true })).toBeVisible();
 
-  // Open a second Editor tab via New tab and pick a different repository folder.
-  await launchFromNewTab(page, 'editor');
-  await expect(visiblePane(page).getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
-  await page.evaluate(() => { window.testBackend.nextPickPath = '/fixtures/second-repo'; });
-  await visiblePane(page).getByRole('button', { name: /Open repository/ }).click();
-
+  // Open a second Editor tab via New tab, with the second repository chosen on that page.
+  await launchFromNewTab(page, 'editor', '/fixtures/second-repo');
   await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/second-repo');
   await expect(visiblePane(page).getByRole('button', { name: 'beta.rs', exact: true })).toBeVisible();
   await expect(visiblePane(page).getByRole('button', { name: 'alpha.ts', exact: true })).toHaveCount(0);

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { installBackend, openFixture, stripTabs } from './backend.mjs';
+import { installBackend, openFixture, repository, stripTabs } from './backend.mjs';
 
 test('repeated editor teardown releases detached workspace DOM', async ({ page }) => {
   test.setTimeout(90_000);
@@ -11,8 +11,8 @@ test('repeated editor teardown releases detached workspace DOM', async ({ page }
   // The Editor is an application: a new tab launches it, closing its tab tears it down.
   const openEditor = async () => {
     await page.keyboard.press('Control+t');
+    await repository(page).selectOption('/fixtures/workspace');
     await page.locator('.home__app[data-app="editor"]').click();
-    await page.locator('.home__recent-item').first().click();
     await expect(page.locator('.explorer-screen')).toBeVisible();
     await expect(page.locator('.explorer-screen .monaco-editor').first()).toBeVisible();
   };

@@ -6,7 +6,7 @@ import { getBranchCommits } from '../../lib/tauriClient';
 import type { CommitHistory } from '../../types/repository';
 import { CommitFilters, CommitSortSelect } from '../commit-preview/CommitListControls';
 import { browseCommits, useCommitTimeRange, type CommitSort } from '../commit-preview/commitList';
-import { InlineCommitDetails } from '../commit-preview/InlineCommitDetails';
+import { useCommitDetails } from '../commit-preview/CommitDetailsHost';
 import '../cherry-pick/CherryPickScreen.css';
 import './SquashCommitScreen.css';
 
@@ -39,7 +39,7 @@ function SquashPicker({ branch, headOid }: { branch: string; headOid: string }) 
   const [loadedLimit, setLoadedLimit] = useState(0);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [openCommit, setOpenCommit] = useState<string | null>(null);
+  const details = useCommitDetails();
   const [query, setQuery] = useState('');
   const [account, setAccount] = useState('');
   const [sort, setSort] = useState<CommitSort>('newest');
@@ -131,7 +131,7 @@ function SquashPicker({ branch, headOid }: { branch: string; headOid: string }) 
           {matches.length === 0 && !moreToLoad ? <p role="status">No commits to show.</p> : (
             <ul className="squash__commits commit-accordion__list" aria-label="Commits to squash">
               {matches.slice(0, visible).map(commit => {
-                const expanded = openCommit === commit.oid;
+                const expanded = details.oid === commit.oid;
                 return (
                   <li key={commit.oid}>
                     <div className="squash__row">
@@ -139,14 +139,13 @@ function SquashPicker({ branch, headOid }: { branch: string; headOid: string }) 
                         aria-label={commit.isMerge ? `${commit.summary} (${commit.shortOid}) is a merge commit and can't be squashed`
                           : `Select ${commit.summary} (${commit.shortOid}) for squash`}
                         onChange={() => toggle(commit.oid)} />
-                      <CommitAccordionButton className="squash__row-toggle" expanded={expanded}
-                        title={commit.summary} onClick={() => setOpenCommit(expanded ? null : commit.oid)}>
+                      <CommitAccordionButton className="squash__row-toggle" expanded={expanded} data-commit-oid={commit.oid}
+                        title={commit.summary} onClick={() => details.show(commit.oid)}>
                         <span className="squash__summary">{commit.summary}</span>
                         <code>{commit.shortOid}</code>
                         <small><AuthorAvatar row={commit} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{commit.authorName} · {new Date(commit.timeSeconds * 1000).toLocaleDateString()}</small>
                       </CommitAccordionButton>
                     </div>
-                    {expanded && <InlineCommitDetails oid={commit.oid} source="Squash Commit" />}
                   </li>
                 );
               })}

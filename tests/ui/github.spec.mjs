@@ -53,7 +53,7 @@ test('full PR diff falls back to file patches when GitHub rejects the combined d
   await expect(dialog.getByText('No text diff available for this file.')).toBeVisible();
 });
 
-test('PR commit opens its changed files and code compare', async ({ page }) => {
+test('PR commit docks its details, read from GitHub, with the diff of its changed files', async ({ page }) => {
   await page.locator('.nav-item').filter({ hasText: 'Pull requests' }).click();
   await page.getByRole('button', { name: /^Commits/ }).click();
   const commit = page.getByRole('button', { name: /Update feature files/ });
@@ -61,18 +61,19 @@ test('PR commit opens its changed files and code compare', async ({ page }) => {
   await expect(commit.locator('time')).toHaveAttribute('datetime', '2026-11-15T00:00:00Z');
   await expect(commit.locator('.pr-commit__avatar img')).toHaveCount(1);
   await commit.click();
-  await expect(page.getByText('Document the feature changes.')).toBeVisible();
   await expect(commit).toHaveAttribute('aria-expanded', 'true');
-  const inline = page.locator('.pr-file__compare');
-  await expect(inline.getByText('new feature', { exact: true }).first()).toBeVisible();
-  await expectDiffLayouts(inline);
-  await expect(page.getByRole('button', { name: /^feature\.txt/ })).toContainText('+1 −1');
-  const notes = page.getByRole('button', { name: /^notes\.txt/ });
-  await expect(notes).toContainText('+1 −0');
-  await notes.click();
-  await expect(inline.getByText('release notes', { exact: true }).first()).toBeVisible();
+  // As every list of commits in the application has them: docked under the screen.
+  const dock = page.getByRole('complementary', { name: 'Commit details' });
+  await expect(dock).toBeVisible();
+  await expect(dock.getByText('Document the feature changes.')).toBeVisible();
+  await dock.getByRole('button', { name: /^Changes/ }).click();
+  const files = dock.locator('.tree-row:not(.tree-row--folder)');
+  await expect(files).toHaveCount(2);
+  await expect(files.last()).toContainText('notes.txt');
+  await files.first().click();
+  await expect(dock.getByText('new feature', { exact: true })).toBeVisible();
   await commit.click();
-  await expect(inline).toHaveCount(0);
+  await expect(dock).toHaveCount(0);
   expect(await page.evaluate(() => window.testBackend.calls.find(({ cmd }) => cmd === 'gh_pr_commit_diff')?.args))
     .toEqual({ oid: '1234567890123456789012345678901234567890' });
 });

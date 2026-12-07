@@ -1,4 +1,4 @@
-/** AI provider manager — the Settings → AI Provider section.
+/** AI provider manager — the Provider page of the Settings → Copilot section.
  *
  * Left rail: built-in and custom providers with readiness dots. Right pane:
  * connection config (base URL, wire format, key) plus the provider's model

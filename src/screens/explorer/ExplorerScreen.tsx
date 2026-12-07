@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -41,6 +41,17 @@ import {
 } from '../../lib/codeSearch';
 import { FileTree } from './FileTree';
 import { EditorPane } from './EditorPane';
+import {
+  dropOnZone,
+  dropTab,
+  dropZone,
+  MAX_EDITOR_GROUPS,
+  sameTabDrop,
+  stripDropAt,
+  type EditorGroup,
+  type TabDrag,
+  type TabDrop,
+} from './editorGroups';
 import type { EditorPrompt } from './AiAgentPanel';
 import type { PtyExitEvent } from '../../lib/tauriClient';
 import { TerminalPanel, type TerminalPanelHandle } from '../../app/TerminalPanel';
@@ -48,15 +59,6 @@ import { projectStartupCommand } from '../../lib/projectStartup';
 import type { EditorStatusInfo } from '../../app/StatusBar';
 import './ExplorerScreen.css';
 
-/** One VS Code-style editor group: its own tab strip and active editor. */
-interface EditorGroup {
-  /** Ordered tab paths in this group. */
-  tabs: string[];
-  /** Selected tab of this group (falls back to its last tab). */
-  active: string | null;
-}
-
-const MAX_GROUPS = 3;
 /** The modifier key as it is written on this platform's shortcuts. */
 const MOD = isMac ? '⌘' : 'Ctrl';
 
@@ -131,7 +133,7 @@ export function ExplorerScreen({
   const [tree, setTree] = useState<FileTreeData | null>(null);
   const lastOpenPath = useRef(openPath);
   // VS Code-style editor groups — each group owns a tab strip; splitting
-  // copies the focused editor into a new group beside it (up to MAX_GROUPS).
+  // copies the focused editor into a new group beside it (up to MAX_EDITOR_GROUPS).
   const [groups, setGroups] = useState<EditorGroup[]>(
     openPath ? [{ tabs: [openPath], active: openPath }] : [{ tabs: [], active: null }],
   );
@@ -482,7 +484,7 @@ export function ExplorerScreen({
   // the active editor is copied, not moved).
   const handleSplitEditor = useCallback(() => {
     setGroups((gs) => {
-      if (gs.length >= MAX_GROUPS) return gs;
+      if (gs.length >= MAX_EDITOR_GROUPS) return gs;
       const index = Math.min(activeGroup, gs.length - 1);
       const source = gs[index];
       const seed = source.active ?? source.tabs[source.tabs.length - 1] ?? null;
@@ -490,7 +492,7 @@ export function ExplorerScreen({
       next.splice(index + 1, 0, { tabs: seed ? [seed] : [], active: seed });
       return next;
     });
-    setActiveGroup((current) => Math.min(current + 1, MAX_GROUPS - 1));
+    setActiveGroup((current) => Math.min(current + 1, MAX_EDITOR_GROUPS - 1));
     setGroupWidths((ws) => {
       const next = [...ws];
       while (next.length < groups.length + 1) next.push(1);
@@ -508,35 +510,111 @@ export function ExplorerScreen({
     });
   }, []);
 
-  // Drag a tab from one group's strip onto another group to move it there.
-  // The source strip is carried in the drag payload — the same file may be
-  // open in several groups, so a path alone is ambiguous.
-  const handleMoveTabToGroup = useCallback(
-    (path: string, fromIndex: number, targetIndex: number) => {
-      if (fromIndex === targetIndex || groups[fromIndex] === undefined || groups[targetIndex] === undefined)
+  // Dragging a file tab, VS Code's way: along a strip it takes a place among the tabs, on
+  // the side of an editor it opens in a group of its own, on the middle of an editor it
+  // joins that group. A drop cannot read what is being dragged, so the drag and where the
+  // pointer last was stay in refs; the same file may be open in several groups, which is
+  // why the drag names the group the tab comes from.
+  const tabDragRef = useRef<TabDrag | null>(null);
+  const tabDropRef = useRef<TabDrop | null>(null);
+  const [tabDrag, setTabDrag] = useState<(TabDrag & { lifted: boolean }) | null>(null);
+  const [tabDrop, setTabDrop] = useState<TabDrop | null>(null);
+
+  const showTabDrop = useCallback((drop: TabDrop | null) => {
+    tabDropRef.current = drop;
+    setTabDrop((current) => (sameTabDrop(current, drop) ? current : drop));
+  }, []);
+
+  const beginTabDrag = useCallback((event: DragEvent<HTMLButtonElement>, drag: TabDrag) => {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/pigry-tab', drag.path);
+    event.dataTransfer.setData('text/pigry-tab-group', String(drag.from));
+    tabDragRef.current = drag;
+    setTabDrag({ ...drag, lifted: false });
+  }, []);
+
+  // Once the drag is under way the browser holds its picture of the tab, which now steps
+  // out of its strip so that the others close its gap.
+  const liftTabDrag = useCallback(() => {
+    setTabDrag((current) => (current?.lifted || !current ? current : { ...current, lifted: true }));
+  }, []);
+
+  // Offers `drop` under the pointer: the drop is allowed only where it would change something.
+  const offerTabDrop = useCallback(
+    (event: DragEvent<HTMLElement>, drag: TabDrag, drop: TabDrop | null) => {
+      liftTabDrag();
+      if (!drop || dropTab(groups, groupWidths, drag, drop) === null) {
+        showTabDrop(null);
         return;
-      if (!groups[fromIndex].tabs.includes(path)) return;
-      const stripped = groups.map((group, i) => {
-        if (i !== fromIndex) return group;
-        const tabs = group.tabs.filter((tab) => tab !== path);
-        return {
-          tabs,
-          active: group.active === path ? (tabs[tabs.length - 1] ?? null) : group.active,
-        };
-      });
-      const target = stripped[targetIndex];
-      stripped[targetIndex] = target.tabs.includes(path)
-        ? { ...target, active: path }
-        : { tabs: [...target.tabs, path], active: path };
-      const kept = stripped
-        .map((group, i) => ({ group, i }))
-        .filter(({ group }) => group.tabs.length > 0);
-      const keptGroups = kept.map(({ group }) => group);
-      const nextTarget = kept.findIndex(({ i }) => i === targetIndex);
-      setGroups(keptGroups);
-      setActiveGroup(nextTarget === -1 ? Math.min(targetIndex, keptGroups.length - 1) : nextTarget);
+      }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      showTabDrop(drop);
     },
-    [groups],
+    [groupWidths, groups, liftTabDrag, showTabDrop],
+  );
+
+  // Both on dragenter and dragover: an element that lets a dragenter pass unanswered is
+  // sent no dragover while the pointer stays over it.
+  const handleDragOnStrip = useCallback(
+    (event: DragEvent<HTMLElement>, index: number) => {
+      const drag = tabDragRef.current;
+      if (!drag) return;
+      // The middles of the strip's other tabs.
+      const middles = [...event.currentTarget.querySelectorAll<HTMLElement>('.explorer-tab')]
+        .filter((tab) => tab.dataset.path !== drag.path)
+        .map((tab) => {
+          const rect = tab.getBoundingClientRect();
+          return (rect.left + rect.right) / 2;
+        });
+      offerTabDrop(event, drag, { kind: 'strip', group: index, at: stripDropAt(middles, event.clientX) });
+    },
+    [offerTabDrop],
+  );
+
+  const handleDragOnEditor = useCallback(
+    (event: DragEvent<HTMLElement>, index: number) => {
+      const drag = tabDragRef.current;
+      if (!drag) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      offerTabDrop(event, drag, dropOnZone(groups, drag, index, dropZone((event.clientX - rect.left) / rect.width)));
+    },
+    [groups, offerTabDrop],
+  );
+
+  // Chromium enters the next element before it leaves the last one, so a drag that moves
+  // on to another strip or editor is left to that one to say what it offers. Anywhere
+  // else, nothing is offered any more.
+  const handleDragLeave = useCallback(
+    (event: DragEvent<HTMLElement>) => {
+      const next = event.relatedTarget;
+      if (next instanceof Element && next.closest('.explorer-tabs, .explorer-screen__drop')) return;
+      showTabDrop(null);
+    },
+    [showTabDrop],
+  );
+
+  // Wherever the drag ends, dropped or not.
+  const endTabDrag = useCallback(() => {
+    tabDragRef.current = null;
+    setTabDrag(null);
+    showTabDrop(null);
+  }, [showTabDrop]);
+
+  const handleTabDrop = useCallback(
+    (event: DragEvent<HTMLElement>, index: number) => {
+      const drag = tabDragRef.current;
+      const drop = tabDropRef.current;
+      if (!drag || drop?.group !== index) return;
+      event.preventDefault();
+      const next = dropTab(groups, groupWidths, drag, drop);
+      endTabDrag();
+      if (!next) return;
+      setGroups(next.groups);
+      setActiveGroup(next.active);
+      setGroupWidths(next.widths);
+    },
+    [endTabDrag, groups, groupWidths],
   );
 
   // Dragging a divider shifts flex-grow units between the two neighbors.
@@ -996,7 +1074,7 @@ export function ExplorerScreen({
       setClosedAll(false);
       setGroups((gs) => {
         const index = Math.min(activeGroup, gs.length - 1);
-        if (gs.length >= MAX_GROUPS) {
+        if (gs.length >= MAX_EDITOR_GROUPS) {
           // No room for another group: use the one beside the focused group.
           const target = Math.min(index + 1, gs.length - 1);
           return gs.map((group, i) => (i !== target ? group : group.tabs.includes(path) ? { ...group, active: path } : { tabs: [...group.tabs, path], active: path }));
@@ -1005,7 +1083,7 @@ export function ExplorerScreen({
         next.splice(index + 1, 0, { tabs: [path], active: path });
         return next;
       });
-      setActiveGroup((current) => Math.min(current + 1, MAX_GROUPS - 1));
+      setActiveGroup((current) => Math.min(current + 1, MAX_EDITOR_GROUPS - 1));
       setGroupWidths((ws) => {
         const next = [...ws];
         while (next.length < groups.length + 1) next.push(1);
@@ -1496,6 +1574,10 @@ export function ExplorerScreen({
               const groupActive = tabs.includes(group.active ?? '')
                 ? group.active
                 : (tabs[tabs.length - 1] ?? null);
+              const dropHere = tabDrop?.group === index ? tabDrop : null;
+              // The dragged tab is out of this strip: the places in it count without that tab.
+              const draggedOut = tabDrag?.from === index && tabDrag.lifted ? tabs.indexOf(tabDrag.path) : -1;
+              const placeOf = (position: number) => position - (draggedOut !== -1 && draggedOut < position ? 1 : 0);
               return (
                 <Fragment key={index}>
                   {index > 0 && (
@@ -1509,66 +1591,68 @@ export function ExplorerScreen({
                     className={`explorer-screen__editor-col${focused ? ' explorer-screen__editor-col--focused' : ''}`}
                     style={{ flexGrow: groupWidths[index] ?? 1 }}
                     onMouseDown={() => setActiveGroup(index)}
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                      const dropped = event.dataTransfer.getData('text/pigry-tab');
-                      if (!dropped) return;
-                      const from = Number(
-                        event.dataTransfer.getData('text/pigry-tab-group'),
-                      );
-                      handleMoveTabToGroup(
-                        dropped,
-                        Number.isFinite(from) ? from : index,
-                        index,
-                      );
-                    }}
                   >
-                    <div className="explorer-tabs" role="tablist">
-                      {tabs.map((path) => {
+                    <div
+                      className="explorer-tabs"
+                      role="tablist"
+                      onDragEnter={(event) => handleDragOnStrip(event, index)}
+                      onDragOver={(event) => handleDragOnStrip(event, index)}
+                      onDragLeave={handleDragLeave}
+                      onDrop={(event) => handleTabDrop(event, index)}
+                    >
+                      {tabs.map((path, position) => {
                         const name = path.split('/').pop() ?? path;
                         const activeTab = path === groupActive;
                         const dirty = dirtyTabs.has(path);
+                        const dragged = draggedOut === position;
                         return (
-                          <button
-                            key={path}
-                            type="button"
-                            role="tab"
-                            aria-selected={activeTab}
-                            className={`explorer-tab${activeTab ? ' explorer-tab--active' : ''}`}
-                            draggable
-                            onDragStart={(event) => {
-                              event.dataTransfer.setData('text/pigry-tab', path);
-                              event.dataTransfer.setData(
-                                'text/pigry-tab-group',
-                                String(index),
-                              );
-                            }}
-                            onClick={() => {
-                              setActiveGroup(index);
-                              setGroups((gs) =>
-                                gs.map((g, i) =>
-                                  i === index ? { ...g, active: path } : g,
-                                ),
-                              );
-                            }}
-                          >
-                            <span className="explorer-tab__lang">{languageTag(path)}</span>
-                            <span className="explorer-tab__name">{name}</span>
-                            {dirty && <i className="explorer-tab__dirty" />}
-                            <span
-                              className="explorer-tab__close"
-                              role="button"
-                              aria-label={`Close ${name}`}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                handleCloseTab(path);
+                          <Fragment key={path}>
+                            {dropHere?.kind === 'strip' && !dragged && placeOf(position) === dropHere.at && (
+                              <span
+                                className={`explorer-tabs__drop${dropHere.at === 0 ? ' explorer-tabs__drop--first' : ''}`}
+                              />
+                            )}
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={activeTab}
+                              className={`explorer-tab${activeTab ? ' explorer-tab--active' : ''}${dragged ? ' explorer-tab--dragging' : ''}`}
+                              data-path={path}
+                              // The auto-opened first file is a preview until a tab of its own opens.
+                              draggable={group.tabs.includes(path)}
+                              onDragStart={(event) => beginTabDrag(event, { path, from: index })}
+                              onDrag={liftTabDrag}
+                              onDragEnd={endTabDrag}
+                              onClick={() => {
+                                setActiveGroup(index);
+                                setGroups((gs) =>
+                                  gs.map((g, i) =>
+                                    i === index ? { ...g, active: path } : g,
+                                  ),
+                                );
                               }}
                             >
-                              <X size={11} strokeWidth={1.75} />
-                            </span>
-                          </button>
+                              <span className="explorer-tab__lang">{languageTag(path)}</span>
+                              <span className="explorer-tab__name">{name}</span>
+                              {dirty && <i className="explorer-tab__dirty" />}
+                              <span
+                                className="explorer-tab__close"
+                                role="button"
+                                aria-label={`Close ${name}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  handleCloseTab(path);
+                                }}
+                              >
+                                <X size={11} strokeWidth={1.75} />
+                              </span>
+                            </button>
+                          </Fragment>
                         );
                       })}
+                      {dropHere?.kind === 'strip' && dropHere.at === tabs.length - (draggedOut !== -1 ? 1 : 0) && (
+                        <span className="explorer-tabs__drop" />
+                      )}
                       {index === groups.length - 1 && (
                         <span
                           className="explorer-tabs__repo"
@@ -1579,7 +1663,7 @@ export function ExplorerScreen({
                         </span>
                       )}
                       <span className="explorer-tabs__spacer" />
-                      {groups.length < MAX_GROUPS && (
+                      {groups.length < MAX_EDITOR_GROUPS && (
                         <button
                           type="button"
                           className="explorer-tabs__action"
@@ -1628,6 +1712,24 @@ export function ExplorerScreen({
                     ) : (
                       <div className="explorer-screen__placeholder">
                         Select a file to open it
+                      </div>
+                    )}
+                    {tabDrag && (
+                      <div
+                        className={`explorer-screen__drop${dropHere?.kind === 'zone' ? ' explorer-screen__drop--active' : ''}`}
+                        aria-hidden="true"
+                        onDragEnter={(event) => handleDragOnEditor(event, index)}
+                        onDragOver={(event) => handleDragOnEditor(event, index)}
+                        onDragLeave={handleDragLeave}
+                        onDrop={(event) => handleTabDrop(event, index)}
+                      >
+                        {dropHere?.kind === 'zone' &&
+                          ['before', 'into', 'after'].map((zone) => (
+                            <div
+                              key={zone}
+                              className={`explorer-screen__drop-zone${dropHere.zone === zone ? ' explorer-screen__drop-zone--active' : ''}`}
+                            />
+                          ))}
                       </div>
                     )}
                   </section>

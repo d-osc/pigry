@@ -11,7 +11,7 @@ import { refsFromState } from '../../app/RefPicker';
 import { describeRef, fullRefName, RefCombobox } from '../compare-branch/RefCombobox';
 import { useRequestGate } from '../../hooks/useRequestGate';
 import {
-  compareBranches, getBranchCommits, getCommitFileDiff, ghPrCreate, listCheckoutRefs, prMergeConflicts, prMergeResolved, readFileAtCommit,
+  compareBranches, getBranchCommits, ghPrCreate, listCheckoutRefs, prMergeConflicts, prMergeResolved, readFileAtCommit,
   type BranchComparison, type CheckoutRefInfo, type ConflictFileResolution, type PrMergeConflicts,
 } from '../../lib/tauriClient';
 import { useRepository } from '../../hooks/useRepository';
@@ -20,11 +20,11 @@ import { relativeTime } from '../../lib/ghData';
 import { suggestPrTitle } from '../../lib/prTitle';
 import { insertDescription, type InsertMode } from '../../lib/prDescription';
 import { generatePrDescription, type GeneratedPrDescription } from '../../lib/prDescriptionAi';
-import type { CommitDetail, CommitRow, RepositoryState } from '../../types/repository';
+import type { CommitRow, RepositoryState } from '../../types/repository';
 import { ConflictResolver } from '../merge-conflicts/ConflictResolver';
 import type { DiffWorkbenchContent, DiffWorkbenchFile } from './DiffWorkbench';
-import { NprCommitDetails } from './NprCommitDetails';
-import { RefDiffDialog, diffContent, versionsContent } from './RefDiffDialog';
+import { useCommitDetails } from '../commit-preview/CommitDetailsHost';
+import { RefDiffDialog, versionsContent } from './RefDiffDialog';
 import './NewPullRequest.css';
 
 interface Props {
@@ -119,7 +119,8 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
   const [tab, setTab] = useState<Tab>('commits');
   // Bumped after the conflicts are resolved, so the branches are compared again.
   const [revision, setRevision] = useState(0);
-  const [openCommit, setOpenCommit] = useState<string | null>(null);
+  const details = useCommitDetails();
+  const closeDetails = details.close;
   const [diffView, setDiffView] = useState<DiffView | null>(null);
   // The base merged into the compare branch in memory: the conflicted files, if any, and whether the editor is open.
   const [conflicts, setConflicts] = useState<PrMergeConflicts | null>(null);
@@ -172,7 +173,7 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
     const isCurrent = gate.begin();
     setComparing(true);
     setCompareError('');
-    setOpenCommit(null);
+    closeDetails();
     Promise.all([
       compareBranches(baseRef, compareRef), getBranchCommits(compareRef), getBranchCommits(baseRef),
       // A failed conflict check only means no conflict banner; the comparison still shows.
@@ -197,7 +198,7 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
         setCompareError(error instanceof Error ? error.message : String(error));
       })
       .finally(() => { if (isCurrent()) setComparing(false); });
-  }, [baseRef, compareRef, compare, usesTag, sameRef, gate, revision]);
+  }, [baseRef, compareRef, compare, usesTag, sameRef, gate, revision, closeDetails]);
 
   // The title starts from the branch (or from the commit when there is only one) until the user types their own.
   useEffect(() => {
@@ -270,20 +271,6 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
     setBody(insertDescription(body, pending.body, mode, cursor));
     setPending(null);
     setPreview(false);
-  };
-
-  /** The compare view of one commit, starting on `path`; the other files of the commit are listed beside it. */
-  const openCommitFile = (detail: CommitDetail, path: string) => {
-    setDiffView({
-      title: `${detail.shortOid} ${detail.summary}`,
-      files: detail.files.map(({ path: file, status, additions, deletions }) => ({ path: file, status, additions, deletions })),
-      initialPath: path,
-      headRef: compare,
-      load: (file) => {
-        const entry = detail.files.find((item) => item.path === file);
-        return getCommitFileDiff(detail.oid, file, entry?.previousPath).then(diffContent);
-      },
-    });
   };
 
   /** The compare view of the files changed between the two branches, starting on `path`. */
@@ -540,15 +527,14 @@ export function NewPullRequest({ repository, onCancel, onCreated, notify }: Prop
           commits.length === 0 ? <p className="npr-muted npr-none">{comparing ? 'Loading…' : 'No commits to show.'}</p> : (
             <ul className="npr-list" aria-label="Commits in this pull request">
               {commits.map((row) => {
-                const open = openCommit === row.oid;
+                const open = details.oid === row.oid;
                 return (
                   <li key={row.oid}>
-                    <CommitAccordionButton className="npr-list__row" expanded={open} title={row.summary} onClick={() => setOpenCommit(open ? null : row.oid)}>
+                    <CommitAccordionButton className="npr-list__row" expanded={open} data-commit-oid={row.oid} title={row.summary} onClick={() => details.show(row.oid)}>
                       <span className="npr-list__main">{row.summary}</span>
                       <span className="npr-list__meta"><AuthorAvatar row={row} avatarMap={avatarMap} className="author-avatar--compact" size={32} decorative />{' '}{row.authorName} · {relativeTime(new Date(row.timeSeconds * 1000).toISOString())}</span>
                       <code>{row.shortOid}</code>
                     </CommitAccordionButton>
-                    {open && <NprCommitDetails oid={row.oid} onOpenFile={openCommitFile} />}
                   </li>
                 );
               })}

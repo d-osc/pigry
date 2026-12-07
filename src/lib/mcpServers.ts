@@ -1,10 +1,16 @@
 /** MCP (Model Context Protocol) server store — shared by the MCP screen and
  * the Tools screen. Servers live in localStorage under `pigry:mcp-servers`;
  * the list exports to the standard `.mcp.json` shape used by Claude Desktop
- * and other MCP clients.
+ * and other MCP clients. A list that never had them starts with the coding
+ * agents as servers of their own (DEFAULT_MCP_SERVERS in lib/mcpTargets.ts).
  */
 import { newId } from './aiProviders';
+import { parseArgs, parseEnv } from './mcpArgs.ts';
+import { DEFAULT_MCP_SERVERS, withDefaultMcpServers } from './mcpTargets.ts';
 import { readWorktreeFile, writeWorktreeFile } from './tauriClient';
+import { announceChange, onChange } from './storedChange.ts';
+
+export { parseArgs, parseEnv };
 
 export type McpTransport = 'stdio' | 'http';
 
@@ -26,14 +32,23 @@ export interface McpServer {
 }
 
 const LIST_KEY = 'pigry:mcp-servers';
+/** Set once the list has been given the servers Pigry starts with. */
+const DEFAULTS_KEY = 'pigry:mcp-servers-defaults';
 
 export function loadMcpServers(): McpServer[] {
   try {
     const raw = localStorage.getItem(LIST_KEY);
-    if (!raw) return [];
-    return normalizeMcpServers(JSON.parse(raw));
+    const stored = raw ? normalizeMcpServers(JSON.parse(raw)) : [];
+    // A list that has not had the servers Pigry starts with gets them, once: removed, they stay removed.
+    const defaults = withDefaultMcpServers(stored, localStorage.getItem(DEFAULTS_KEY) === '1');
+    if (defaults.changed) {
+      localStorage.setItem(DEFAULTS_KEY, '1');
+      saveMcpServers(defaults.list);
+    }
+    return defaults.list;
   } catch {
-    return [];
+    // No storage to keep a list in: the servers Pigry starts with, for this session.
+    return DEFAULT_MCP_SERVERS.map((server) => ({ ...server }));
   }
 }
 
@@ -84,29 +99,14 @@ function migrateServer(raw: Partial<McpServer>): McpServer | null {
 export function saveMcpServers(servers: McpServer[]) {
   try {
     localStorage.setItem(LIST_KEY, JSON.stringify(servers));
+    announceChange(LIST_KEY);
   } catch {
     // session-only
   }
 }
 
-/** "a "b c" d" → ['a', 'b c', 'd'] — shell-style argument splitting. */
-export function parseArgs(args: string): string[] {
-  const matches = args.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
-  return matches.map((part) => part.replace(/^"|"$/g, ''));
-}
-
-/** "FOO=1\nBAR=2" → { FOO: '1', BAR: '2' } */
-export function parseEnv(env: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of env.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq <= 0) continue;
-    out[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
-  }
-  return out;
-}
+/** Says the servers were saved — by any panel that shows them. */
+export const onMcpServersChanged = (listener: () => void) => onChange(LIST_KEY, listener);
 
 /** Standard `.mcp.json` shape (Claude Desktop / MCP clients). */
 export function mcpJsonExport(servers: McpServer[]): string {

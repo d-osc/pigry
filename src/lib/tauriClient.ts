@@ -700,6 +700,36 @@ export async function cliChatRun(cli: string, message: string, model?: string, e
   return invoke<string>('cli_chat', { cli, message, model: model ?? null, effort: effort ?? null });
 }
 
+/** A coding agent CLI that takes Pigry's MCP servers (`claude`, `codex`): whether it is on this computer, and what starts it. */
+export interface McpCliStatus {
+  id: string;
+  found: boolean;
+  program: string;
+}
+
+/** Which of those CLIs are installed. Nothing is started: the PATH is read. Empty outside the desktop app. */
+export async function mcpCliStatus(): Promise<McpCliStatus[]> {
+  if (!isTauri()) return [];
+  try {
+    return (await invoke<McpCliStatus[]>('mcp_cli_status')) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** What one call of such a CLI came back with. */
+export interface McpCliRun {
+  ok: boolean;
+  output: string;
+}
+
+/** Runs the `mcp` arguments of one of those CLIs, started without cmd.exe in between so that
+ * every character of a server's arguments arrives as it was written. */
+export async function mcpCliRun(cli: string, args: readonly string[]): Promise<McpCliRun> {
+  if (!isTauri()) throw new Error('Adding MCP servers to other agents needs the desktop app');
+  return invoke<McpCliRun>('mcp_cli_run', { cli, args });
+}
+
 export interface ImportFile { path: string; text: string }
 export interface ImportRead { agent: string; root: string; found: boolean; files: ImportFile[]; skipped: string[] }
 /** What another coding agent (claude-code, codex, antigravity) keeps in the home folder — an allowlist of files, never credentials. */

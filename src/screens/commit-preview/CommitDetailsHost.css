@@ -1,0 +1,13 @@
+/* The screen above the details of one of its commits (CommitDetailsHost): it has the whole window while they are
+   closed, and is sized by the window alone, never by its content. Open, the details take the bottom of it and the
+   screen keeps this much — a header, the controls of its list and a row or two — and the details give way. */
+.commit-details-host__screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.commit-details-host__screen--details {
+  min-height: 280px;
+}

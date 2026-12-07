@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { demoTree } from '../../src/lib/demoWorkspace.ts';
-import { installBackend, openFixture, pickWorkspace } from './backend.mjs';
+import { installBackend, openFixture, launchFromNewTab } from './backend.mjs';
 
 const QA = '.pigry/reports/qa/login-cases.md';
 const HAT = '.pigry/reports/white-hat/security-review.md';
@@ -22,9 +22,7 @@ async function setup(page, entries) {
       return result;
     };
   }, FILES);
-  await page.keyboard.press('Control+t');
-  await page.locator('.home__app[data-app="reports"]').click();
-  await pickWorkspace(page);
+  await launchFromNewTab(page, 'reports');
   await expect(page.locator('.wiki-pages')).toBeVisible();
 }
 

@@ -562,11 +562,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.pr-commit__files {
-  margin: 4px 0 10px 14px;
-  min-width: 0;
-}
-
 .pr-commit__author {
   min-width: 0;
   max-width: 26%;
@@ -600,8 +595,6 @@
 }
 
 .pr-commit__row time { color: var(--text-muted); white-space: nowrap; }
-.pr-commit__details { display: grid; gap: 4px; padding: 8px; overflow-wrap: anywhere; }
-.pr-commit__details p { white-space: pre-wrap; }
 
 .pr-file__path {
   flex: 1;

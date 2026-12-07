@@ -1,8 +1,11 @@
+/* The workbench: below the tab strip, every application is a rounded panel inset from the
+   window edges, on a frame of the strip's colour — the Editor and Github split into a side
+   bar and their screens, the way VS Code's workbench floats its panels. */
 .app-shell {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-workspace);
+  background: var(--bg-frame);
 }
 
 .app-shell__body {
@@ -24,7 +27,24 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  padding: 0 var(--frame-inset);
   overflow: hidden;
+}
+
+/* An application of one piece — Settings, the Extension Store, a new tab — is one panel. */
+.tab-pane > :first-child {
+  border-radius: var(--frame-radius);
+}
+
+/* A notice across the top of an application takes the top of its panel; what follows
+   it goes on square. */
+.tab-pane > .error-banner:first-child,
+.tab-pane > .rebase-banner:first-child {
+  border-radius: var(--frame-radius) var(--frame-radius) 0 0;
+}
+
+.tab-pane > .app-shell__workspace:not(:first-child) {
+  border-top-radius: 0;
 }
 
 .tab-pane--hidden {
@@ -40,10 +60,14 @@
   display: flex;
 }
 
+/* A content panel of the workbench: raised, like the editor. */
 .copilot-page .explorer-ai {
   flex: 1;
   width: 100%;
+  overflow: clip;
   border-left: none;
+  border-radius: var(--frame-radius);
+  background: var(--bg-panel);
 }
 
 .copilot-page .explorer-ai__body,
@@ -69,6 +93,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  border-radius: var(--frame-radius);
+  background: var(--bg-workspace);
 }
 
 .error-banner {

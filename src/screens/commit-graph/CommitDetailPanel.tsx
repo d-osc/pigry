@@ -1,5 +1,5 @@
 import { useScopedState } from '../../hooks/useScopedState';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -21,10 +21,13 @@ import {
 import { useRepository } from '../../hooks/useRepository';
 import { verifyCommitSig, getCommitDetail, getCommitFileDiff } from '../../lib/tauriClient';
 import { relativeTime } from '../../lib/relativeTime';
-import type { CommitDetail, CommitFileEntry, FileDiffContent } from '../../types/repository';
+import type { CommitDetail, CommitDetailReader, CommitFileEntry, FileDiffContent } from '../../types/repository';
 import { AuthorAvatar, useCommitAvatars } from '../../lib/AuthorAvatar';
 import { ResizeHandle } from '../../app/ResizeHandle';
 import { buildHunks } from './diffModel';
+import { buildTree, flattenVisibleTree } from '../../lib/fileTree';
+import { FileTree } from '../explorer/FileTree';
+import { useOpenFolders } from '../explorer/useOpenFolders';
 import './CommitDetailPanel.css';
 
 interface CommitDetailPanelProps {
@@ -32,7 +35,17 @@ interface CommitDetailPanelProps {
   onClose: () => void;
   /** Opens the interactive rebase planner with this commit as the base. */
   onStartRebase: (oid: string) => void;
+  /** Height in px the panel was dragged to; null = the CSS default for the open tab. The screen
+   * keeps it, so that the panel does not change size from one commit to the next. */
+  height: number | null;
+  onHeightChange: (height: number | null) => void;
+  /** Where the commit and the diff of its files are read: the repository, unless the commit is known from elsewhere,
+   *  as a commit of a pull request on GitHub is. Such a commit may not be in the repository, so the panel offers no
+   *  action on the repository for it, and tells no signature. */
+  reader?: CommitDetailReader;
 }
+
+const repositoryReader: CommitDetailReader = { detail: getCommitDetail, diff: getCommitFileDiff };
 
 const TOTAL_UNITS = 5;
 
@@ -49,8 +62,16 @@ function ChangeDistribution({ additions, deletions }: { additions: number; delet
   );
 }
 
-export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailPanelProps) {
+export function CommitDetailPanel({
+  oid,
+  onClose,
+  onStartRebase,
+  height,
+  onHeightChange,
+  reader = repositoryReader,
+}: CommitDetailPanelProps) {
   const { revertCommit, cherryPick, busy } = useRepository();
+  const inRepository = reader === repositoryReader;
   const [diffRetry, setDiffRetry] = useState(0);
   const [retry, setRetry] = useState(0);
   const [detail, setDetail] = useState<CommitDetail | null>(null);
@@ -61,19 +82,20 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
   const [fileFilter, setFileFilter] = useState('');
   const [splitView, setSplitView] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  // Draggable panel height; null = the CSS default for the active tab.
-  const [height, setHeight] = useState<number | null>(null);
   const [fileDiff, setFileDiff] = useState<{
     path: string;
     diff: FileDiffContent | null;
   } | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
 
   // Load commit metadata once per mount (parent remounts us via key={oid}).
   useEffect(() => {
     let cancelled = false;
-    getCommitDetail(oid)
+    reader
+      .detail(oid)
       .then((result) => {
         if (!cancelled) setDetail(result);
+        if (!inRepository) return;
         verifyCommitSig(result.oid).then((sig) => {
           if (!cancelled) setSignature(sig);
         }).catch(() => {});
@@ -84,13 +106,14 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
     return () => {
       cancelled = true;
     };
-  }, [oid, retry, setLoadFailed]);
+  }, [oid, retry, setLoadFailed, reader, inRepository]);
 
   // Load the selected file's diff.
   useEffect(() => {
     if (!selectedFile) return;
     let cancelled = false;
-    getCommitFileDiff(oid, selectedFile.path)
+    reader
+      .diff(oid, selectedFile.path, selectedFile.previousPath)
       .then((diff) => {
         if (!cancelled) setFileDiff({ path: selectedFile.path, diff });
       })
@@ -100,30 +123,76 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
     return () => {
       cancelled = true;
     };
-  }, [oid, selectedFile, diffRetry]);
+  }, [oid, selectedFile, diffRetry, reader]);
 
-  // ↑/↓ moves between changed files while the Changes tab is open.
+  const filter = fileFilter.trim().toLowerCase();
+  /** The commit's files, as the Editor's file tree lists them. */
+  const changedTree = useMemo(
+    () =>
+      detail
+        ? {
+            entries: detail.files.map((file) => file.path),
+            changed: detail.files.map((file) => ({
+              path: file.path,
+              status: file.status,
+              additions: file.additions,
+              deletions: file.deletions,
+            })),
+            unpushedPaths: [],
+          }
+        : null,
+    [detail],
+  );
+  const fileByPath = useMemo(
+    () => new Map((detail?.files ?? []).map((file): [string, CommitFileEntry] => [file.path, file])),
+    [detail],
+  );
+  // Every folder stands open until it is closed; a filter opens them all again.
+  const { expanded: expandedFolders, toggle: toggleFolder } = useOpenFolders(changedTree?.entries, filter);
+  /** The files the tree lists, in its order: what the arrow keys and the arrows step through. */
+  const listedPaths = useMemo(
+    () =>
+      flattenVisibleTree(
+        buildTree((changedTree?.entries ?? []).filter((path) => path.toLowerCase().includes(filter))),
+        expandedFolders,
+      ).flatMap(({ node }) => (node.kind === 'file' ? [node.path] : [])),
+    [changedTree, filter, expandedFolders],
+  );
+
+  /** To the file `step` places away in the tree's list, around at its ends. */
+  const stepFile = (step: number) => {
+    if (!selectedFile || listedPaths.length === 0) return;
+    const index = listedPaths.indexOf(selectedFile.path);
+    const next =
+      index < 0
+        ? step > 0
+          ? 0
+          : listedPaths.length - 1
+        : (index + step + listedPaths.length) % listedPaths.length;
+    setSelectedFile(fileByPath.get(listedPaths[next]) ?? null);
+  };
+
+  // ↑/↓ moves between the files the tree lists, in its order, while the Changes tab is open.
   useEffect(() => {
-    if (tab !== 'changes' || !detail) return;
+    if (tab !== 'changes') return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       event.preventDefault();
       setSelectedFile((current) => {
-        const files = detail.files;
-        if (files.length === 0) return current;
-        const index = current ? files.findIndex((file) => file.path === current.path) : -1;
+        if (listedPaths.length === 0) return current;
+        const index = current ? listedPaths.indexOf(current.path) : -1;
         const next =
           event.key === 'ArrowDown'
-            ? Math.min(files.length - 1, index + 1)
+            ? Math.min(listedPaths.length - 1, index + 1)
             : Math.max(0, index - 1);
-        return files[next] ?? current;
+        return fileByPath.get(listedPaths[next]) ?? current;
       });
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [tab, detail]);
+  }, [tab, listedPaths, fileByPath]);
 
   const totals = detail
     ? detail.files.reduce(
@@ -134,25 +203,17 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
 
   const avatarMap = useCommitAvatars();
 
-  const visibleFiles = useMemo(() => {
-    if (!detail) return [];
-    const q = fileFilter.trim().toLowerCase();
-    if (!q) return detail.files;
-    return detail.files.filter((file) => file.path.toLowerCase().includes(q));
-  }, [detail, fileFilter]);
-
   const hunks = useMemo(() => {
     if (!fileDiff?.diff || fileDiff.path !== selectedFile?.path) return [];
     if (fileDiff.diff.binary || fileDiff.diff.tooLarge) return [];
     return buildHunks(fileDiff.diff.original ?? '', fileDiff.diff.modified ?? '');
   }, [fileDiff, selectedFile]);
 
-  const selectedFileIndex = detail && selectedFile
-    ? detail.files.findIndex((file) => file.path === selectedFile.path) + 1
-    : 0;
+  const selectedFileIndex = selectedFile ? listedPaths.indexOf(selectedFile.path) + 1 : 0;
 
   return (
     <aside
+      ref={panelRef}
       className={`commit-detail${tab === 'changes' ? ' commit-detail--tall' : ''}`}
       style={height ? { height } : undefined}
       aria-label="Commit details"
@@ -160,11 +221,15 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
       <ResizeHandle
         orientation="h"
         label="Resize commit details"
-        onDelta={(_dx, dy) =>
-          setHeight((h) =>
-            Math.min(760, Math.max(180, (h ?? (tab === 'changes' ? 460 : 280)) - dy)),
-          )
-        }
+        onDelta={(_dx, dy) => {
+          // From the height the panel has, not the height asked for: held back by the list, it
+          // still follows the pointer back down. Measured exactly, so that pointer moves of a
+          // fraction of a pixel (a scaled display) do not add up.
+          const now =
+            panelRef.current?.getBoundingClientRect().height ?? height ?? (tab === 'changes' ? 460 : 280);
+          onHeightChange(Math.min(760, Math.max(180, now - dy)));
+        }}
+        onReset={() => onHeightChange(null)}
       />
       <nav className="commit-detail__tabs">
         <button
@@ -186,50 +251,54 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
         </button>
 
         <div className="commit-detail__actions">
-          <button
-            type="button"
-            title="Cherry-pick this commit onto the current branch"
-            onClick={() => void cherryPick(oid)}
-            disabled={busy}
-          >
-            <CircleX size={13} strokeWidth={1.5} />
-            Cherry-pick
-          </button>
-          <button
-            type="button"
-            title="Revert this commit"
-            onClick={() => void revertCommit(oid)}
-            disabled={busy}
-          >
-            <Undo2 size={13} strokeWidth={1.5} />
-            Revert
-          </button>
-          <div className="commit-detail__more">
-            <button
-              type="button"
-              aria-label="More actions"
-              title="More actions"
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              <MoreHorizontal size={15} strokeWidth={1.5} />
-            </button>
-            {menuOpen && (
-              <div className="commit-detail__menu" role="menu">
+          {inRepository && (
+            <>
+              <button
+                type="button"
+                title="Cherry-pick this commit onto the current branch"
+                onClick={() => void cherryPick(oid)}
+                disabled={busy}
+              >
+                <CircleX size={13} strokeWidth={1.5} />
+                Cherry-pick
+              </button>
+              <button
+                type="button"
+                title="Revert this commit"
+                onClick={() => void revertCommit(oid)}
+                disabled={busy}
+              >
+                <Undo2 size={13} strokeWidth={1.5} />
+                Revert
+              </button>
+              <div className="commit-detail__more">
                 <button
                   type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onStartRebase(oid);
-                  }}
-                  disabled={busy}
+                  aria-label="More actions"
+                  title="More actions"
+                  onClick={() => setMenuOpen((open) => !open)}
                 >
-                  <ListTree size={13} strokeWidth={1.5} />
-                  Rebase from here…
+                  <MoreHorizontal size={15} strokeWidth={1.5} />
                 </button>
+                {menuOpen && (
+                  <div className="commit-detail__menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onStartRebase(oid);
+                      }}
+                      disabled={busy}
+                    >
+                      <ListTree size={13} strokeWidth={1.5} />
+                      Rebase from here…
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          )}
           <button
             type="button"
             className="commit-detail__close"
@@ -284,7 +353,7 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
                   <AuthorAvatar row={detail} avatarMap={avatarMap} className="commit-detail__avatar" size={48} />
                   <strong>{detail.authorName}</strong>
                   <span className="commit-detail__time">
-                    {relativeTime(detail.timeSeconds)} ago
+                    {relativeTime(detail.timeSeconds)}
                   </span>
                 </div>
               </>
@@ -394,33 +463,15 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
                   aria-label="Filter changed files"
                 />
               </div>
-              <div className="commit-detail__filenav-list">
-                {visibleFiles.map((file) => {
-                  const selected = selectedFile?.path === file.path;
-                  return (
-                    <button
-                      key={file.path}
-                      type="button"
-                      className={`commit-detail__filenav-item${selected ? ' commit-detail__filenav-item--selected' : ''}`}
-                      onClick={() => setSelectedFile(file)}
-                      title={file.path}
-                    >
-                      <FileCode2 size={14} strokeWidth={1.25} />
-                      <span className="commit-detail__filenav-info">
-                        <span className="commit-detail__filenav-name">{file.name}</span>
-                        <span className="commit-detail__filenav-meta">
-                          <span className="commit-detail__filenav-dir">{file.directory}/</span>
-                          <span className="commit-detail__filenav-add">+{file.additions}</span>
-                          <span className="commit-detail__filenav-del">−{file.deletions}</span>
-                        </span>
-                      </span>
-                      <span className={`commit-detail__letter commit-detail__letter--${file.status === 'A' ? 'added' : file.status === 'D' ? 'deleted' : 'modified'}`}>
-                        {file.status}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <FileTree
+                tree={changedTree}
+                selectedPath={selectedFile?.path ?? null}
+                onSelect={(path) => setSelectedFile(fileByPath.get(path) ?? null)}
+                filter={filter}
+                expanded={expandedFolders}
+                onToggleFolder={toggleFolder}
+                emptyMessage="No files changed in this commit"
+              />
               <div className="commit-detail__filenav-hint">
                 <span className="commit-detail__hint-keys">↑ ↓</span>
                 <span>Navigate changed files</span>
@@ -436,28 +487,22 @@ export function CommitDetailPanel({ oid, onClose, onStartRebase }: CommitDetailP
                     <span className="commit-detail__add">+{selectedFile.additions}</span>
                     <span className="commit-detail__del">−{selectedFile.deletions}</span>
                     <div className="commit-detail__diffbar-actions">
-                      <span>
-                        {selectedFileIndex} of {detail?.files.length ?? 0} files
-                      </span>
+                      {selectedFileIndex > 0 && (
+                        <span>
+                          {selectedFileIndex} of {listedPaths.length} files
+                        </span>
+                      )}
                       <button
                         type="button"
                         aria-label="Previous file"
-                        onClick={() => {
-                          if (!detail || detail.files.length === 0) return;
-                          const index = detail.files.findIndex((f) => f.path === selectedFile.path);
-                          setSelectedFile(detail.files[(index - 1 + detail.files.length) % detail.files.length]);
-                        }}
+                        onClick={() => stepFile(-1)}
                       >
                         <ChevronUp size={12} strokeWidth={1.5} />
                       </button>
                       <button
                         type="button"
                         aria-label="Next file"
-                        onClick={() => {
-                          if (!detail || detail.files.length === 0) return;
-                          const index = detail.files.findIndex((f) => f.path === selectedFile.path);
-                          setSelectedFile(detail.files[(index + 1) % detail.files.length]);
-                        }}
+                        onClick={() => stepFile(1)}
                       >
                         <ChevronDown size={12} strokeWidth={1.5} />
                       </button>

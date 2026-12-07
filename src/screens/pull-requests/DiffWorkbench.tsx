@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DiffEditor } from '../../editor/ThemedEditors';
-import { Clock, FileClock, GitCompare } from 'lucide-react';
+import { Clock, FileClock, GitCompare, Search, X } from 'lucide-react';
 import type { editor as MonacoEditorNS } from 'monaco-editor';
 import type { Monaco } from '@monaco-editor/react';
 import { relativeTime } from '../../lib/relativeTime';
 import { getFileBlame } from '../../lib/tauriClient';
 import { ResizeHandle } from '../../app/ResizeHandle';
-import type { BlameLine } from '../../types/repository';
+import type { BlameLine, FileTree as FileTreeData } from '../../types/repository';
 import '../../editor/monacoSetup';
 import { FileHistoryPanel } from '../explorer/FileHistoryPanel';
 import { ComparePanel } from '../explorer/ComparePanel';
+import { FileTree } from '../explorer/FileTree';
+import { useOpenFolders } from '../explorer/useOpenFolders';
 import './PrDiffDialog.css';
 
 export interface DiffWorkbenchFile {
@@ -28,9 +30,9 @@ export type DiffWorkbenchContent =
   | { kind: 'ready'; original: string; modified: string; language: string };
 
 /**
- * Changed-file list (left) + compare editor (right) with Split/Unified and
- * History / Compare / Blame toggles, exactly like the Explorer editor's
- * toggles. Used by the PR "View full diff" dialog and inline by Compare branch.
+ * Changed files (left), listed as the Editor lists files, and the compare editor of the chosen file (right) with
+ * Split/Unified and History / Compare / Blame toggles, exactly like the Explorer editor's toggles. Used by the PR
+ * "View full diff" dialog, by the compare view of two branches, and inline by Compare branch.
  */
 export function DiffWorkbench({
   files,
@@ -57,6 +59,7 @@ export function DiffWorkbench({
   const [filesWidth, setFilesWidth] = useState(300);
   const [historyHeight, setHistoryHeight] = useState(220);
   const [compareHeight, setCompareHeight] = useState(300);
+  const [filter, setFilter] = useState('');
   // Toggles — all start off so the view opens on the current code diff.
   const [historyOn, setHistoryOn] = useState(false);
   const [compareOn, setCompareOn] = useState(false);
@@ -73,6 +76,22 @@ export function DiffWorkbench({
 
   const active = files.find((file) => file.path === activePath);
   const ready = content?.kind === 'ready' ? content : null;
+  /** The files, as the Editor's file tree lists them: each with its status where it is known, and its lines. */
+  const tree = useMemo<FileTreeData>(
+    () => ({
+      entries: files.map((file) => file.path),
+      changed: files.map((file) => ({
+        path: file.path,
+        status: file.status,
+        additions: file.additions,
+        deletions: file.deletions,
+      })),
+      unpushedPaths: [],
+    }),
+    [files],
+  );
+  const query = filter.trim().toLowerCase();
+  const { expanded, toggle } = useOpenFolders(tree.entries, query);
 
   // Reset per-file data when switching files.
   useEffect(() => {
@@ -216,44 +235,49 @@ export function DiffWorkbench({
     <>
       <div className="pr-diff-dialog__body">
         <aside className="pr-diff-dialog__files" style={{ width: filesWidth }} aria-label="Changed files">
-          {filesLabel ?? (
-            <p className="pr-diff-dialog__files-label">
-              {files.length} changed file{files.length === 1 ? '' : 's'}
-            </p>
-          )}
-          {files.length > 0 && (
-            <ul className="pr-diff-dialog__file-list">
-              {files.map((file) => {
-                const isActive = file.path === activePath;
-                return (
-                  <li key={file.path}>
-                    <button
-                      type="button"
-                      className={`pr-diff-dialog__file${isActive ? ' pr-diff-dialog__file--active' : ''}`}
-                      aria-current={isActive ? 'true' : undefined}
-                      onClick={() => onSelect(file.path)}
-                      title={file.path}
-                    >
-                      <span className="pr-diff-dialog__file-path">
-                        {file.status && (
-                          <span className={`push__file-status push__file-status--${file.status}`}>{file.status}</span>
-                        )}
-                        {file.path}
-                      </span>
-                      <span className="pr-diff-dialog__file-stat">
-                        <span className="pr-diff--added">+{file.additions}</span>{' '}
-                        <span className="pr-diff--removed">−{file.deletions}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {files.length === 0 && (
-            <p className="pr-diff-dialog__files-label">No changed files.</p>
-          )}
-          {filesFooter}
+          <div className="pr-diff-dialog__filter">
+            <Search size={12} className="pr-diff-dialog__filter-icon" />
+            <input
+              placeholder="Filter files…"
+              aria-label="Filter files"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              // Escape leaves the filter first, as in the Editor; the dialog itself closes on the next one.
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && filter) {
+                  event.stopPropagation();
+                  setFilter('');
+                }
+              }}
+            />
+            {filter && (
+              <button
+                type="button"
+                className="pr-diff-dialog__filter-clear"
+                aria-label="Clear filter"
+                onClick={() => setFilter('')}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+          <div className="pr-diff-dialog__files-scroll">
+            {filesLabel ?? (
+              <p className="pr-diff-dialog__files-label">
+                {files.length} changed file{files.length === 1 ? '' : 's'}
+              </p>
+            )}
+            <FileTree
+              tree={tree}
+              selectedPath={activePath}
+              onSelect={onSelect}
+              filter={query}
+              expanded={expanded}
+              onToggleFolder={toggle}
+              emptyMessage="No changed files."
+            />
+            {filesFooter}
+          </div>
         </aside>
 
         <ResizeHandle

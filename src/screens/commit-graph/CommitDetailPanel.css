@@ -1,8 +1,10 @@
-/* Selected commit details — sits below the history table (design node 1:954). */
+/* Selected commit details — docks below the history list (design node 1:954): the list keeps its
+   rows above, the details take the bottom of the screen, and never all of it. */
 .commit-detail {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
+  /* Yields to the list above once that is down to what it keeps (the list's own min-height). */
+  flex-shrink: 1;
   height: 280px;
   min-height: 0;
   background: var(--bg-sidebar);
@@ -11,8 +13,7 @@
 
 /* The Changes tab needs room for the file list + diff viewer (design: 596px). */
 .commit-detail--tall {
-  height: 65%;
-  min-height: 440px;
+  height: max(65%, 440px);
 }
 
 /* ---- Tabs ---- */
@@ -446,7 +447,7 @@
   align-items: stretch;
 }
 
-/* ---- File navigation column ---- */
+/* ---- File navigation column: the Editor's file tree, under a head and a filter like its own ---- */
 .commit-detail__filenav {
   width: 300px;
   flex-shrink: 0;
@@ -460,26 +461,36 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 42px;
-  padding: 0 16px;
-  font-size: var(--fs-xs);
+  height: 34px;
+  padding: 0 12px 0 14px;
+  flex-shrink: 0;
+  font-size: var(--fs-2xs);
   font-weight: 600;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 .commit-detail__filenav-filter {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 28px;
-  margin: 0 16px;
-  padding: 0 9px;
-  background: var(--bg-statusbar);
+  gap: 6px;
+  height: 26px;
+  margin: 8px 12px 6px;
+  padding: 0 6px 0 8px;
+  background: var(--bg-sidebar);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  transition: border-color var(--transition-fast);
   color: var(--text-muted);
+}
+
+.commit-detail__filenav-filter:hover {
+  border-color: var(--border-strong);
+}
+
+.commit-detail__filenav-filter:focus-within {
+  border-color: var(--accent);
 }
 
 .commit-detail__filenav-filter input {
@@ -488,7 +499,7 @@
   background: none;
   border: none;
   outline: none;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-md);
   color: var(--text-primary);
 }
 
@@ -496,94 +507,16 @@
   color: var(--text-muted);
 }
 
-.commit-detail__filenav-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.commit-detail__filenav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 62px;
-  padding: 0 16px;
-  color: var(--text-secondary);
-  border-bottom: 1px solid var(--border);
-}
-
-.commit-detail__filenav-item:hover {
-  background: var(--bg-panel);
-}
-
-.commit-detail__filenav-item--selected,
-.commit-detail__filenav-item--selected:hover {
-  background: var(--accent-tint-1);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.commit-detail__filenav-item > svg {
-  flex-shrink: 0;
-}
-
-.commit-detail__filenav-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.commit-detail__filenav-name {
-  font-family: var(--font-mono);
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-}
-
-.commit-detail__filenav-item--selected .commit-detail__filenav-name {
-  color: var(--text-primary);
-}
-
-.commit-detail__filenav-meta {
-  display: flex;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-}
-
-.commit-detail__filenav-dir {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-muted);
-  text-align: left;
-}
-
-.commit-detail__filenav-add {
-  color: var(--green);
-}
-
-.commit-detail__filenav-del {
-  color: var(--red);
+.commit-detail__filenav .file-tree {
+  padding-bottom: 8px;
 }
 
 .commit-detail__filenav-hint {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 16px;
-  border-top: 1px solid var(--border);
+  padding: 2px 14px 8px;
+  flex-shrink: 0;
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }

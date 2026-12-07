@@ -3,17 +3,13 @@ import { useEffect, useState } from 'react';
 import { useRequestGate } from '../../hooks/useRequestGate';
 import { ChatAwareDiffEditor } from '../../lib/ChatAwareDiffEditor';
 import { getCommitDetail, getCommitFileDiff } from '../../lib/tauriClient';
-import type { CommitDetail, CommitFileEntry, FileDiffContent } from '../../types/repository';
+import type { CommitDetail, CommitDetailReader, CommitFileEntry, FileDiffContent } from '../../types/repository';
+import '../../editor/monacoSetup';
 import { CommitAccordionButton } from './CommitAccordionButton';
 import '../push-commits/PushCommitsScreen.css';
 import './InlineCommitDetails.css';
 
 type LoadResult<T> = { data: T } | { error: string };
-
-export interface CommitDetailReader {
-  detail: typeof getCommitDetail;
-  diff: typeof getCommitFileDiff;
-}
 
 const repositoryReader: CommitDetailReader = { detail: getCommitDetail, diff: getCommitFileDiff };
 

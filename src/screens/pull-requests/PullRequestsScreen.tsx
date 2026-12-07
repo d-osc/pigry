@@ -37,6 +37,7 @@ import { PrCommits } from './PrCommits';
 import { PrFiles } from './PrFiles';
 import { PrSummary } from './PrSummary';
 import { useRepository } from '../../hooks/useRepository';
+import { useCommitDetails } from '../commit-preview/CommitDetailsHost';
 import './PullRequestsScreen.css';
 
 type ReviewTone = 'orange' | 'green' | 'red';
@@ -105,6 +106,12 @@ export function PullRequestsScreen() {
   const [tab, setTab] = useState<'open' | 'closed'>('open');
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const details = useCommitDetails();
+  const closeDetails = details.close;
+  // The details of a commit are those of the pull request on show: they go with it.
+  useEffect(() => {
+    closeDetails();
+  }, [selected, closeDetails]);
 
   // Filters
   const [query, setQuery] = useState('');

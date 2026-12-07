@@ -2,6 +2,7 @@
  * Helpers for mapping gh CLI data into the screens' display models,
  * shared by the Pull requests / Issues / Releases screens.
  */
+import type { CommitDetailReader, GhPrCommit } from '../types/repository';
 
 /** "46 min ago" (long) or "46m" (short) from an RFC3339 timestamp. */
 export function relativeTime(iso: string, short = false): string {
@@ -71,6 +72,12 @@ export interface PrDiffFile {
   language: string;
   additions: number;
   deletions: number;
+  /** What became of the file, as its diff says; not told when the diff has no such line. */
+  status?: 'M' | 'A' | 'D' | 'R';
+  /** The path a renamed file had before the change. */
+  previousPath?: string;
+  /** Git shows no lines of it, only that it differs. */
+  binary?: boolean;
 }
 
 const EXT_LANGUAGE: Record<string, string> = {
@@ -108,6 +115,9 @@ interface ParsedFile {
   modifiedLines: string[];
   additions: number;
   deletions: number;
+  status?: PrDiffFile['status'];
+  previousPath?: string;
+  binary?: boolean;
 }
 
 /**
@@ -134,10 +144,36 @@ export function parseUnifiedByFile(diff: string): PrDiffFile[] {
     }
     if (!current) continue;
     if (raw.startsWith('@@ ')) {
+      // A file whose diff has no line saying what became of it (GitHub gives the hunks of a file alone) is told
+      // by its first hunk: nothing before it is a file added, nothing after it a file deleted.
+      if (!inHunk && current.status === undefined) {
+        const range = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))?(?: @@.*)?$/.exec(raw);
+        if (range) {
+          if (range[1] === '0') current.status = 'A';
+          else if (range[2] === '0') current.status = 'D';
+        }
+      }
       inHunk = true;
       continue;
     }
-    if (!inHunk) continue;
+    if (!inHunk) {
+      // The lines before the first hunk say what became of the file.
+      if (raw.startsWith('rename from ')) {
+        current.status = 'R';
+        current.previousPath = raw.slice('rename from '.length);
+      } else if (raw.startsWith('new file mode ')) {
+        current.status = 'A';
+      } else if (raw.startsWith('deleted file mode ')) {
+        current.status = 'D';
+      } else if (raw === '--- /dev/null') {
+        current.status ??= 'A';
+      } else if (raw === '+++ /dev/null') {
+        current.status ??= 'D';
+      } else if (raw.startsWith('Binary files ') || raw.startsWith('GIT binary patch')) {
+        current.binary = true;
+      }
+      continue;
+    }
     if (raw.startsWith('+')) {
       current.additions += 1;
       current.modifiedLines.push(raw.slice(1));
@@ -162,5 +198,73 @@ export function parseUnifiedByFile(diff: string): PrDiffFile[] {
       language: languageForPath(file.path),
       additions: file.additions,
       deletions: file.deletions,
+      ...(file.status ? { status: file.status } : {}),
+      ...(file.previousPath ? { previousPath: file.previousPath } : {}),
+      ...(file.binary ? { binary: true } : {}),
     }));
+}
+
+/**
+ * The commits of a pull request as the details panel of a commit reads the commits of a repository: from what
+ * GitHub has of them — the message and the author of the list, and the patch of a commit, fetched once.
+ */
+export function prCommitReader(
+  commits: readonly GhPrCommit[],
+  patchOf: (oid: string) => Promise<string>,
+): CommitDetailReader {
+  const patches = new Map<string, Promise<PrDiffFile[]>>();
+  const filesOf = (oid: string) => {
+    let files = patches.get(oid);
+    if (!files) {
+      files = patchOf(oid).then(parseUnifiedByFile, (error: unknown) => {
+        patches.delete(oid); // a failed fetch is not kept: "Try again" asks GitHub again
+        throw error;
+      });
+      patches.set(oid, files);
+    }
+    return files;
+  };
+  return {
+    async detail(oid) {
+      const commit = commits.find((entry) => entry.oid === oid);
+      const files = await filesOf(oid);
+      const date = commit?.date ? Date.parse(commit.date) : Number.NaN;
+      const summary = commit?.message ?? '';
+      const author = commit?.authorName || commit?.authorLogin || 'Unknown author';
+      return {
+        oid,
+        shortOid: oid.slice(0, 7),
+        summary,
+        message: commit?.body ? `${summary}\n\n${commit.body}` : summary,
+        authorName: author,
+        authorInitials: initialsOf(author),
+        timeSeconds: Math.floor((Number.isFinite(date) ? date : Date.now()) / 1000),
+        isMerge: false,
+        parents: [],
+        files: files.map((file) => {
+          const slash = file.path.lastIndexOf('/');
+          return {
+            path: file.path,
+            previousPath: file.previousPath,
+            name: file.path.slice(slash + 1),
+            directory: slash < 0 ? '' : file.path.slice(0, slash),
+            status: file.status ?? 'M',
+            additions: file.additions,
+            deletions: file.deletions,
+          };
+        }),
+      };
+    },
+    async diff(oid, path) {
+      const file = (await filesOf(oid)).find((entry) => entry.path === path);
+      if (!file) throw new Error(`${path} is not changed by commit ${oid.slice(0, 7)}`);
+      return {
+        original: file.original,
+        modified: file.modified,
+        binary: file.binary ?? false,
+        tooLarge: false,
+        language: file.language,
+      };
+    },
+  };
 }
