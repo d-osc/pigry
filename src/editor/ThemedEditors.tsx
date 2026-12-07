@@ -1,6 +1,6 @@
 import { Component, useEffectEvent, useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { Editor as MonacoEditor, DiffEditor as MonacoDiffEditor } from '@monaco-editor/react';
-import type { DiffOnMount, MonacoDiffEditor as DiffInstance } from '@monaco-editor/react';
+import type { BeforeMount, DiffOnMount, MonacoDiffEditor as DiffInstance } from '@monaco-editor/react';
 import { currentResolvedTheme, THEME_CHANGED_EVENT } from '../lib/theme';
 import './monacoSetup';
 
@@ -58,9 +58,16 @@ export function DiffEditor(props: Omit<ComponentProps<typeof MonacoDiffEditor>, 
     editorRef.current = null;
   });
   useLayoutEffect(() => () => detachModels(), []);
+  // The library reports the editor it created in `onMount`, one commit later; one closed within that commit (a
+  // screen left as its diff arrives) would be gone before the models are detached here. It calls `beforeMount`
+  // right after creating the editor, when that is the last one Monaco lists.
+  const beforeMount: BeforeMount = (monaco) => {
+    editorRef.current = (monaco.editor.getDiffEditors().at(-1) as DiffInstance | undefined) ?? null;
+    props.beforeMount?.(monaco);
+  };
   const onMount: DiffOnMount = (editor, monaco) => {
     editorRef.current = editor;
     props.onMount?.(editor, monaco);
   };
-  return <DisposedGuard><MonacoDiffEditor {...props} theme={theme} onMount={onMount} /></DisposedGuard>;
+  return <DisposedGuard><MonacoDiffEditor {...props} theme={theme} beforeMount={beforeMount} onMount={onMount} /></DisposedGuard>;
 }

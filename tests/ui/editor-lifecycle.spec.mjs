@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { installBackend, openFixture, repository, stripTabs } from './backend.mjs';
+import { installBackend, openFixture, repository, showApp, stripTabs } from './backend.mjs';
 
 test('repeated editor teardown releases detached workspace DOM', async ({ page }) => {
   test.setTimeout(90_000);
@@ -33,5 +33,27 @@ test('repeated editor teardown releases detached workspace DOM', async ({ page }
   await cdp.send('HeapProfiler.collectGarbage');
   const after = await cdp.send('Memory.getDOMCounters');
   expect(after.nodes - baseline.nodes).toBeLessThan(2000);
+  expect(errors).toEqual([]);
+});
+
+test('a diff view closed in the moment it was created detaches its models', async ({ page }) => {
+  await installBackend(page);
+  await openFixture(page);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await showApp(page, 'Github');
+  // The Github opens on Working changes and shows the diff of its first file as soon as it arrives. Leave the
+  // screen in the very moment that diff editor is created, before the wrapper of Monaco reports it mounted.
+  await page.evaluate(() => {
+    const leave = () => {
+      const item = [...document.querySelectorAll('.nav-item')].find((element) => element.textContent.includes('Pull requests'));
+      if (item && document.querySelector('.monaco-diff-editor')) item.click();
+    };
+    leave();
+    new MutationObserver(leave).observe(document.documentElement, { childList: true, subtree: true });
+  });
+  await expect(page.getByRole('tab', { name: /Pull requests – Github$/ })).toBeVisible();
+  await expect(page.locator('.monaco-diff-editor')).toHaveCount(0);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(errors).toEqual([]);
 });
