@@ -278,6 +278,14 @@
   min-height: 0;
 }
 
+/* The detail has a header of its own above the list of the tab on show, under the toolbar of the screen. With
+   the details of one of its commits docked under the screen, it keeps room for the heading of that list and a
+   row below it — short of that only in a window too low to leave the details their least 220px (the lesser
+   share every screen keeps is in CommitDetailsHost.css). */
+.commit-details-host__screen--details:has(.pr-detail) {
+  min-height: min(420px, calc(100% - 220px));
+}
+
 .pr-detail__meta {
   display: flex;
   align-items: center;
