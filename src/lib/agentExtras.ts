@@ -331,6 +331,9 @@ const API_TOOL_NAMES = ['api_list', 'api_read', 'api_write', 'api_edit', 'api_en
 /** The Notes tools (src/extensions/notes/notesTools.ts). */
 const NOTES_TOOL_NAMES = ['notes_list', 'notes_read', 'notes_search', 'notes_write', 'notes_edit', 'notes_open'];
 
+/** The Novel Maker tools (src/extensions/novel/novelTools.ts). */
+const NOVEL_TOOL_NAMES = ['novel_list', 'novel_read', 'novel_search', 'novel_write', 'novel_edit', 'novel_export', 'novel_open'];
+
 /** The Video Editor tools (src/extensions/videoeditor/videoTools.ts). */
 const VIDEO_TOOL_NAMES = ['video_list', 'video_read', 'video_write', 'video_edit', 'video_preview', 'video_export', 'video_open'];
 const MOVIE_TOOL_NAMES = ['movie_list', 'movie_read', 'movie_create', 'movie_edit', 'movie_save', 'movie_open', 'movie_media', 'movie_prompt', 'movie_review', 'movie_timeline'];
@@ -430,6 +433,14 @@ const WORKSPACE_AGENT_SPECS: Record<WorkspaceNavId, Omit<BuiltinSpec, 'name' | '
     emoji: '💡',
     tools: [...NOTES_TOOL_NAMES, 'read_file', 'list_files', 'read_image', 'agent_lookup', 'agent_contacts'],
     skills: ['notes-editor', 'notes-organizing'],
+  },
+  novel: {
+    username: 'novel',
+    role: 'Novel writing assistant',
+    description: 'Writes and edits novels in the Novel Maker menu — plans a story from its premise, characters and chapter outline, drafts and continues chapters in the novel\'s own language and voice, rewrites single passages, keeps names and facts consistent across chapters, and imports saved stories from .txt, .md and .epub files.',
+    emoji: '🖋️',
+    tools: [...NOVEL_TOOL_NAMES, 'read_file', 'list_files', 'web_search', 'agent_lookup', 'agent_contacts'],
+    skills: ['novel-editor', 'novel-craft', 'novel-continuity'],
   },
   api: {
     username: 'api',
@@ -822,6 +833,15 @@ const WORKSPACE_BASE_AGENT_SPECS: Record<WorkspaceNavId, [WorkspaceBaseAgentSpec
     emoji: '🗂️',
     tools: ['list_files', 'read_file', 'read_image', 'web_search', ...NOTES_TOOL_NAMES],
     skills: ['notes-editor', 'notes-capture-and-lists', 'notes-organizing', 'notes-reminders-and-planning', 'notes-weekly-review'],
+  }],
+  novel: [{
+    username: 'story-editor',
+    name: 'Story Editor',
+    role: 'Developmental editor',
+    description: 'Reads a novel the way a developmental editor does: checks that characters act in character, that names, places, dates and facts agree from one chapter to the next, that the timeline holds and that each scene moves the story and ends with a reason to read on. Reports continuity errors with the chapter and paragraph, flags sagging pace and flat dialogue, and proposes edits without rewriting the author\'s voice.',
+    emoji: '📘',
+    tools: ['list_files', 'read_file', 'web_search', ...NOVEL_TOOL_NAMES],
+    skills: ['novel-editor', 'novel-continuity', 'novel-craft'],
   }],
   api: [{
     username: 'api-tester',

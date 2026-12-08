@@ -23,6 +23,8 @@ import { SLIDES_TOOLS } from '../../extensions/slides/slidesTools';
 import { getOpenDoc, getOpenDocSelection } from '../../extensions/docs/docsStore';
 import { getOpenDeck, getOpenDeckSelection } from '../../extensions/slides/slidesStore';
 import { NOTES_TOOLS } from '../../extensions/notes/notesTools';
+import { NOVEL_TOOLS } from '../../extensions/novel/novelTools';
+import { getOpenNovelChapter, getOpenNovelKey, getOpenNovelView } from '../../extensions/novel/novelStore';
 import { API_TOOLS } from '../../extensions/api/apiTools';
 import { getOpenApi } from '../../extensions/api/apiStore';
 import { getOpenBook, getOpenNote } from '../../extensions/notes/notesStore';
@@ -1363,7 +1365,7 @@ const BROWSER_EXTRAS: ToolSpec[] = [
 
 const RUNTIME_AGENT_TOOLS = [
   ...FILE_TOOLS, ...WORKSPACE_AGENT_TOOLS, READ_IMAGE_TOOL, ...DOC_TOOLS, ...WEB_TOOLS,
-  ...DEVTOOLS_TOOLS, ...E2E_TOOLS, ...BROWSER_EXTRAS, ...DIAGRAM_TOOLS, ...DESIGN_TOOLS, ...DRAWING_TOOLS, ...MODEL_TOOLS, ...GAME_TOOLS, ...MOVIE_TOOLS, ...VIDEO_TOOLS, ...AUDIO_TOOLS, ...SHEET_TOOLS, ...DOCS_TOOLS, ...SLIDES_TOOLS, ...NOTES_TOOLS, ...API_TOOLS, ...BOARD_TOOLS, ...E2E_RUNNER_TOOLS, AGENT_CONTACTS_TOOL, AGENT_LOOKUP_TOOL,
+  ...DEVTOOLS_TOOLS, ...E2E_TOOLS, ...BROWSER_EXTRAS, ...DIAGRAM_TOOLS, ...DESIGN_TOOLS, ...DRAWING_TOOLS, ...MODEL_TOOLS, ...GAME_TOOLS, ...MOVIE_TOOLS, ...VIDEO_TOOLS, ...AUDIO_TOOLS, ...SHEET_TOOLS, ...DOCS_TOOLS, ...SLIDES_TOOLS, ...NOTES_TOOLS, ...NOVEL_TOOLS, ...API_TOOLS, ...BOARD_TOOLS, ...E2E_RUNNER_TOOLS, AGENT_CONTACTS_TOOL, AGENT_LOOKUP_TOOL,
 ];
 
 /** Short label shown as a tool-activity chip in the chat bubble. */
@@ -1824,6 +1826,17 @@ async function buildMessageContext({text, team, target, repositoryPath, activeSe
           'Use notes_list / notes_read / notes_search / notes_write / notes_edit / notes_open — do not hand-edit the JSON with write_file. ' +
           'notes_edit without a name adds to your own "notes" notebook; pass user/notes to change the user\'s notes. Address notes by the ids notes_read shows; prefer archive over trash, and never empty the trash or delete forever unless asked.' +
           (openBook ? `\nThe user currently has the notebook "${openBook}" open${note ? ` and is editing note ${note}` : ''} (read it with notes_read before changing it).` : '');
+      }
+    }
+    {
+      const openNovel = getOpenNovelKey();
+      if (team === 'Novel Maker' || openNovel) {
+        context +=
+          '\n\n[Novel Maker]\n' +
+          'Novels live in .pigry/novels/<agent>/<name>.novel.json (one folder per agent; the user\'s own novels are under user/): a title, an author, a synopsis, genres, a status and ordered chapters whose text is kept as paragraphs. They are written and read in the Novel Maker menu. ' +
+          'Use novel_list / novel_read / novel_search / novel_write / novel_edit / novel_export / novel_open — do not hand-edit the JSON with write_file. ' +
+          'novel_read with include: outline lists the chapters with their ids; include: chapter shows numbered paragraphs, 200 at a time. Write a new chapter with add_chapter, continue one with append, change a passage with replace (exact text). A novel the user wrote is theirs: propose changes and keep their wording and voice unless they asked for a rewrite; write in the novel\'s own language and name new chapters the way its chapters are named (ตอนที่ N or Chapter N).' +
+          (openNovel ? `\nThe user currently has the novel "${openNovel}" open in the Novel Maker menu${getOpenNovelView() === 'read' ? ' in the reader' : ' at the writing desk'}${getOpenNovelChapter() ? `, at ${getOpenNovelChapter()}` : ''} (read it with novel_read before changing it).` : '');
       }
     }
     {

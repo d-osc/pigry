@@ -57,6 +57,7 @@ const PREPARE = {
     await page.waitForTimeout(500);
   },
   notes: async (page) => { await page.evaluate(() => window.__help.run('notes_open', { name: 'user/notes' })); await quiet(page.getByTestId('note-card').first().waitFor({ timeout: 4000 })); await page.waitForTimeout(600); await quiet(page.getByTestId('note-card').filter({ hasText: 'Groceries' }).hover({ timeout: 2500 })); await page.waitForTimeout(300); },
+  novel: async (page) => { await page.evaluate(() => window.__help.run('novel_open', { name: 'harbour-lights', chapter: '2', view: 'write' })); await quiet(page.getByTestId('novel-writer').waitFor({ timeout: 4000 })); await page.waitForTimeout(700); },
   slides: async (page) => { await page.evaluate(() => window.__help.run('slides_open', { name: 'launch-pitch', slide: '7' })); await quiet(page.getByTestId('slide-canvas').waitFor({ timeout: 4000 })); await page.waitForTimeout(700); await quiet(page.getByTestId('slide-canvas').click({ position: { x: 300, y: 260 }, timeout: 2500 })); await click(page, page.getByRole('button', { name: 'Animate' })); await page.waitForTimeout(500); },
   audioeditor: async (page) => { await page.evaluate(() => window.__help.run('audio_open', { name: 'podcast-episode' })); await quiet(page.locator('[data-testid="timeline"] canvas').first().waitFor({ timeout: 4000 })); await page.waitForTimeout(1500); await quiet(page.locator('.au-lane').first().click({ position: { x: 330, y: 40 }, timeout: 2500 })); await page.waitForTimeout(500); },
   gameengine: async (page) => { await page.evaluate(() => window.__help.run('game_open', { name: 'playground' })); await quiet(page.locator('canvas[aria-label="Scene viewport"]').waitFor({ timeout: 4000 })); await page.waitForTimeout(1200); await click(page, page.getByRole('treeitem', { name: 'Node Player' }).locator('.gm-row-node')); await page.waitForTimeout(600); },
@@ -209,7 +210,8 @@ test('capture one screenshot per workspace menu', async ({ page }) => {
     const { SLIDES_TOOLS } = await import('/src/extensions/slides/slidesTools.ts');
     const { NOTES_TOOLS } = await import('/src/extensions/notes/notesTools.ts');
     const { API_TOOLS } = await import('/src/extensions/api/apiTools.ts');
-    const all = [...BOARD_TOOLS, ...DESIGN_TOOLS, ...DIAGRAM_TOOLS, ...DRAWING_TOOLS, ...MODEL_TOOLS, ...GAME_TOOLS, ...VIDEO_TOOLS, ...AUDIO_TOOLS, ...SHEET_TOOLS, ...DOCS_TOOLS, ...SLIDES_TOOLS, ...NOTES_TOOLS, ...API_TOOLS];
+    const { NOVEL_TOOLS } = await import('/src/extensions/novel/novelTools.ts');
+    const all = [...BOARD_TOOLS, ...DESIGN_TOOLS, ...DIAGRAM_TOOLS, ...DRAWING_TOOLS, ...MODEL_TOOLS, ...GAME_TOOLS, ...VIDEO_TOOLS, ...AUDIO_TOOLS, ...SHEET_TOOLS, ...DOCS_TOOLS, ...SLIDES_TOOLS, ...NOTES_TOOLS, ...API_TOOLS, ...NOVEL_TOOLS];
     window.__help = { run: (name, input) => all.find((tool) => tool.name === name).run({ agent: 'user', ...input }) };
     await window.__help.run('board_write', {
       name: 'checkout-retro', title: 'Checkout retro',
@@ -328,6 +330,24 @@ test('capture one screenshot per workspace menu', async ({ page }) => {
         { op: 'add', title: 'Wi-Fi at the office', body: 'Network: Pigry-Guest\nAsk reception for the code', color: 'default', labels: ['Work'] },
         { op: 'add', title: 'Call the dentist', body: 'Move the check-up to the week of the 8th.', color: 'coral', pinned: true, reminder: { at: 'today 17:30' } },
       ],
+    });
+    await window.__help.run('novel_write', {
+      name: 'Harbour Lights', author: 'Mara Ellison', genres: ['romance', 'drama'], status: 'ongoing',
+      synopsis: 'A lighthouse keeper, and the cartographer sent to chart a coast she knows better than anyone.',
+      text: [
+        'Chapter 1',
+        'The ferry was late, and Nell had stopped watching for it. From the lantern room the harbour was a row of grey roofs, and beyond them the sea kept up its slow argument with the rocks.',
+        'She trimmed the wick, logged the hour, and went down the spiral stairs with the ease of someone who could do it in the dark. She often had to.',
+        'A light was moving on the causeway. Someone was walking out to the point at dusk, with no boat due and no reason that Nell could think of.',
+        'Chapter 2',
+        '“You are the keeper?” The stranger shook rain from a coat that had not been made for it. “I’m asked to chart the approach. I was told you know every current between here and the shoal.”',
+        '“Who told you that?”',
+        '“The Admiralty keeps a list.”',
+        'Nell let him in, because the alternative was watching him drown, and put the kettle on the stove because it was there.',
+        'Chapter 3',
+        'The chart took all of October. He drew the sandbanks as she described them, and she learned to read his silence as he worked: long when the water was simple, short when it was not.',
+        'One evening he closed the portfolio and did not open it again. “There is a light on this coast the chart has no mark for,” he said.',
+      ].join('\n\n'),
     });
     await window.__help.run('api_env', { action: 'create', name: 'staging', values: { baseUrl: 'https://petstore.example.com/v1', token: 'demo-token' }, secret: ['token'] });
     await window.__help.run('api_write', {

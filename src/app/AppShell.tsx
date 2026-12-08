@@ -53,6 +53,7 @@ const SheetScreen = lazy(() => import('../extensions/sheet/SheetScreen').then((m
 const DocsScreen = lazy(() => import('../extensions/docs/DocsScreen').then((module) => ({ default: module.DocsScreen })));
 const SlidesScreen = lazy(() => import('../extensions/slides/SlidesScreen').then((module) => ({ default: module.SlidesScreen })));
 const NotesScreen = lazy(() => import('../extensions/notes/NotesScreen').then((module) => ({ default: module.NotesScreen })));
+const NovelScreen = lazy(() => import('../extensions/novel/NovelScreen').then((module) => ({ default: module.NovelScreen })));
 const ApiScreen = lazy(() => import('../extensions/api/ApiScreen').then((module) => ({ default: module.ApiScreen })));
 const BoardScreen = lazy(() => import('../extensions/board/BoardScreen').then((module) => ({ default: module.BoardScreen })));
 const E2eScreen = lazy(() => import('../extensions/e2e/E2eScreen').then((module) => ({ default: module.E2eScreen })));
@@ -71,6 +72,7 @@ const EXTENSION_SCREENS: Record<ExtensionAppId | 'extensions', () => ReactElemen
   docs: () => <DocsScreen />,
   slides: () => <SlidesScreen />,
   notes: () => <NotesScreen />,
+  novel: () => <NovelScreen />,
   api: () => <ApiScreen />,
   board: () => <BoardScreen />,
   e2e: () => <E2eScreen />,
@@ -94,6 +96,7 @@ const OPEN_EXTENSION_EVENTS: ReadonlyArray<readonly [string, AppId]> = [
   ['pigry:open-docs', 'docs'],
   ['pigry:open-slides', 'slides'],
   ['pigry:open-notes', 'notes'],
+  ['pigry:open-novel', 'novel'],
   ['pigry:open-api', 'api'],
   ['pigry:open-board', 'board'],
   ['pigry:open-e2e', 'e2e'],

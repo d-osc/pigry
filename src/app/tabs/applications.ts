@@ -14,6 +14,7 @@ export type ExtensionAppId =
   | 'docs'
   | 'slides'
   | 'notes'
+  | 'novel'
   | 'api'
   | 'board'
   | 'e2e'
@@ -177,6 +178,13 @@ export const applications: readonly AppDefinition[] = [
     id: 'notes',
     label: 'Notes',
     description: 'Notebooks, meeting notes and quick ideas.',
+    category: 'extension',
+    builtinExtension: true,
+  },
+  {
+    id: 'novel',
+    label: 'Novel Maker',
+    description: 'Write novels chapter by chapter and read them in comfort.',
     category: 'extension',
     builtinExtension: true,
   },

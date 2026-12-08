@@ -1,7 +1,7 @@
 import type { MenuGuide } from '../menuGuides.types.ts';
 
 /** Guides for the menus where files, designs and tests are made: Explorer, Diagram, Design, Board, E2E Testing, Reports, Copilot. */
-export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawing' | 'model3d' | 'gameengine' | 'the-movie' | 'videoeditor' | 'audioeditor' | 'sheet' | 'docs' | 'slides' | 'notes' | 'api' | 'board' | 'e2e' | 'reports' | 'ai-agent' | 'extensions', MenuGuide> = {
+export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawing' | 'model3d' | 'gameengine' | 'the-movie' | 'videoeditor' | 'audioeditor' | 'sheet' | 'docs' | 'slides' | 'notes' | 'novel' | 'api' | 'board' | 'e2e' | 'reports' | 'ai-agent' | 'extensions', MenuGuide> = {
   extensions: {
     summary: "The Extension Store: search the packs of agents and skills Pigry offers and install them. What you installed is managed in Settings.",
     overview: [
@@ -598,6 +598,48 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
     ],
     agents: { default: "notes", base: "organizer" },
     shots: [{ file: "notes.jpg", caption: "The Notes menu: the search box with filters, the side menu with labels, the Take a note box, pinned and other notes as coloured cards with checklists, labels, a picture and reminder chips; the AI Agent panel opens from the right edge." }],
+  },
+  novel: {
+    summary: "Write a novel chapter by chapter on a quiet writing desk, and read it — or any story imported from a text, Markdown or EPUB file — in a reader whose type, width and paper you choose.",
+    overview: [
+      "Novel Maker keeps every novel as one file in private project storage (.pigry/novels/<owner>/<name>.novel.json): the title, the author, the synopsis, the genres, the status and the chapters in order. Each chapter is plain paragraphs — one per line in the file — so the Git history shows exactly which paragraphs changed, and the AI agents read and write novels with their own tools.",
+      "The shelf lists your novels as books. Open one at the writing desk to plan and write, or in the reader to read. A saved story — a .txt or .md file, pasted text or an EPUB — is imported in one step: its chapter titles (ตอนที่ 1, บทที่ ๑๒, Chapter 3, Markdown headings) split it into chapters, and the title, author and synopsis in front of the story are kept.",
+      "The reader remembers where each novel stopped. That position and the settings of the type are kept on this computer, not in the novel file, so they never end up in a commit.",
+    ],
+    features: [
+      { title: "The shelf", text: "Search (/) looks through titles, authors and genres; the status filter shows drafts, ongoing, completed or on-hold novels. Each book shows its status, its chapters, its size and how far you have read it. Read and Write open the book in that view." },
+      { title: "Write", text: "The chapter list on the left and one page in the middle: the chapter title, the text, and a note for yourself that the reader never shows. Everything saves as you type (Saved / Unsaved changes at the top of the window, or Ctrl+S). One paragraph per line; a paragraph that is only *** is a scene break." },
+      { title: "Chapters", text: "Add chapter names the new chapter the way the novel names its chapters (ตอนที่ N in Thai, Chapter N in English). Drag chapters, or use the arrows on a chapter, to reorder them; delete one and Undo brings it back from the message at the bottom. Mark a chapter Draft or Final." },
+      { title: "Read", text: "A page with nothing else on it. Contents lists the chapters, with a hollow mark on drafts; Previous chapter and Next chapter, or ← and →, move through the book, and the position in the book shows at the top." },
+      { title: "Text settings", text: "Aa sets the font size, the line spacing, the width of the page, a sans or a serif type, and the paper: Auto (the app theme), Paper, Sepia or Night. Every novel reads the same way." },
+      { title: "Import", text: "Import takes a file from this computer, a .txt, .md or .epub file in the workspace, or pasted text. Before anything is saved you see how many chapters were found and can change the split — by the titles, one chapter, or by length — and the title, the author and the genres." },
+      { title: "Details and export", text: "Details edits the title, the author, the synopsis, the genres, the status and the cover. Export downloads the novel as .txt, as .md, or as a web page (.html) that reads like a book: open it in a browser and print it for a PDF." },
+      { title: "Word count", text: "Words, characters, paragraphs and reading time, for the chapter and for the whole novel. Thai and the other languages that do not space their words are counted with a dictionary word breaker." },
+      { title: "Agent tools and skills", text: "novel_list, novel_read, novel_search, novel_write, novel_edit, novel_export and novel_open, and three skills: the Novel Maker workflow, writing fiction, and continuity checks." },
+    ],
+    tutorial: [
+      { title: "Start a novel", text: "Click New novel, give its title, its author and a genre, and press Create. The novel opens at the writing desk with its first chapter ready." },
+      { title: "Write", text: "Type the chapter title and the text, one paragraph per line. Put *** on its own line where the scene changes." },
+      { title: "Add chapters", text: "Click Add chapter for the next one, and drag it in the list to move it." },
+      { title: "Read the draft", text: "Press Read. Change the type with Aa, open Contents, and move on with →." },
+      { title: "Import a saved story", text: "Press Import, choose a .txt or .epub file, check the chapters that were found and the title, and press Import." },
+      { title: "Ask the novelist", text: "In the AI Agent panel type: '@novel read my novel and write the next chapter in my style, about 1,500 words'. It reads the outline and the last chapter with novel_read and adds the chapter with novel_edit." },
+      { title: "Check the story", text: "Mention the editor: '@story-editor check chapters 1 to 6 for contradictions in names, timeline and what each character knows'." },
+    ],
+    tips: [
+      "Write first and tidy later: a chapter note can hold what the chapter must achieve and who learned what — the story editor reads them too.",
+      "A long .txt file imports as it is: the split by titles keeps 'ตอนที่ N' and its title exactly, so the contents look like the original.",
+      "The reader is also the proofreading view: read a chapter there before you mark it Final.",
+      "Keyboard: / searches the shelf; ← → and C work in the reader; Alt+N adds a chapter at the desk; Ctrl+/ lists the shortcuts of the view.",
+    ],
+    cautions: [
+      "This is a writing desk and a reader, not Scrivener or an e-book editor: there are no index cards, comments, tracked changes, footnotes or rich text — bold and italics are not shown.",
+      "An EPUB import keeps the text in reading order. Pictures, tables, footnotes and layout are left out, and a page that holds several titles is cut at them.",
+      "The novel is a file in the repository: a very long novel makes a large commit, and a cover picture is stored next to it.",
+      "An AI can lose the thread of a long story. Ask it to read the outline and the chapter before the one it writes, and check names and facts against what you wrote.",
+    ],
+    agents: { default: "novel", base: "story-editor" },
+    shots: [{ file: "novel.jpg", caption: "The Novel Maker menu at the writing desk: the chapters on the left with the open one marked, the title, the Draft or Final mark and the paragraphs of that chapter on the page in the middle, the word count under them, and Shelf, the Write / Read switch, Details and Export in the bar above." }],
   },
   api: {
     summary: "Send HTTP requests and test APIs the Postman way — collections, request tabs, environments and {{variables}}, auth, bodies, scripts with pm.test, a response viewer and a collection runner, saved in the repository.",

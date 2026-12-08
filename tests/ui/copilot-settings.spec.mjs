@@ -70,9 +70,11 @@ test('every page shows what the AI chat dock shows under the tab of the same nam
 
   await pageButton(page, 'Tools').click();
   await expect(heading(page, 'Tools')).toBeVisible();
-  // One card per group of tools.
-  await expect(settings(page).locator('.apanel__group')).toHaveCount(22);
+  // One card per group of tools; Novel Maker's holds its seven.
+  await expect(settings(page).locator('.apanel__group')).toHaveCount(23);
+  await expect(settings(page).locator('.apanel__group').filter({ hasText: 'Novel Maker' }).getByRole('checkbox')).toHaveCount(7);
   await expect(settings(page).getByRole('checkbox', { name: /search_code/ })).toBeChecked();
+  await expect(settings(page).getByRole('checkbox', { name: /novel_write/ })).toBeChecked();
 
   await pageButton(page, 'MCP').click();
   await expect(heading(page, 'MCP')).toBeVisible();

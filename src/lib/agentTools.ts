@@ -8,7 +8,7 @@ import { announceChange, onChange } from './storedChange.ts';
 export interface AgentTool {
   id: string;
   name: string;
-  group: 'Files' | 'Search' | 'Terminal' | 'Git' | 'GitHub' | 'Web' | 'Diagram' | 'Design' | 'Drawing' | '3D Model' | 'Game Engine' | 'The Movie' | 'Video Editor' | 'Audio Editor' | 'Sheet' | 'Docs' | 'Slides' | 'Notes' | 'RESTful API' | 'Board' | 'E2E' | 'Agents';
+  group: 'Files' | 'Search' | 'Terminal' | 'Git' | 'GitHub' | 'Web' | 'Diagram' | 'Design' | 'Drawing' | '3D Model' | 'Game Engine' | 'The Movie' | 'Video Editor' | 'Audio Editor' | 'Sheet' | 'Docs' | 'Slides' | 'Notes' | 'Novel Maker' | 'RESTful API' | 'Board' | 'E2E' | 'Agents';
   description: string;
 }
 
@@ -152,6 +152,14 @@ export const AGENT_TOOLS: AgentTool[] = [
   { id: 'notes_write', name: 'notes_write', group: 'Notes', description: 'Create a notebook, optionally with notes' },
   { id: 'notes_edit', name: 'notes_edit', group: 'Notes', description: 'Add, change, check, label, pin, archive, trash, copy and reorder notes and list items' },
   { id: 'notes_open', name: 'notes_open', group: 'Notes', description: 'Open a notebook or a note in the Notes menu' },
+  // Novel Maker (novels of chapters under .pigry/novels/<agent>/)
+  { id: 'novel_list', name: 'novel_list', group: 'Novel Maker', description: 'List the novels saved in the workspace' },
+  { id: 'novel_read', name: 'novel_read', group: 'Novel Maker', description: 'Read a novel: its details, its chapter outline, or the numbered paragraphs of one chapter' },
+  { id: 'novel_search', name: 'novel_search', group: 'Novel Maker', description: 'Search the text of every novel for paragraphs that hold the words' },
+  { id: 'novel_write', name: 'novel_write', group: 'Novel Maker', description: 'Create a novel: blank, from text / Markdown / chapters, or by importing a .txt, .md or .epub file' },
+  { id: 'novel_edit', name: 'novel_edit', group: 'Novel Maker', description: 'Change a novel: its details; add, rewrite, insert, move and remove chapters; replace exact text' },
+  { id: 'novel_export', name: 'novel_export', group: 'Novel Maker', description: 'Export a novel as txt, Markdown or a web page into the workspace' },
+  { id: 'novel_open', name: 'novel_open', group: 'Novel Maker', description: 'Open a novel in the Novel Maker menu, at its writing desk or in the reader' },
   // RESTful API (Postman-style collections under .pigry/apis/<agent>/)
   { id: 'api_list', name: 'api_list', group: 'RESTful API', description: 'List the API collections and environments' },
   { id: 'api_read', name: 'api_read', group: 'RESTful API', description: 'Read a collection or one request: URL, params, headers, auth, body and scripts' },
@@ -262,7 +270,7 @@ export function saveEnabledTools(enabled: Set<string>) {
 export const onToolsChanged = (listener: () => void) => onChange(TOOLS_KEY, listener);
 
 /** Groups in display order. */
-export const TOOL_GROUPS: AgentTool['group'][] = ['Files', 'Search', 'Terminal', 'Git', 'GitHub', 'Web', 'Diagram', 'Design', 'Drawing', '3D Model', 'Game Engine', 'The Movie', 'Video Editor', 'Audio Editor', 'Sheet', 'Docs', 'Slides', 'Notes', 'RESTful API', 'Board', 'E2E', 'Agents'];
+export const TOOL_GROUPS: AgentTool['group'][] = ['Files', 'Search', 'Terminal', 'Git', 'GitHub', 'Web', 'Diagram', 'Design', 'Drawing', '3D Model', 'Game Engine', 'The Movie', 'Video Editor', 'Audio Editor', 'Sheet', 'Docs', 'Slides', 'Notes', 'Novel Maker', 'RESTful API', 'Board', 'E2E', 'Agents'];
 
 /** Teamwork tools every agent gets: look up, list and message other agents. */
 const TEAM_TOOL_IDS = ['agents-lookup', 'agents-contacts', 'agent-message'];

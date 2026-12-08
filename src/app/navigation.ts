@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Tag,
   BookOpen,
+  BookOpenText,
   Zap,
   type LucideIcon,
   GitCommitHorizontal,
@@ -63,6 +64,7 @@ export type NavId =
   | 'docs'
   | 'slides'
   | 'notes'
+  | 'novel'
   | 'api'
   | 'board'
   | 'e2e'
@@ -131,6 +133,7 @@ export const workspaceNav: NavItem[] = [
   { id: 'docs', label: 'Docs', icon: FileText, group: 'extension' },
   { id: 'slides', label: 'Slides', icon: Presentation, group: 'extension' },
   { id: 'notes', label: 'Notes', icon: Lightbulb, group: 'extension' },
+  { id: 'novel', label: 'Novel Maker', icon: BookOpenText, group: 'extension' },
   { id: 'api', label: 'RESTful API', icon: Webhook, group: 'extension' },
   { id: 'board', label: 'Board', icon: StickyNote, group: 'extension' },
   { id: 'e2e', label: 'E2E Testing', icon: FlaskConical, group: 'extension' },
