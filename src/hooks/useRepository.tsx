@@ -12,6 +12,9 @@ import {
 } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import * as client from '../lib/tauriClient';
+import { launchAppId, unknownAppMessage } from '../app/launch';
+import type { AppId } from '../app/tabs/applications';
+import type { LaunchIntent } from '../app/tabs/tabSession';
 import { useToasts, type Toast } from '../app/Toast';
 import type { AppStatePayload, RebaseStep } from '../types/repository';
 
@@ -54,6 +57,9 @@ export interface RepositoryContextValue {
   notifications: NotificationItem[];
   clearNotifications: () => void;
   repository: NonNullable<AppStatePayload['repository']> | null;
+  /** What the command line asked for (`pigry [<folder>] [--<application>]`): read once at
+   * startup, and kept for the tabs that open on it; null without a request. */
+  launch: LaunchIntent | null;
   /** Mirrors an active tab's payload into the outer shell context (for Copilot / palette). */
   syncState: (payload: AppStatePayload) => void;
   openRepository: (path: string) => Promise<boolean | void>;
@@ -148,6 +154,7 @@ export function RepositoryProvider({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [netSummary, setNetSummary] = useState<string | null>(null);
+  const [launch, setLaunch] = useState<LaunchIntent | null>(null);
   const { toasts, push } = useToasts();
 
   const onRepoChangeRef = useRef(tabScope?.onRepoChange);
@@ -181,30 +188,60 @@ export function RepositoryProvider({
     setState(payload);
   }, []);
 
-  // Outer (unscoped) provider startup: reads initial app state and CLI launch folder.
+  // Outer (unscoped) provider startup: reads initial app state and the command line.
   useEffect(() => {
     if (isScoped) return;
     const current = stateGate.begin();
     client
       .getAppState()
       .then(async (payload) => {
+        // The command line — `pigry [<folder>] [--<application>]`. The folder opens like one picked,
+        // and the tabs open on it once the backend has named its place (a relative `./` comes
+        // back absolute). A name that is no application, or a folder that cannot be opened, is
+        // said with a toast; the window then starts as if it had not been given.
+        let intent: LaunchIntent | null = null;
+        let app: AppId | null = null;
+        let folderAsked = false;
         try {
-          const folder = await client.getLaunchFolder();
+          const request = await client.getLaunchRequest();
           if (!current()) return;
-          const opened = folder ? await client.openRepository(folder) : payload;
-          if (current()) setState(opened);
-        } catch (e: unknown) {
-          if (current()) {
-            setState(payload);
-            setError(String(e));
+          let opened = payload;
+          if (request) {
+            app = request.app ? launchAppId(request.app) : null;
+            if (request.app && !app) notifyAndLog(unknownAppMessage(request.app), 'error');
+            if (request.folder) {
+              folderAsked = true;
+              try {
+                opened = await client.openRepository(request.folder);
+              } catch (failure) {
+                throw new Error(
+                  `Could not open "${request.folder}": ${failure instanceof Error ? failure.message : String(failure)}`,
+                );
+              }
+              if (!current()) return;
+              intent = { app, folder: opened.activePath ?? request.folder };
+            } else if (app) {
+              intent = { app, folder: null };
+            }
           }
+          if (current()) {
+            setLaunch(intent);
+            setState(opened);
+          }
+        } catch (e: unknown) {
+          if (!current()) return;
+          // Said with a toast, which goes by itself — the banner would stay over every application.
+          notifyAndLog(e instanceof Error ? e.message : String(e), 'error');
+          setState(payload);
+          // An application asked for with a folder that cannot be opened starts on its workspace picker.
+          if (app && folderAsked) setLaunch({ app, folder: null, failed: true });
         }
       })
       .catch((e: unknown) => {
         if (current()) setError(String(e));
       });
     return () => stateGate.invalidate();
-  }, [isScoped, mode, stateGate]);
+  }, [isScoped, mode, stateGate, notifyAndLog]);
 
   // Scoped (per-tab) provider activation:
   // - When this tab has no repoPath yet, loads only the `recent` list for WorkspacePicker.
@@ -443,6 +480,7 @@ export function RepositoryProvider({
       notifications,
       clearNotifications,
       repository: state?.repository ?? null,
+      launch,
       syncState,
       openRepository: (path) => run(() => client.openRepository(path), (p) => p, 'Repository opened', true),
       openSshWorkspace: (id, isCurrent) =>
@@ -554,7 +592,7 @@ export function RepositoryProvider({
       dropUnpushed: (headOid, oid) => runUnpushed(() => client.dropUnpushedCommit(headOid, oid)),
       redoUnpushed: (headOid, restore) => runUnpushed(() => client.redoUnpushedChange(headOid, restore)),
     }),
-    [mode, state, busy, error, netSummary, toasts, run, runNet, runUnpushed, notifyAndLog, notifications, clearNotifications, syncState],
+    [mode, state, busy, error, netSummary, toasts, launch, run, runNet, runUnpushed, notifyAndLog, notifications, clearNotifications, syncState],
   );
 
   return <RepositoryContext.Provider value={value}>{children}</RepositoryContext.Provider>;

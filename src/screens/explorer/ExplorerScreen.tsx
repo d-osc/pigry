@@ -176,6 +176,7 @@ export function ExplorerScreen({
   const [clipboard, setClipboard] = useState<{ mode: 'cut' | 'copy'; path: string } | null>(null);
   // Draggable column widths (px).
   const [treeWidth, setTreeWidth] = useState(288);
+  const treeRef = useRef<HTMLElement | null>(null);
   // FILES panel folds away — default open, remembered across restarts.
   const [filesOpen, setFilesOpen] = useState(() => {
     try {
@@ -1261,7 +1262,7 @@ export function ExplorerScreen({
     <div className="explorer-screen">
       <div className="explorer-screen__body">
         {filesOpen ? (
-        <aside className="explorer-screen__tree" style={{ width: treeWidth }} onKeyDown={handleTreeKeyDown}>
+        <aside ref={treeRef} className="explorer-screen__tree" style={{ width: treeWidth }} onKeyDown={handleTreeKeyDown}>
           <div className="explorer-tree-head">
             <span>Files</span>
             <div className="explorer-tree-head__actions">
@@ -1556,9 +1557,14 @@ export function ExplorerScreen({
           <ResizeHandle
             orientation="v"
             label="Resize file tree"
-            onDelta={(dx) =>
-              setTreeWidth((w) => Math.min(440, Math.max(200, w + dx)))
-            }
+            onDelta={(dx) => {
+              // From the width on screen, as far as the style sheet allows — it leaves the editor a
+              // strip; there is no fixed limit of its own.
+              const tree = treeRef.current;
+              if (!tree) return;
+              const room = parseFloat(getComputedStyle(tree).maxWidth);
+              setTreeWidth(Math.max(200, Math.min(room || Infinity, Math.round(tree.getBoundingClientRect().width + dx))));
+            }}
           />
         )}
 

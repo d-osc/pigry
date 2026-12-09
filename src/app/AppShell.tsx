@@ -641,7 +641,7 @@ function AppShellInner() {
     selectTabAt,
     goHome,
     backToWorkspace,
-  } = useTabSession(activePath, { mayCloseEditors, onDetachError });
+  } = useTabSession(activePath, { mayCloseEditors, onDetachError, launch: repository.launch });
 
   useEffect(() => {
     unsavedByTabRef.current = unsavedByTab;
@@ -685,6 +685,19 @@ function AppShellInner() {
     },
     [launchApp, notify, repository.state?.activePath],
   );
+
+  // `pigry --<application>` without a folder: the application opens from the new-tab page like one
+  // clicked there — in the user's own workspace, or, when the folder given could not be opened, on
+  // "Open your workspace". A folder that did open is the tab session's (see `useTabSession`).
+  const launchRequested = useRef(false);
+  useEffect(() => {
+    const intent = repository.launch;
+    if (intent === null || intent.app === null || intent.folder !== null || launchRequested.current) return;
+    if (active?.kind !== 'newtab') return;
+    launchRequested.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, for the launch the command line asked for
+    void launchFromPage(intent.app, active.id, intent.failed ? WORKSPACE_PICKER : undefined);
+  }, [active, repository.launch, launchFromPage]);
 
   /** "Choose folder…" of a new-tab page's repository select: the applications of that page open in
    * the folder picked. */

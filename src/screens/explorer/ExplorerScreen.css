@@ -17,6 +17,9 @@
    resize handle that follows it takes 1px of that gap. ---- */
 .explorer-screen__tree {
   width: 288px;
+  /* As wide as it is dragged — with no fixed limit; the editor next to it keeps a strip of its own,
+     and the handle stays within reach whatever the window's width. */
+  max-width: calc(100% - 240px - var(--frame-gap));
   flex-shrink: 0;
   display: flex;
   flex-direction: column;

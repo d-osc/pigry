@@ -1,6 +1,7 @@
 /** Typed wrappers around the Tauri commands defined in src-tauri/src/commands.rs. */
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { memoryScope } from './teamStore';
+import type { LaunchRequest } from '../app/launch';
 import type { PrDraftContext } from './prDescription';
 import type {
   AppStatePayload,
@@ -100,9 +101,10 @@ export async function closeRepository(): Promise<AppStatePayload> {
   return invoke('close_repository');
 }
 
-export async function getLaunchFolder(): Promise<string | null> {
+/** What the command line asked for — `pigry [<folder>] [--<application>]`; null in the browser preview. */
+export async function getLaunchRequest(): Promise<LaunchRequest | null> {
   if (!isTauri()) return null;
-  return invoke('get_launch_folder');
+  return invoke('get_launch_request');
 }
 
 /** Opens the OS folder picker; null when the user cancels. */

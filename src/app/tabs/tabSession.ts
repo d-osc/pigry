@@ -4,7 +4,7 @@
  * visible and which application tabs have been opened (and therefore stay
  * mounted in the background, keeping their state).
  */
-import { applications, defaultSection, sectionLabel, type AppId } from './applications.ts';
+import { applications, defaultSection, isWorkspaceApp, sectionLabel, SINGLETON_APPS, type AppId } from './applications.ts';
 import type { NavId } from '../navigation.ts';
 
 /** A tab showing one application, narrowed to one of its screens. */
@@ -34,6 +34,17 @@ export interface NewTabPage {
 }
 
 export type Tab = AppTab | NewTabPage;
+
+/** What a window opened from the command line asks for. */
+export interface LaunchIntent {
+  /** The application named with `--<application>`; null for a folder alone. */
+  app: AppId | null;
+  /** The folder as the backend resolved it: null when none was given — or it could not be opened. */
+  folder: string | null;
+  /** The folder could not be opened: the application starts on "Open your workspace", where the
+   * error was shown. */
+  failed?: boolean;
+}
 
 export interface TabSession {
   tabs: Tab[];
@@ -73,6 +84,55 @@ export function firstSession(start: NavId, nextId: () => string, repoPath?: stri
     ...repo,
   };
   return sessionOf([editor, github], start === 'explorer' ? editor.id : github.id);
+}
+
+/** Backfills `repoPath` on restored workspace tabs saved before per-tab folders existed. */
+export function fillMissingRepo(session: TabSession, fallbackPath: string | null): TabSession {
+  if (!fallbackPath) return session;
+  let changed = false;
+  const tabs = session.tabs.map((tab) => {
+    if (isAppTab(tab) && isWorkspaceApp(tab.app) && !tab.repoPath) {
+      changed = true;
+      return { ...tab, repoPath: fallbackPath };
+    }
+    return tab;
+  });
+  return changed ? { ...session, tabs } : session;
+}
+
+/** A tab of `app` on `repoPath`, on the application's first screen. */
+function launchedTab(app: AppId, repoPath: string, nextId: () => string): AppTab {
+  const screen = defaultSection(app);
+  return { id: nextId(), kind: 'app', app, ...(screen ? { section: screen } : {}), repoPath };
+}
+
+/** The tabs of a window opened from the command line on `repoPath`
+ * (`pigry <folder> [--<application>]`): the new-tab page with that repository
+ * chosen — or, with `app`, the application opened as one launched from that
+ * page. The Editor and the Github application open like a window's first
+ * repository (the saved session when there is one), any other application
+ * alone — and the application asked for is in front, on that repository: the
+ * Editor, one tab per window, moves there when it was open elsewhere; the
+ * Github application gets a tab of its own when none is on it. */
+export function launchSession(
+  app: AppId | null,
+  repoPath: string,
+  saved: string | null,
+  nextId: () => string,
+  start: NavId,
+): TabSession {
+  if (app === null) return sessionOf([{ id: nextId(), kind: 'newtab', workspace: repoPath }]);
+  const tab = launchedTab(app, repoPath, nextId);
+  if (app !== 'editor' && app !== 'github') return sessionOf([tab]);
+  const restored = restoreSession(saved, nextId);
+  const base = restored ? fillMissingRepo(restored, repoPath) : firstSession(start, nextId, repoPath);
+  const isApp = (item: Tab): item is AppTab => isAppTab(item) && item.app === app;
+  const open = base.tabs.find((item) => isApp(item) && item.repoPath === repoPath);
+  if (open) return activateTab(base, open.id);
+  const editor = app === 'editor' ? base.tabs.find(isApp) : undefined;
+  return editor
+    ? activateTab(setTabRepo(base, editor.id, repoPath), editor.id)
+    : openTab(base, tab, { singletons: SINGLETON_APPS });
 }
 
 export function activateTab(session: TabSession, id: string): TabSession {

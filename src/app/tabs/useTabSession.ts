@@ -16,8 +16,10 @@ import {
   closeTabsAfter,
   decodeTabPayload,
   encodeTabPayload,
+  fillMissingRepo,
   firstSession as freshSession,
   isAppTab,
+  launchSession,
   markWorkspaceReady as clearNeedsWorkspace,
   moveTab,
   openTab,
@@ -32,6 +34,7 @@ import {
   tabById,
   activeTab,
   type AppTab,
+  type LaunchIntent,
   type Tab,
   type TabSession,
 } from './tabSession';
@@ -76,20 +79,6 @@ function startScreen(): NavId {
 
 const firstSession = (repoPath?: string | null) => freshSession(startScreen(), nextTabId, repoPath);
 
-/** Backfills `repoPath` on restored workspace tabs saved before per-tab folders existed. */
-function fillMissingRepo(session: TabSession, fallbackPath: string | null): TabSession {
-  if (!fallbackPath) return session;
-  let changed = false;
-  const tabs = session.tabs.map((tab) => {
-    if (isAppTab(tab) && isWorkspaceApp(tab.app) && !tab.repoPath) {
-      changed = true;
-      return { ...tab, repoPath: fallbackPath };
-    }
-    return tab;
-  });
-  return changed ? { ...session, tabs } : session;
-}
-
 function initialSession(detached: AppTab | null, activePath: string | null): TabSession {
   if (detached) {
     const withRepo =
@@ -109,6 +98,9 @@ interface TabSessionOptions {
   mayCloseEditors: (tabIds: readonly string[]) => boolean;
   /** A detached tab could not get its window. */
   onDetachError: (message: string) => void;
+  /** A window opened from the command line (`pigry [<folder>] [--<application>]`): what it
+   * asks for, once the backend has read the command line. */
+  launch?: LaunchIntent | null;
 }
 
 export function useTabSession(activePath: string | null, options: TabSessionOptions) {
@@ -158,17 +150,24 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
         setSession((current) => fillMissingRepo(current, activePath));
       } else if (!bootstrapped) {
         setBootstrapped(true);
-        const onlyPicker = appTabs.every((tab) => tab.app === 'editor' || tab.app === 'github');
-        if (!hasApps || onlyPicker) {
-          const restored = restoreSession(savedSession, nextTabId);
-          if (restored) {
-            setSession(fillMissingRepo(restored, activePath));
-          } else {
-            const fresh = firstSession(activePath);
-            const pickedInGithub = activeApp?.app === 'github';
-            const hasExplicitStart = startScreen() !== 'explorer';
-            const githubTab = fresh.tabs.find((tab) => isAppTab(tab) && tab.app === 'github');
-            setSession(pickedInGithub && !hasExplicitStart && githubTab ? activateTab(fresh, githubTab.id) : fresh);
+        // Opened from the command line with a folder (`pigry <folder> [--<application>]`): the
+        // page, or the application, that folder was asked for.
+        const launch = options.launch;
+        if (launch && launch.folder === activePath) {
+          setSession(launchSession(launch.app, activePath, savedSession, nextTabId, startScreen()));
+        } else {
+          const onlyPicker = appTabs.every((tab) => tab.app === 'editor' || tab.app === 'github');
+          if (!hasApps || onlyPicker) {
+            const restored = restoreSession(savedSession, nextTabId);
+            if (restored) {
+              setSession(fillMissingRepo(restored, activePath));
+            } else {
+              const fresh = firstSession(activePath);
+              const pickedInGithub = activeApp?.app === 'github';
+              const hasExplicitStart = startScreen() !== 'explorer';
+              const githubTab = fresh.tabs.find((tab) => isAppTab(tab) && tab.app === 'github');
+              setSession(pickedInGithub && !hasExplicitStart && githubTab ? activateTab(fresh, githubTab.id) : fresh);
+            }
           }
         }
       }

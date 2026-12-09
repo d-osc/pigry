@@ -130,7 +130,7 @@ pub fn run() {
             let repo_path = None;
             let _ = &config.active;
             app.manage(Mutex::new(AppState { config, repo_path, ssh_workspace: None }));
-            app.manage(launch::LaunchFolder(launch::parse_folder(std::env::args_os().skip(1))));
+            app.manage(launch::PendingLaunch(launch::parse_launch(std::env::args_os().skip(1))));
 
             // File watcher: watches the active repo and emits `repo-changed`.
             let handle = app.handle().clone();
@@ -149,7 +149,7 @@ pub fn run() {
             commands::get_app_state,
             user_account::user_profile,
             user_account::ensure_user_workspace,
-            launch::get_launch_folder,
+            launch::get_launch_request,
             launch::install_launch_command,
             validation_ready,
             commands::open_repository,

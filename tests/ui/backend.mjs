@@ -1,7 +1,9 @@
 import { demoAppState, demoHistory, demoTree, demoFileContent, demoStats, demoCommitDetail } from '../../src/lib/demoWorkspace.ts';
 
-/** Test-only IPC boundary. No test hook or fake backend is shipped in the app. */
-export async function installBackend(page, { entries, extraRepos = [], incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0, files = null } = {}) {
+/** Test-only IPC boundary. No test hook or fake backend is shipped in the app.
+ *  `launch` is what the command line asked for (`pigry [<folder>] [--<application>]`, as the backend
+ *  reads it); `failures` makes commands fail from the very first call, before a test can reach them. */
+export async function installBackend(page, { entries, extraRepos = [], incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0, files = null, launch = null, failures = {} } = {}) {
   const state = structuredClone(demoAppState);
   state.activePath = '/fixtures/workspace';
   state.recent = [state.activePath, ...extraRepos.map((repo) => repo.path)];
@@ -20,7 +22,7 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
   const detail = demoCommitDetail(demoHistory.commits[0].oid);
   // Context-wide: a detached tab opens a window of its own, which the
   // browser preview stands in with a popup that must see the same backend.
-  await page.context().addInitScript(({ state, history, tree, extraRepos, content, stats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing }) => {
+  await page.context().addInitScript(({ state, history, tree, extraRepos, content, stats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing, launch, failures }) => {
     // The open repository is backend state, shared by every window.
     const isOpen = () => localStorage.getItem('test:repository-open') === '1';
     let activeRepoPath = state.activePath;
@@ -86,7 +88,7 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
     // App-owned files (.pigry/…) written during the test are read back as written,
     // so an application can reopen what it just saved.
     const written = new Map();
-    const control = { failures: {}, calls: [], settled: [], delay: {}, commitFails: false, mcpClis: ['claude', 'codex'], mcpAnswers: {} };
+    const control = { failures: { ...failures }, calls: [], settled: [], delay: {}, commitFails: false, mcpClis: ['claude', 'codex'], mcpAnswers: {} };
     control.emit = (event, payload) => {
       for (const id of eventHandlers.get(event) ?? []) {
         callbacks.get(id)?.({ event, id, payload });
@@ -147,7 +149,7 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
             return { ...state, repository: null, activePath: null };
           case 'pty_kill': case 'pty_resize': case 'pty_write': return null;
           case 'get_app_state': return workspace ?? (isOpen() ? payloadFor(activeRepoPath) : { ...state, repository: null, activePath: null });
-          case 'get_launch_folder': return null;
+          case 'get_launch_request': return launch;
           case 'open_repository':
             workspace = null;
             localStorage.setItem('test:repository-open', '1');
@@ -377,7 +379,7 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
         }
       },
     };
-  }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, extraRepos, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing });
+  }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, extraRepos, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing, launch, failures });
 }
 
 /** The repository the new-tab page in front opens its applications in: the user's own workspace
