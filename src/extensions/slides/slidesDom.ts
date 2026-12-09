@@ -69,8 +69,18 @@ function readPara(el: HTMLElement): Para {
   if (list === 'bullet' || list === 'number') p.list = list;
   const level = Number(el.getAttribute('data-level') ?? 0);
   if (level > 0) p.level = Math.min(4, level);
+  const bullet = el.getAttribute('data-bullet');
+  if (bullet && p.list === 'bullet') p.bullet = bullet;
+  const bcolor = el.getAttribute('data-bcolor');
+  if (bcolor && p.list) p.bulletColor = bcolor;
+  const ind = el.getAttribute('data-indent');
+  if (ind !== null && Number.isFinite(Number(ind))) p.indent = Number(ind);
+  const hang = el.getAttribute('data-hang');
+  if (hang !== null && Number.isFinite(Number(hang)) && Number(hang) !== 0) p.hang = Number(hang);
+  const start = Number(el.getAttribute('data-start') ?? 0);
+  if (p.list === 'number' && Number.isInteger(start) && start >= 1) p.listStart = start;
   const align = el.style.textAlign as Align;
-  if (align === 'center' || align === 'right' || align === 'justify') p.align = align;
+  if (align === 'left' || align === 'center' || align === 'right' || align === 'justify') p.align = align;
   if (el.style.lineHeight) { const lh = parseFloat(el.style.lineHeight); if (lh > 0 && lh < 5) p.lh = lh; }
   if (el.style.marginTop) { const v = parseFloat(el.style.marginTop); if (v > 0) p.sb = v; }
   if (el.style.marginBottom) { const v = parseFloat(el.style.marginBottom); if (v > 0) p.sa = v; }
@@ -144,9 +154,16 @@ export function formatSelectedParas(flow: HTMLElement, change: { align?: Align; 
   const paras = selectedParas(flow);
   const allList = change.list ? paras.every((p) => p.getAttribute('data-list') === change.list) : false;
   for (const p of paras) {
-    if (change.align) p.style.textAlign = change.align === 'left' ? '' : change.align;
-    if (change.list !== undefined) { if (change.list && !allList) p.setAttribute('data-list', change.list); else { p.removeAttribute('data-list'); p.removeAttribute('data-level'); p.style.marginLeft = ''; } }
+    if (change.align) p.style.textAlign = change.align;
+    if (change.list !== undefined) {
+      if (change.list && !allList) p.setAttribute('data-list', change.list);
+      else {
+        p.removeAttribute('data-list'); p.removeAttribute('data-level'); p.removeAttribute('data-bullet'); p.removeAttribute('data-bcolor'); p.removeAttribute('data-start'); p.removeAttribute('data-indent'); p.removeAttribute('data-hang');
+        p.style.marginLeft = ''; p.style.paddingLeft = ''; p.style.removeProperty('--blt-c');
+      }
+    }
     if (change.indent) {
+      p.removeAttribute('data-indent'); p.removeAttribute('data-hang'); p.style.paddingLeft = ''; p.style.textIndent = '';
       const level = Math.max(0, Math.min(4, Number(p.getAttribute('data-level') ?? 0) + change.indent));
       if (level) { p.setAttribute('data-level', String(level)); p.style.marginLeft = `${level * 1.2}em`; } else { p.removeAttribute('data-level'); p.style.marginLeft = ''; }
     }

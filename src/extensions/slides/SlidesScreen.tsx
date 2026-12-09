@@ -12,13 +12,13 @@ import { nameSlug, parseRefName, refKey, USER_OWNER, type OwnedRef } from '../..
 import { PromptDialog, TableGrid } from '../docs/DocsDialogs';
 import {
   FONTS, FONT_SIZES, ICONS, LAYOUTS, SHAPES, SIZES, THEMES, addSlide, alignEls, clone, copyEl, deckStats, deleteSlide, distributeEls, duplicateSlide, findAll, findRegex, formatParas,
-  groupEls, groupMembers, hasText, marksOf, moveSlides, newId, para, parasText, removeEls, reorder, replaceAll, replaceInPara, resizeBox, rotatedBounds, round1, roleLook,
+  groupEls, groupMembers, hasText, marksOf, moveSlides, newId, para, parasText, removeEls, reorder, replaceAll, replaceInPara, resizeBox, resolveColor, rotatedBounds, round1, roleLook,
   shrinkScale, slideTitle, snapBox, unionBox, ungroupEls,
   type AlignTo, type Box, type ChartEl, type Deck, type El, type Guide, type Handle, type LayoutId, type Match, type Para, type ShapeKind, type Slide, type TextEl, type ZOrder,
 } from './slides';
 import { TEMPLATES, deckToHtml, deckToMarkdown, deckToText, markdownToSlides, templateDeck, type TemplateId } from './slidesFormat';
 import { relayout, resizeDeck, reviewDeck } from './slidesOps';
-import { SLIDE_CSS, boxPad, elementInner, elementStyle, flowStyle, parasHtml, shapePath, slideHtml } from './slidesRender';
+import { SLIDE_CSS, boxPadV, boxPaddingCss, elementInner, elementStyle, flowStyle, parasHtml, shapePath, slideHtml } from './slidesRender';
 import { pptxWithPictures, slidePng, slidesPdf } from './slidesRaster';
 import { domToParas, fixFontSize, formatSelectedParas, placeCaret, toHex } from './slidesDom';
 import { SLIDES_CHANGED, SLIDES_OPEN, listDeckRefs, loadDeck, registerSlidesFlush, removeDeck, saveDeck, setOpenDeck, slidesPath, takePendingOpenDeck, type SlidesChange, type SlidesOpenRequest } from './slidesStore';
@@ -173,7 +173,7 @@ export function SlidesScreen() {
           changed = true;
         }
         if (el.type === 'text' && el.autofit === 'resize') {
-          const need = Math.ceil(flow.scrollHeight + boxPad(el) * 2);
+          const need = Math.ceil(flow.scrollHeight + boxPadV(el) * 2);
           if (Math.abs(need - el.h) > 1) { el.h = need; changed = true; }
         }
       }
@@ -414,18 +414,33 @@ export function SlidesScreen() {
       await refreshList();
     } catch (error) { notify(`Could not delete: ${String(error)}`, 'error'); }
   };
-  const importMarkdownFile = async (file: File): Promise<void> => {
+  const importPresentationFile = async (file: File): Promise<void> => {
     const title = file.name.replace(/\.[^.]+$/, '');
-    const text = await file.text();
-    const d = templateDeck('blank', title);
-    d.slides = [];
-    markdownToSlides(d, text);
-    if (!d.slides.length) addSlide(d, 'title', undefined, { title });
-    let slug = nameSlug(title, ['.slides.json']), n = 2;
-    while (refs.some((r) => r.owner === USER_OWNER && r.slug === slug)) slug = `${nameSlug(title, ['.slides.json'])}-${n++}`;
-    const ref = { owner: USER_OWNER, slug };
-    try { await saveDeck(ref, d, 'editor'); await refreshList(); await openDeckFile(refKey(ref)); notify(`Imported ${file.name} as ${d.slides.length} slides.`, 'success'); }
-    catch (error) { notify(`Could not import: ${String(error)}`, 'error'); }
+    const lower = file.name.toLowerCase();
+    let d: Deck;
+    let warnings: string[] = [];
+    try {
+      if (lower.endsWith('.pptx')) {
+        const [{ importPptx }, { hasLocalFont }] = await Promise.all([import('./slidesImport.ts'), import('../docs/docsImport.ts')]);
+        const res = importPptx(new Uint8Array(await file.arrayBuffer()), title, { hasFont: hasLocalFont });
+        d = res.deck;
+        warnings = res.warnings;
+      } else {
+        const text = await file.text();
+        d = templateDeck('blank', title);
+        d.slides = [];
+        markdownToSlides(d, text);
+      }
+      if (!d.slides.length) addSlide(d, 'title', undefined, { title });
+      let slug = nameSlug(title, ['.slides.json']), n = 2;
+      while (refs.some((r) => r.owner === USER_OWNER && r.slug === slug)) slug = `${nameSlug(title, ['.slides.json'])}-${n++}`;
+      const ref = { owner: USER_OWNER, slug };
+      await saveDeck(ref, d, 'editor');
+      await refreshList();
+      await openDeckFile(refKey(ref));
+      notify(`Imported ${file.name} as ${d.slides.length} slides.`, 'success');
+      if (warnings.length) window.setTimeout(() => notify(`Imported with a few limits: ${warnings.join('; ')}.`), 900);
+    } catch (error) { notify(`Could not import: ${error instanceof Error ? error.message : String(error)}`, 'error'); }
   };
   const exportAs = async (format: 'pptx' | 'pdf' | 'png' | 'png-all' | 'html' | 'md' | 'txt'): Promise<void> => {
     await saveNow();
@@ -1004,7 +1019,7 @@ export function SlidesScreen() {
   const menuDefs: Record<string, MenuEntry[]> = {
     File: [
       { label: 'New presentation', cmd: 'new' }, { label: 'Open presentation…', cmd: 'openDeck' }, { label: 'Make a copy', cmd: 'copyDeck' }, { separator: true },
-      { label: 'Import Markdown file…', cmd: 'importMd' }, { label: 'Import Markdown outline…', cmd: 'pasteMd' }, { separator: true },
+      { label: 'Import PowerPoint or Markdown…', cmd: 'importMd' }, { label: 'Import Markdown outline…', cmd: 'pasteMd' }, { separator: true },
       { label: 'Page setup', cmd: 'page' },
       { label: 'Download', sub: [{ label: 'Microsoft PowerPoint (.pptx)', cmd: 'export:pptx' }, { label: 'PDF document (.pdf)', cmd: 'export:pdf' }, { label: 'PNG image (current slide)', cmd: 'export:png' }, { label: 'PNG images (every slide)', cmd: 'export:png-all' }, { label: 'Web presentation (.html)', cmd: 'export:html' }, { label: 'Markdown outline (.md)', cmd: 'export:md' }, { label: 'Plain text outline (.txt)', cmd: 'export:txt' }] },
       { separator: true }, { label: 'Delete presentation', cmd: 'deleteDeck' },
@@ -1193,8 +1208,12 @@ export function SlidesScreen() {
     const look = roleLook(deck.theme, editingEl.type === 'text' ? editingEl.role : undefined, slide.layout);
     const scale = editingEl.type === 'text' ? shrinkScale(editingEl, look) : 1;
     const geom = editingEl.type === 'shape' ? elementInner(deck, slide, { ...editingEl, paras: [para()] }) : '';
-    const boxSt: CSSProperties = { padding: boxPad(editingEl) };
-    if (editingEl.type === 'text' && editingEl.fill) boxSt.background = editingEl.fill.startsWith('$') ? deck.theme.colors[editingEl.fill.slice(1) as 'accent'] : editingEl.fill;
+    const boxSt: CSSProperties = { padding: boxPaddingCss(editingEl) };
+    if (editingEl.type === 'text') {
+      if (editingEl.grad) boxSt.background = `linear-gradient(${editingEl.grad.angle ?? 180}deg,${resolveColor(deck.theme, editingEl.grad.from)},${resolveColor(deck.theme, editingEl.grad.to)})`;
+      else if (editingEl.fill) boxSt.background = resolveColor(deck.theme, editingEl.fill);
+      if (editingEl.radius) boxSt.borderRadius = editingEl.radius;
+    }
     return (
       <div className="sld-el sl-edit" style={cssToStyle(elementStyle(editingEl))} data-testid="text-editor-box">
         {geom && <div className="sl-edit__geom" dangerouslySetInnerHTML={{ __html: geom }} />}
@@ -1477,13 +1496,13 @@ export function SlidesScreen() {
               <div className="dc-row">
                 {documentPicker}
                 <button type="button" className="primary-button" onClick={() => setDialog({ kind: 'new' })}><Plus size={12} strokeWidth={1.5} /> New presentation</button>
-                <button type="button" className="secondary-button" onClick={() => fileInput.current?.click()}><Presentation size={12} strokeWidth={1.5} /> Import Markdown outline</button>
+                <button type="button" className="secondary-button" onClick={() => fileInput.current?.click()}><Presentation size={12} strokeWidth={1.5} /> Import PowerPoint / Markdown</button>
               </div>
             </div>
           )}
           {ctx && <div className="dc-ctx" style={{ left: Math.min(ctx.x, window.innerWidth - 260), top: Math.max(8, Math.min(ctx.y, window.innerHeight - 420)) }}><MenuPopup entries={ctx.entries} label="Context menu" subOpen={subOpen} setSubOpen={setSubOpen} onCommand={runCmd} onClose={() => { setCtx(null); setSubOpen(null); }} /></div>}
           {helpOpen && <ShortcutHelp title="Slides shortcuts" groups={SHORTCUTS} onClose={() => setHelpOpen(false)} />}
-          <input ref={fileInput} type="file" hidden aria-label="Import a Markdown outline" accept=".md,.markdown,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importMarkdownFile(f); }} />
+          <input ref={fileInput} type="file" hidden aria-label="Import a PowerPoint or Markdown file" accept=".pptx,.md,.markdown,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importPresentationFile(f); }} />
           <input ref={imageInput} type="file" hidden aria-label="Insert an image file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImageFile(f); }} />
         </div>
 
@@ -1511,7 +1530,7 @@ const LIMITS = [
   'Text boxes have one level of rich text (fonts, sizes, colours, bold/italic/underline/strike, links, lists, alignment, spacing); there are no columns, tab stops, WordArt or spell-check suggestions beyond the system spell checker.',
   'Shapes come from a fixed set; there is no free drawing, curve or polyline tool, connectors do not stay attached to shapes, and images cannot be cropped or masked (choose Fill or Fit instead).',
   'Charts are simple column, bar, line, pie and doughnut charts with their own data; they are not linked to a spreadsheet. Video and link cards open the address when presenting; video does not play inside the slide.',
-  'PowerPoint export keeps text, shapes, images, tables, backgrounds, transitions, skipped slides and speaker notes; charts become pictures and object animations and comments are not written. PDF pages are pictures of the slides. PowerPoint files cannot be imported yet — import a Markdown outline instead.',
+  'PowerPoint (.pptx) import reads slide sizes, themes, master/layout backgrounds and decorative shapes, placeholders, text formatting, bullets, shapes, lines, pictures, tables, charts, SmartArt drawings, transitions, skipped slides, speaker notes and comments; custom freeform paths become rectangles, embedded videos/OLE frames are left out, and Windows metafiles (.emf/.wmf) become placeholders. PowerPoint export keeps text, shapes, images, tables, backgrounds, transitions, skipped slides and speaker notes; charts become pictures and object animations and comments are not written. PDF pages are pictures of the slides.',
 ];
 
 function Palette({ hl, theme, themeHex, onPick }: { hl: boolean; theme: Deck['theme'] | null; themeHex: boolean; onPick: (c: string, hl: boolean) => void }) {

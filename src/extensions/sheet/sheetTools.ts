@@ -84,7 +84,7 @@ async function importFile(path: string, title: string): Promise<{ wb: Workbook; 
   if (lower.endsWith('.xlsx') || lower.endsWith('.xlsm') || lower.endsWith('.xls') || lower.endsWith('.ods')) {
     const file = await readBinaryFile(p);
     const { workbook, warnings } = await importXlsx(fromBase64(file.data), title);
-    return { wb: workbook, note: `imported ${p} (${workbook.sheets.length} sheet(s); values, formulas, number formats, merges and sizes — cell styles, charts and validation are not read from Excel files)${warnings.length ? `; ${warnings.join('; ')}` : ''}` };
+    return { wb: workbook, note: `imported ${p} (${workbook.sheets.length} sheet(s); values, formulas, number formats, fonts, colours, fills, borders, alignment, wraps, merges, sizes, frozen panes, filters, validations and conditional formats — charts are not read from Excel files)${warnings.length ? `; ${warnings.join('; ')}` : ''}` };
   }
   if (lower.endsWith('.csv') || lower.endsWith('.tsv') || lower.endsWith('.txt')) {
     const file = await readWorktreeFile(p);

@@ -1302,7 +1302,7 @@ export function SheetScreen() {
       {dialog?.kind === 'new' && <NewSheetDialog onCreate={(n, t) => void newBook(n, t)} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'import' && (
         <Modal title="Import a file" onClose={() => setDialog(null)}>
-          <p className="sh-note">CSV, TSV and text files, and Excel workbooks (.xlsx, .xlsm, .xls, .ods). From Excel files values, formulas, number formats, merges and column widths are read; cell colours, charts and validation are not.</p>
+          <p className="sh-note">CSV, TSV and text files, and Excel workbooks (.xlsx, .xlsm, .xls, .ods). From Excel (.xlsx/.xlsm) files values, formulas, number formats, fonts, colours, fills, borders, alignment, wraps, merges, column widths, row heights, frozen panes, filters, data validation and conditional formatting are read; charts are not.</p>
           <div className="sh-chips" role="radiogroup" aria-label="Import location">
             {([['insert', 'Insert new sheet(s)'], ['replace', 'Replace current sheet'], ['new', 'Create new spreadsheet']] as const).map(([m, l]) => <button key={m} type="button" role="radio" aria-checked={importChoice === m} className={`sh-chip-btn${importChoice === m ? ' sh-chip-btn--on' : ''}`} onClick={() => { importMode.current = m; setImportChoice(m); fileInput.current?.click(); }}>{l}…</button>)}
           </div>

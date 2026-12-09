@@ -9,7 +9,7 @@ export const SLIDES_EXT = '.slides.json';
 export type Align = 'left' | 'center' | 'right' | 'justify';
 export type VAlign = 'top' | 'middle' | 'bottom';
 export interface Run { t: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean; sup?: boolean; sub?: boolean; color?: string; hl?: string; font?: string; size?: number; link?: string }
-export interface Para { runs: Run[]; align?: Align; list?: 'bullet' | 'number'; level?: number; lh?: number; sb?: number; sa?: number }
+export interface Para { runs: Run[]; align?: Align; list?: 'bullet' | 'number'; level?: number; lh?: number; sb?: number; sa?: number; indent?: number; hang?: number; bullet?: string; bulletColor?: string; listStart?: number }
 export type TextRole = 'title' | 'subtitle' | 'body' | 'caption' | 'number';
 export type Autofit = 'none' | 'shrink' | 'resize';
 
@@ -28,14 +28,17 @@ export const SHAPES: { id: ShapeKind; label: string; group: 'Shapes' | 'Arrows' 
 ];
 export type ChartKind = 'column' | 'bar' | 'line' | 'pie' | 'doughnut';
 export interface ChartSeries { name: string; values: number[]; color?: string }
-export interface Cell { text: string; b?: boolean; align?: Align; fill?: string; color?: string }
+export interface Cell { text: string; b?: boolean; i?: boolean; align?: Align; valign?: VAlign; fill?: string; color?: string; font?: string; size?: number }
+export interface FillGrad { from: string; to: string; angle?: number }
+/** A drop shadow in CSS pixels: offset, blur and opacity (0 … 1). */
+export interface ShadowLook { x: number; y: number; blur: number; alpha: number }
 
 interface Base { id: string; x: number; y: number; w: number; h: number; rot?: number; locked?: boolean; group?: string; name?: string; opacity?: number; link?: string; alt?: string }
-export interface TextEl extends Base { type: 'text'; role?: TextRole; placeholder?: boolean; paras: Para[]; fill?: string; stroke?: string; strokeW?: number; pad?: number; valign?: VAlign; autofit?: Autofit }
-export interface ShapeEl extends Base { type: 'shape'; shape: ShapeKind; fill?: string; stroke?: string; strokeW?: number; dash?: boolean; paras: Para[]; valign?: VAlign; shadow?: boolean }
+export interface TextEl extends Base { type: 'text'; role?: TextRole; placeholder?: boolean; paras: Para[]; fill?: string; grad?: FillGrad; radius?: number; stroke?: string; strokeW?: number; pad?: number; padV?: number; padL?: number; padR?: number; padT?: number; padB?: number; valign?: VAlign; autofit?: Autofit }
+export interface ShapeEl extends Base { type: 'shape'; shape: ShapeKind; fill?: string; grad?: FillGrad; radius?: number; stroke?: string; strokeW?: number; dash?: boolean; paras: Para[]; pad?: number; padV?: number; padL?: number; padR?: number; padT?: number; padB?: number; valign?: VAlign; shadow?: boolean; shadowLook?: ShadowLook }
 export interface LineEl extends Base { type: 'line'; dir?: 'down' | 'up'; stroke?: string; strokeW?: number; dash?: boolean; start?: 'none' | 'arrow' | 'dot'; end?: 'none' | 'arrow' | 'dot' }
 export interface ImageEl extends Base { type: 'image'; src: string; fit?: 'cover' | 'contain' | 'fill'; radius?: number }
-export interface TableEl extends Base { type: 'table'; rows: Cell[][]; header?: boolean; size?: number; border?: string; headerFill?: string; band?: boolean }
+export interface TableEl extends Base { type: 'table'; rows: Cell[][]; header?: boolean; size?: number; border?: string; headerFill?: string; band?: boolean; colW?: number[]; rowH?: number[] }
 export interface ChartEl extends Base { type: 'chart'; chart: ChartKind; labels: string[]; series: ChartSeries[]; title?: string; legend?: boolean; values?: boolean; highlight?: number }
 export interface IconEl extends Base { type: 'icon'; glyph: string; color?: string }
 export interface EmbedEl extends Base { type: 'embed'; kind: 'video' | 'link'; url: string; title?: string }
@@ -64,7 +67,7 @@ export interface Slide {
   transition?: { type: TransitionKind; duration: number }; anims: Anim[]; comments: Comment[];
 }
 export interface ThemeColors { background: string; surface: string; text: string; title: string; muted: string; accent: string; accent2: string; accent3: string; accent4: string }
-export interface Theme { id: string; name: string; colors: ThemeColors; fonts: { title: string; body: string }; titleSize?: number; bodySize?: number }
+export interface Theme { id: string; name: string; colors: ThemeColors; fonts: { title: string; body: string }; titleSize?: number; bodySize?: number; /** Whether titles are bold by default (true when left out). */ titleBold?: boolean }
 export interface Deck { version: 1; title: string; size: { w: number; h: number }; theme: Theme; slides: Slide[]; seq: number }
 
 export class SlidesError extends Error {}
@@ -143,7 +146,7 @@ export interface TextLook { font: string; size: number; color: string; b: boolea
 export function roleLook(theme: Theme, role: TextRole | undefined, layout?: LayoutId): TextLook {
   const tsize = theme.titleSize ?? 36, bsize = theme.bodySize ?? 18;
   switch (role) {
-    case 'title': return { font: theme.fonts.title, size: layout === 'title' ? Math.round(tsize * 1.25) : layout === 'section' ? Math.round(tsize * 1.1) : tsize, color: theme.colors.title, b: true, align: layout === 'title' || layout === 'section' ? 'center' : 'left' };
+    case 'title': return { font: theme.fonts.title, size: layout === 'title' ? Math.round(tsize * 1.25) : layout === 'section' ? Math.round(tsize * 1.1) : tsize, color: theme.colors.title, b: theme.titleBold ?? true, align: layout === 'title' || layout === 'section' ? 'center' : 'left' };
     case 'subtitle': return { font: theme.fonts.body, size: Math.round(bsize * 1.15), color: theme.colors.muted, b: false, align: layout === 'title' || layout === 'section' ? 'center' : 'left' };
     case 'number': return { font: theme.fonts.title, size: 96, color: theme.colors.accent, b: true, align: 'center' };
     case 'caption': return { font: theme.fonts.body, size: 14, color: theme.colors.muted, b: false, align: 'left' };
@@ -264,6 +267,7 @@ function normRuns(v: unknown): Run[] {
     const x = r as Record<string, unknown>;
     const run: Run = { t: str(x.t) };
     for (const k of ['b', 'i', 'u', 's', 'sup', 'sub'] as const) if (x[k] === true) run[k] = true;
+    if (x.b === false) run.b = false;
     for (const k of ['color', 'hl', 'font', 'link'] as const) if (typeof x[k] === 'string' && x[k]) run[k] = x[k] as string;
     if (typeof x.size === 'number' && x.size > 0) run.size = Math.min(400, x.size);
     if (run.t) out.push(run);
@@ -279,7 +283,12 @@ function normParas(v: unknown): Para[] {
     if (x.align === 'center' || x.align === 'right' || x.align === 'justify' || x.align === 'left') out.align = x.align;
     if (x.list === 'bullet' || x.list === 'number') out.list = x.list;
     if (typeof x.level === 'number' && x.level > 0) out.level = Math.min(4, Math.floor(x.level));
-    for (const k of ['lh', 'sb', 'sa'] as const) if (typeof x[k] === 'number') out[k] = x[k] as number;
+    for (const k of ['lh', 'sb', 'sa'] as const) if (typeof x[k] === 'number' && Number.isFinite(x[k])) out[k] = x[k] as number;
+    if (typeof x.indent === 'number' && Number.isFinite(x.indent) && x.indent >= 0) out.indent = Math.min(600, x.indent);
+    if (typeof x.hang === 'number' && Number.isFinite(x.hang) && x.hang !== 0) out.hang = Math.max(-400, Math.min(400, x.hang));
+    if (typeof x.bullet === 'string' && x.bullet) out.bullet = x.bullet.slice(0, 4);
+    if (isColor(x.bulletColor)) out.bulletColor = x.bulletColor;
+    if (typeof x.listStart === 'number' && Number.isInteger(x.listStart) && x.listStart >= 1) out.listStart = x.listStart;
     return out;
   });
 }
@@ -307,11 +316,19 @@ export function normEl(v: unknown, warn: (m: string) => void, ids: Set<string>, 
       const cx = (cell && typeof cell === 'object' ? cell : {}) as Record<string, unknown>;
       const out: Cell = { text: str(cx.text) };
       if (cx.b === true) out.b = true;
+      if (cx.i === true) out.i = true;
       if (typeof cx.align === 'string') out.align = cx.align as Align;
+      if (cx.valign === 'top' || cx.valign === 'middle' || cx.valign === 'bottom') out.valign = cx.valign;
       if (typeof cx.fill === 'string') out.fill = cx.fill;
       if (typeof cx.color === 'string') out.color = cx.color;
+      if (typeof cx.font === 'string' && cx.font) out.font = cx.font;
+      if (typeof cx.size === 'number' && cx.size > 0) out.size = Math.min(400, cx.size);
       return out;
     }));
+    if (Array.isArray(x.colW) && x.colW.length === width && x.colW.every((n) => typeof n === 'number' && n > 0)) base.colW = x.colW;
+    else delete base.colW;
+    if (Array.isArray(x.rowH) && x.rowH.length === (base.rows as Cell[][]).length && x.rowH.every((n) => typeof n === 'number' && n > 0)) base.rowH = x.rowH;
+    else delete base.rowH;
   }
   if (type === 'chart') {
     if (!['column', 'bar', 'line', 'pie', 'doughnut'].includes(str(x.chart))) base.chart = 'column';
@@ -337,6 +354,7 @@ export function normalizeDeck(raw: unknown, fallbackTitle = 'Untitled presentati
   deck.theme = { id: str(th.id, baseTheme.id), name: str(th.name, baseTheme.name), colors, fonts: { title: str(fonts.title, baseTheme.fonts.title), body: str(fonts.body, baseTheme.fonts.body) } };
   if (typeof th.titleSize === 'number') deck.theme.titleSize = th.titleSize;
   if (typeof th.bodySize === 'number') deck.theme.bodySize = th.bodySize;
+  if (typeof th.titleBold === 'boolean') deck.theme.titleBold = th.titleBold;
   const ids = new Set<string>();
   const mint = () => { let id: string; do id = newId(deck, 'e'); while (ids.has(id)); return id; };
   const slideIds = new Set<string>();
@@ -747,11 +765,12 @@ export function estimateTextHeight(paras: Para[], look: TextLook, width: number)
 /** Scale (≤ 1) that shrinks a box's text to fit its height (Autofit ▸ Shrink text on overflow). */
 export function shrinkScale(el: TextEl | ShapeEl, look: TextLook): number {
   if (el.type !== 'text' || el.autofit !== 'shrink') return 1;
-  const pad = (el.pad ?? 8) * 2;
+  const base = el.pad ?? 8, baseV = el.padV ?? base;
+  const padW = (el.padL ?? base) + (el.padR ?? base), padH = (el.padT ?? baseV) + (el.padB ?? baseV);
   let k = 1;
   for (let i = 0; i < 12; i++) {
     const scaled = el.paras.map((p) => ({ ...p, runs: p.runs.map((r) => (r.size ? { ...r, size: r.size * k } : r)) }));
-    if (estimateTextHeight(scaled, { ...look, size: look.size * k }, el.w - pad) <= el.h - pad || k <= 0.4) break;
+    if (estimateTextHeight(scaled, { ...look, size: look.size * k }, el.w - padW) <= el.h - padH || k <= 0.4) break;
     k -= 0.06;
   }
   return Math.max(0.4, Math.round(k * 100) / 100);

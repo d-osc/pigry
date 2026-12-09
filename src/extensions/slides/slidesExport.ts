@@ -5,8 +5,9 @@
 import { imageSize, zipStore } from '../docs/docsDocx.ts';
 import {
   hasText, listNumbers, resolveColor, roleLook, shrinkScale, BULLETS,
-  type Background, type Deck, type El, type ImageEl, type LineEl, type Para, type ShapeKind, type Slide, type TableEl, type TextEl, type ShapeEl, type Theme,
+  type Background, type Deck, type El, type FillGrad, type ImageEl, type LineEl, type Para, type ShapeKind, type Slide, type TableEl, type TextEl, type ShapeEl, type Theme,
 } from './slides.ts';
+import { boxPad, boxPadV } from './slidesRender.ts';
 
 /* ---------------- helpers ---------------- */
 
@@ -27,6 +28,10 @@ function hex(theme: Theme, c: string | undefined, fallback = '000000'): string |
   return fallback;
 }
 const solid = (h: string | null): string => (h ? `<a:solidFill><a:srgbClr val="${h}"/></a:solidFill>` : '<a:noFill/>');
+const gradFillXml = (theme: Theme, g: FillGrad): string => {
+  const ang = ((((g.angle ?? 180) - 90) % 360) + 360) % 360;
+  return `<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="${hex(theme, g.from)}"/></a:gs><a:gs pos="100000"><a:srgbClr val="${hex(theme, g.to)}"/></a:gs></a:gsLst><a:lin ang="${Math.round(ang * 60000)}" scaled="0"/></a:gradFill>`;
+};
 export function fromBase64(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -79,9 +84,12 @@ function parasXml(cx: SlideCtx, paras: Para[], look: { font: string; size: numbe
   return paras.map((p, i) => {
     const level = p.level ?? 0;
     const algn = ({ left: 'l', center: 'ctr', right: 'r', justify: 'just' } as Record<string, string>)[p.align ?? defaultAlign ?? look.align] ?? 'l';
-    const bullet = p.list === 'bullet' ? `<a:buFont typeface="Arial"/><a:buChar char="${x(BULLETS[level] === '●' ? '•' : BULLETS[level])}"/>` : p.list === 'number' ? `<a:buFont typeface="+mj-lt"/><a:buAutoNum type="${['arabicPeriod', 'alphaLcPeriod', 'romanLcPeriod', 'arabicPeriod', 'alphaLcPeriod'][level]}"${nums.get(i) && nums.get(i)! > 1 && (i === 0 || paras[i - 1].list !== 'number') ? ` startAt="${nums.get(i)}"` : ''}/>` : '<a:buNone/>';
-    const marL = p.list ? emu(level * 0.5 * 96 + 0.3 * 96) : emu(level * 0.5 * 96);
-    const indent = p.list ? ` indent="${-emu(0.3 * 96)}"` : '';
+    const bltClr = p.bulletColor ? hex(theme, p.bulletColor) : null;
+    const bltColorXml = bltClr ? `<a:buClr><a:srgbClr val="${bltClr}"/></a:buClr>` : '';
+    const bulletChar = p.bullet ?? (BULLETS[level] === '●' ? '•' : BULLETS[level]);
+    const bullet = p.list === 'bullet' ? `${bltColorXml}<a:buFont typeface="Arial"/><a:buChar char="${x(bulletChar)}"/>` : p.list === 'number' ? `${bltColorXml}<a:buFont typeface="+mj-lt"/><a:buAutoNum type="${['arabicPeriod', 'alphaLcPeriod', 'romanLcPeriod', 'arabicPeriod', 'alphaLcPeriod'][level]}"${p.listStart && p.listStart > 1 ? ` startAt="${p.listStart}"` : nums.get(i) && nums.get(i)! > 1 && (i === 0 || paras[i - 1].list !== 'number') ? ` startAt="${nums.get(i)}"` : ''}/>` : '<a:buNone/>';
+    const marL = p.indent !== undefined ? emu(p.indent) : p.list ? emu(level * 0.5 * 96 + 0.3 * 96) : emu(level * 0.5 * 96);
+    const indent = p.hang !== undefined ? ` indent="${-emu(p.hang)}"` : p.list ? ` indent="${-emu(0.3 * 96)}"` : '';
     const spacing = `${p.lh ? `<a:lnSpc><a:spcPct val="${Math.round(p.lh * 100000)}"/></a:lnSpc>` : ''}${p.sb ? `<a:spcBef><a:spcPts val="${Math.round(p.sb * 75)}"/></a:spcBef>` : ''}${p.sa ? `<a:spcAft><a:spcPts val="${Math.round(p.sa * 75)}"/></a:spcAft>` : ''}`;
     const pPr = `<a:pPr marL="${marL}"${indent}${level ? ` lvl="${level}"` : ''} algn="${algn}">${spacing}${bullet}</a:pPr>`;
     const size = (s: number | undefined) => Math.round((s ?? look.size) * scale * 100);
@@ -95,11 +103,11 @@ function parasXml(cx: SlideCtx, paras: Para[], look: { font: string; size: numbe
     return `<a:p>${pPr}${runs}<a:endParaRPr lang="en-US" sz="${size(p.runs[p.runs.length - 1]?.size)}" dirty="0"/></a:p>`;
   }).join('');
 }
-function bodyPr(e: TextEl | ShapeEl, scale: number, pad: number): string {
+function bodyPr(e: TextEl | ShapeEl, scale: number, pad: number, padV = pad): string {
   const anchor = ({ top: 't', middle: 'ctr', bottom: 'b' } as const)[e.valign ?? (e.type === 'shape' ? 'middle' : 'top')];
   const fit = e.type === 'text' ? (e.autofit === 'resize' ? '<a:spAutoFit/>' : e.autofit === 'shrink' ? `<a:normAutofit${scale < 1 ? ` fontScale="${Math.round(scale * 100000)}"` : ''}/>` : '<a:noAutofit/>') : '<a:noAutofit/>';
-  const ins = emu(pad);
-  return `<a:bodyPr wrap="square" lIns="${ins}" tIns="${ins}" rIns="${ins}" bIns="${ins}" anchor="${anchor}" rtlCol="0">${fit}</a:bodyPr>`;
+  const insH = emu(pad), insV = emu(padV);
+  return `<a:bodyPr wrap="square" lIns="${insH}" tIns="${insV}" rIns="${insH}" bIns="${insV}" anchor="${anchor}" rtlCol="0">${fit}</a:bodyPr>`;
 }
 
 /* ---------------- elements ---------------- */
@@ -111,13 +119,13 @@ function spXml(cx: SlideCtx, e: TextEl | ShapeEl): string {
   if (e.type === 'text' && e.placeholder && empty) return '';
   const scale = e.type === 'text' ? shrinkScale(e, look) : 1;
   const geom = e.type === 'shape' ? PRST[e.shape] : 'rect';
-  const fill = e.type === 'shape' ? solid(hex(theme, e.fill ?? '$accent')) : e.fill ? solid(hex(theme, e.fill)) : '<a:noFill/>';
+  const fill = e.grad ? gradFillXml(theme, e.grad) : e.type === 'shape' ? solid(hex(theme, e.fill ?? '$accent')) : e.fill ? solid(hex(theme, e.fill)) : '<a:noFill/>';
   const sw = e.type === 'shape' ? e.strokeW ?? (e.stroke ? 2 : 0) : e.strokeW ?? (e.stroke ? 1 : 0);
   const ln = e.stroke && sw ? `<a:ln w="${emu(sw)}">${solid(hex(theme, e.stroke))}${e.type === 'shape' && e.dash ? '<a:prstDash val="dash"/>' : ''}</a:ln>` : '<a:ln><a:noFill/></a:ln>';
   const effect = e.type === 'shape' && e.shadow ? '<a:effectLst><a:outerShdw blurRad="76200" dist="38100" dir="5400000" algn="t" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="30000"/></a:srgbClr></a:outerShdw></a:effectLst>' : '';
-  const pad = e.type === 'text' ? e.pad ?? 8 : Math.max(6, Math.min(e.w, e.h) * 0.08);
+  const pad = boxPad(e), padV = boxPadV(e);
   const text = empty ? '<a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p>' : parasXml(cx, e.paras, look, scale, e.type === 'shape' ? 'center' : undefined);
-  return `<p:sp><p:nvSpPr>${nvPr(cx, e, e.type === 'text' ? 'TextBox' : 'Shape')}<p:cNvSpPr${e.type === 'text' ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(e)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${fill}${ln}${effect}</p:spPr><p:txBody>${bodyPr(e, scale, pad)}<a:lstStyle/>${text}</p:txBody></p:sp>`;
+  return `<p:sp><p:nvSpPr>${nvPr(cx, e, e.type === 'text' ? 'TextBox' : 'Shape')}<p:cNvSpPr${e.type === 'text' ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(e)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${fill}${ln}${effect}</p:spPr><p:txBody>${bodyPr(e, scale, pad, padV)}<a:lstStyle/>${text}</p:txBody></p:sp>`;
 }
 function lineXml(cx: SlideCtx, e: LineEl): string {
   const theme = cx.deck.theme;
@@ -144,18 +152,20 @@ function picXml(cx: SlideCtx, e: El, src: string, fit: ImageEl['fit'] = 'contain
 function tableXml(cx: SlideCtx, e: TableEl): string {
   const theme = cx.deck.theme;
   const cols = Math.max(1, e.rows[0]?.length ?? 1);
-  const colW = Math.floor(emu(e.w) / cols);
-  const rowH = Math.floor(emu(e.h) / Math.max(1, e.rows.length));
-  const border = hex(theme, e.border ?? '$muted');
+  const colTotal = e.colW?.length === cols ? e.colW.reduce((a, b) => a + b, 0) : 0;
+  const colWs = colTotal > 0 ? e.colW!.map((w) => Math.max(1, Math.round((w / colTotal) * emu(e.w)))) : Array.from({ length: cols }, () => Math.floor(emu(e.w) / cols));
+  const defRowH = Math.floor(emu(e.h) / Math.max(1, e.rows.length));
+  const border = e.border === 'none' ? null : hex(theme, e.border ?? '$muted');
   const lnx = (tag: string) => `<a:${tag} w="12700">${solid(border)}</a:${tag}>`;
-  const rows = e.rows.map((r, ri) => `<a:tr h="${rowH}">${r.map((c) => {
+  const rows = e.rows.map((r, ri) => `<a:tr h="${e.rowH?.[ri] ? emu(e.rowH[ri]) : defRowH}">${r.map((c) => {
     const head = e.header !== false && ri === 0;
     const bg = c.fill ? hex(theme, c.fill) : head ? hex(theme, e.headerFill ?? '$accent') : e.band && ri % 2 === 0 ? hex(theme, '$surface') : null;
     const fg = c.color ? c.color : head ? '#ffffff' : '$text';
-    const look = { font: theme.fonts.body, size: e.size ?? 14, color: fg, b: !!(c.b || head), align: c.align ?? 'left' };
-    return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${parasXml(cx, [{ runs: c.text ? [{ t: c.text }] : [], align: c.align }], look)}</a:txBody><a:tcPr marL="91440" marR="91440" marT="45720" marB="45720" anchor="ctr">${lnx('lnL')}${lnx('lnR')}${lnx('lnT')}${lnx('lnB')}${bg ? solid(bg) : '<a:noFill/>'}</a:tcPr></a:tc>`;
+    const look = { font: c.font ?? theme.fonts.body, size: c.size ?? e.size ?? 14, color: fg, b: !!(c.b || head), align: c.align ?? 'left' };
+    const anchor = ({ top: 't', middle: 'ctr', bottom: 'b' } as const)[c.valign ?? 'middle'];
+    return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${parasXml(cx, [{ runs: c.text ? [{ t: c.text, ...(c.i ? { i: true } : {}) }] : [], align: c.align }], look)}</a:txBody><a:tcPr marL="91440" marR="91440" marT="45720" marB="45720" anchor="${anchor}">${lnx('lnL')}${lnx('lnR')}${lnx('lnT')}${lnx('lnB')}${bg ? solid(bg) : '<a:noFill/>'}</a:tcPr></a:tc>`;
   }).join('')}</a:tr>`).join('');
-  return `<p:graphicFrame><p:nvGraphicFramePr>${nvPr(cx, e, 'Table')}<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>${xfrm({ ...e, rot: undefined }, '', 'p:xfrm')}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${e.header !== false ? 1 : 0}" bandRow="${e.band ? 1 : 0}"/><a:tblGrid>${Array.from({ length: cols }, () => `<a:gridCol w="${colW}"/>`).join('')}</a:tblGrid>${rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
+  return `<p:graphicFrame><p:nvGraphicFramePr>${nvPr(cx, e, 'Table')}<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>${xfrm({ ...e, rot: undefined }, '', 'p:xfrm')}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${e.header !== false ? 1 : 0}" bandRow="${e.band ? 1 : 0}"/><a:tblGrid>${colWs.map((w) => `<a:gridCol w="${w}"/>`).join('')}</a:tblGrid>${rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
 }
 function textBox(cx: SlideCtx, e: El, md: string, opts: Partial<TextEl> = {}): string {
   const el: TextEl = { id: e.id, type: 'text', x: e.x, y: e.y, w: e.w, h: e.h, rot: e.rot, link: e.link, name: e.name, alt: e.alt, paras: md.split('\n').map((t) => ({ runs: [{ t }] })), valign: 'middle', ...opts };

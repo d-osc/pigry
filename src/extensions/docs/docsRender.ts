@@ -1,7 +1,8 @@
 /** How a document page looks: one stylesheet for the editor surface and for pictures of pages, plus the renderer
  * agents use to see pages (the page column laid out off-screen, paginated, and drawn through an SVG image). */
-import { STYLE_LOOK, fillFields, pageInches, paginate, type Doc, type ParaStyle } from './docs';
-import { blocksHtml, cssFont } from './docsFormat';
+import { STYLE_LOOK, fillFields, pageInches, paginate, plainText, styleLook, type Doc, type ParaStyle } from './docs';
+import { blocksHtml, cssFont, flowCss, hfParasHtml, pageHf, type FieldValues } from './docsFormat';
+import { layoutTabs } from './docsTabs';
 
 export const PX_PER_IN = 96;
 export const PAGE_GAP = 16;
@@ -10,25 +11,21 @@ export const PAGE_GAP = 16;
 export function docPageCss(scope: string, doc: Doc): string {
   const S = scope;
   const heads = (Object.keys(STYLE_LOOK) as ParaStyle[]).filter((s) => s !== 'normal').map((s) => {
-    const look = STYLE_LOOK[s];
-    return `${S} [data-style="${s}"]{font-size:${look.size}pt;margin:${look.sb}pt 0 ${look.sa}pt;font-weight:400;${look.color ? `color:${look.color};` : ''}${look.italic ? 'font-style:italic;' : ''}}`;
+    const look = styleLook(doc, s);
+    return `${S} [data-style="${s}"]{font-size:${look.size}pt;margin:${look.sb}pt 0 ${look.sa}pt;font-weight:400;${look.color ? `color:${look.color};` : ''}${look.italic === undefined ? '' : look.italic ? 'font-style:italic;' : 'font-style:normal;'}${look.font ? `font-family:${cssFont(look.font)};` : ''}}`;
   }).join('\n');
-  const levels = Array.from({ length: 9 }, (_, i) => `${S} [data-list][data-lvl="${i}"]{margin-left:${0.5 + i * 0.5}in}`).join('\n');
-  return `${S}{font-family:${cssFont(doc.font.family)},Arial,sans-serif;font-size:${doc.font.size}pt;line-height:1.15;color:#000;white-space:pre-wrap;overflow-wrap:break-word;outline:none;tab-size:4;caret-color:#000}
+  return `${S}{font-family:${cssFont(doc.font.family)};font-size:${doc.font.size}pt;line-height:1.15;color:#000;white-space:pre-wrap;overflow-wrap:break-word;outline:none;tab-size:4;caret-color:#000}
 ${S} p,${S} h1,${S} h2,${S} h3,${S} h4,${S} h5,${S} h6{margin:0;font-weight:400}
 ${heads}
-${S} [data-list]{position:relative}
-${S} [data-list]::before{content:attr(data-label);position:absolute;left:-0.36in;width:0.3in;text-align:right;white-space:nowrap;font-style:normal;text-decoration:none}
-${S} [data-list="check"]::before{cursor:pointer;font-size:1.15em;line-height:1}
 ${S} [data-list="check"][data-checked="true"]{text-decoration:line-through;color:#5f6368}
-${levels}
+${Array.from({ length: 9 }, (_, i) => `${S} [data-list][data-lvl="${i}"]{margin-left:${0.5 + i * 0.5}in}`).join(String.fromCharCode(10))}
 ${S} b{font-weight:700}
 ${S} a{color:#1155cc;text-decoration:underline}
 ${S} code{font-family:'Courier New',monospace}
 ${S} img.dc-img{max-width:100%;height:auto;vertical-align:bottom}
 ${S} img.dc-img--on{outline:2px solid #1a73e8;outline-offset:1px}
 ${S} table.dc-table{border-collapse:collapse;width:100%;table-layout:fixed;margin:4pt 0;white-space:pre-wrap}
-${S} table.dc-table td{border:1px solid #000;padding:5pt;vertical-align:top;min-width:1.5em}
+${flowCss(S)}
 ${S} table.dc-table td.dc-cell--on{background-image:linear-gradient(rgba(26,115,232,.14),rgba(26,115,232,.14))}
 ${S} ins[data-s]{color:#188038;text-decoration:underline;text-decoration-color:#188038}
 ${S} del[data-s]{color:#c5221f;text-decoration:line-through}
@@ -52,28 +49,52 @@ ${S} .dc-toc__empty{color:#80868b;font-style:italic}`;
 }
 
 export interface PageGeometry { pageW: number; pageH: number; contentW: number; contentH: number; mt: number; ml: number; mb: number; stride: number }
+/** Rough height in pixels of a header or a footer (its paragraphs, wrapped at `contentW`), to tell whether it reaches into the text. */
+function hfHeight(hf: Doc['header'], contentW: number): number {
+  if (!hf) return 0;
+  if (!hf.paras?.length) return 18;
+  return hf.paras.reduce((sum, p) => {
+    const size = Math.max(8, ...p.runs.map((r) => ('size' in r ? r.size ?? 11 : 11)));
+    const width = plainText(p).length * size * 0.5 * (PX_PER_IN / 72);
+    return sum + Math.max(1, Math.ceil(width / Math.max(48, contentW))) * size * 1.25 * (PX_PER_IN / 72) + (p.sb ?? 0) + (p.sa ?? 0);
+  }, 4);
+}
+/** Width and height of a page in device-independent pixels. A formatted header or footer that reaches into the text
+ * pushes the text, as in Word. */
 export function pageGeometry(doc: Doc): PageGeometry {
   const { w, h } = pageInches(doc.page);
   const m = doc.page.margins;
   const pageW = Math.round(w * PX_PER_IN), pageH = Math.round(h * PX_PER_IN);
+  const contentW = Math.max(48, Math.round((w - m.left - m.right) * PX_PER_IN));
+  const head = Math.max(hfHeight(doc.header, contentW), doc.firstPageDifferent ? hfHeight(doc.firstHeader, contentW) : 0);
+  const foot = Math.max(hfHeight(doc.footer, contentW), doc.firstPageDifferent ? hfHeight(doc.firstFooter, contentW) : 0);
+  const mt = head ? Math.max(Math.round(m.top * PX_PER_IN), Math.round((doc.page.header ?? 0.5) * PX_PER_IN) + head + 8) : Math.round(m.top * PX_PER_IN);
+  const mb = foot ? Math.max(Math.round(m.bottom * PX_PER_IN), Math.round((doc.page.footer ?? 0.5) * PX_PER_IN) + foot + 8) : Math.round(m.bottom * PX_PER_IN);
   return {
-    pageW, pageH,
-    contentW: Math.max(48, Math.round((w - m.left - m.right) * PX_PER_IN)),
-    contentH: Math.max(48, Math.round((h - m.top - m.bottom) * PX_PER_IN)),
-    mt: Math.round(m.top * PX_PER_IN), ml: Math.round(m.left * PX_PER_IN), mb: Math.round(m.bottom * PX_PER_IN),
+    pageW, pageH, contentW,
+    contentH: Math.max(48, pageH - mt - mb),
+    mt, ml: Math.round(m.left * PX_PER_IN), mb,
     stride: pageH + PAGE_GAP,
   };
 }
+/** Where a formatted header / footer of the page starts and how tall it may be. */
+export function hfBox(doc: Doc, g: PageGeometry, which: 'header' | 'footer'): { top: number; height: number } {
+  return which === 'header'
+    ? { top: Math.round((doc.page.header ?? 0.5) * PX_PER_IN), height: Math.max(12, g.mt - Math.round((doc.page.header ?? 0.5) * PX_PER_IN) - 6) }
+    : { top: g.pageH - g.mb + 6, height: Math.max(12, g.mb - 6 - Math.round((doc.page.footer ?? 0.5) * PX_PER_IN)) };
+}
 
-/** Measures the top-level blocks of a laid-out surface, then pushes the ones that do not fit to the next page.
- * Paragraphs get padding (the parser ignores it); tables get margin (tables have no padding when collapsed). */
+/** Lays the tab stops out, then measures the top-level blocks of a laid-out surface and pushes the ones that do not
+ * fit to the next page. Paragraphs get padding (the parser ignores it); tables get margin (tables have no padding
+ * when collapsed). */
 export function layoutPages(surface: HTMLElement, g: PageGeometry): number {
   const kids = [...surface.children] as HTMLElement[];
   for (const el of kids) { if (el.dataset.push) { if (el.tagName === 'TABLE') el.style.marginTop = el.dataset.margin ?? ''; else el.style.paddingTop = ''; delete el.dataset.push; delete el.dataset.margin; } }
+  layoutTabs(surface);
   const base = surface.getBoundingClientRect().top;
   const zoom = surface.offsetHeight ? surface.getBoundingClientRect().height / surface.offsetHeight : 1;
   const rects = kids.map((el) => { const r = el.getBoundingClientRect(); return { top: (r.top - base) / zoom, height: r.height / zoom }; });
-  const items = kids.map((el, i) => ({ ...rects[i], pageBreak: el.getAttribute('data-block') === 'pagebreak' }));
+  const items = kids.map((el, i) => ({ ...rects[i], pageBreak: el.getAttribute('data-block') === 'pagebreak', keep: el.hasAttribute('data-keep') }));
   const { pushes, pages } = paginate(items, g.contentH, g.stride);
   kids.forEach((el, i) => {
     const push = pushes[i];
@@ -132,15 +153,22 @@ export async function renderPages(doc: Doc, opts: { pages?: number[]; scale?: nu
     const m = doc.page.margins;
     for (let k = 0; k < shown.length; k++) {
       const n = shown[k];
-      const hfText = (hf: Doc['header'], y: number) => {
-        if (!hf || (doc.firstPageDifferent && n === 1)) return '';
+      const fields: FieldValues = { page: n, pages, title: doc.title, date };
+      const hfPart = (which: 'header' | 'footer') => {
+        const hf = pageHf(doc, which, n);
+        if (!hf) return '';
+        if (hf.paras?.length) {
+          const box = hfBox(doc, g, which);
+          return `<foreignObject x="${g.ml}" y="${box.top}" width="${g.contentW}" height="${box.height}"><div xmlns="http://www.w3.org/1999/xhtml" style="display:flex;flex-direction:column;${which === 'footer' ? 'justify-content:flex-end;' : ''}width:${g.contentW}px;height:${box.height}px;overflow:hidden"><div class="dcp" style="width:${g.contentW}px">${hfParasHtml(hf, doc, fields)}</div></div></foreignObject>`;
+        }
         const anchor = hf.align === 'center' ? 'middle' : hf.align === 'right' ? 'end' : 'start';
         const x = hf.align === 'center' ? g.pageW / 2 : hf.align === 'right' ? g.pageW - m.right * PX_PER_IN : m.left * PX_PER_IN;
-        return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Arial" font-size="12" fill="#5f6368">${svgEsc(fillFields(hf.text, { page: n, pages, title: doc.title, date }))}</text>`;
+        const y = which === 'header' ? Math.max(14, g.mt / 2) : g.pageH - Math.max(10, g.mb / 2 - 6);
+        return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Arial" font-size="12" fill="#5f6368">${svgEsc(fillFields(hf.text, fields))}</text>`;
       };
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${g.pageW}" height="${g.pageH}"><rect width="100%" height="100%" fill="${doc.page.color ?? '#ffffff'}"/>`
         + `<foreignObject x="${g.ml}" y="${g.mt}" width="${g.contentW}" height="${g.contentH}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${g.contentW}px;height:${g.contentH}px;overflow:hidden;position:relative">${css}<div style="position:absolute;left:0;top:${-(n - 1) * g.stride}px;width:${g.contentW}px">${html}</div></div></foreignObject>`
-        + hfText(doc.header, Math.max(14, g.mt / 2)) + hfText(doc.footer, g.pageH - Math.max(10, g.mb / 2 - 6)) + '</svg>';
+        + hfPart('header') + hfPart('footer') + '</svg>';
       const img = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
       const x = GAP + k * (W + GAP);
       ctx.fillStyle = 'rgba(60,64,67,.25)';

@@ -2,7 +2,7 @@
  * so a slide looks the same everywhere. Pure string building (no DOM) — node tests import it. */
 import {
   BULLETS, PLACEHOLDER_HINT, animSteps, animTimes, hasText, paraText, resolveColor, roleLook, shrinkScale,
-  type Anim, type Background, type ChartEl, type Deck, type El, type LineEl, type Para, type Run, type ShapeEl, type ShapeKind, type Slide, type TextEl, type Theme,
+  type Anim, type Background, type ChartEl, type Deck, type El, type LineEl, type Para, type Run, type ShadowLook, type ShapeEl, type ShapeKind, type Slide, type TextEl, type Theme,
 } from './slides.ts';
 
 export const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -19,12 +19,13 @@ export const SLIDE_CSS = `
 .sld-flow{counter-reset:n0 n1 n2 n3 n4;outline:none;overflow-wrap:break-word;word-break:normal;white-space:pre-wrap;min-height:1em}
 .sld-p{position:relative;margin:0;padding:0;min-height:1em}
 .sld-p[data-list]{padding-left:1.35em}
-.sld-p[data-list]::before{position:absolute;left:0;width:1.35em;text-align:left}
+.sld-p[data-list]::before{position:absolute;left:0;width:1.35em;text-align:left;color:var(--blt-c,inherit)}
 .sld-p[data-list=bullet]::before{content:"${BULLETS[0]}";font-size:.75em;line-height:1.6}
 .sld-p[data-list=bullet][data-level="1"]::before{content:"${BULLETS[1]}"}
 .sld-p[data-list=bullet][data-level="2"]::before{content:"${BULLETS[2]}"}
 .sld-p[data-list=bullet][data-level="3"]::before{content:"${BULLETS[3]}"}
 .sld-p[data-list=bullet][data-level="4"]::before{content:"${BULLETS[4]}"}
+.sld-p[data-list=bullet][data-bullet]::before{content:attr(data-bullet);font-size:var(--blt-sz,1em);line-height:inherit}
 .sld-p:not([data-list]){counter-reset:n0 n1 n2 n3 n4}
 .sld-p[data-list=number]:not([data-level]){counter-increment:n0}.sld-p[data-list=number]:not([data-level])::before{content:counter(n0) "."}
 .sld-p[data-list=number][data-level="1"]{counter-increment:n1}.sld-p[data-list=number][data-level="1"]::before{content:counter(n1,lower-alpha) "."}
@@ -94,20 +95,53 @@ function runHtml(r: Run, theme: Theme, refs: boolean): string {
 /** Paragraphs as HTML; refs keeps theme colour references (data-color) so the editor can read them back. */
 export function parasHtml(paras: Para[], theme: Theme, refs = false, hidePara?: Set<number>): string {
   return paras.map((p, i) => {
-    const attrs = [p.list ? ` data-list="${p.list}"` : '', p.level ? ` data-level="${p.level}"` : ''].join('');
+    const attrs = [
+      p.list ? ` data-list="${p.list}"` : '',
+      p.level ? ` data-level="${p.level}"` : '',
+      p.bullet ? ` data-bullet="${esc(p.bullet)}"` : '',
+      p.bulletColor ? ` data-bcolor="${esc(p.bulletColor)}"` : '',
+      p.indent !== undefined ? ` data-indent="${n1(p.indent)}"` : '',
+      p.hang !== undefined ? ` data-hang="${n1(p.hang)}"` : '',
+      p.listStart !== undefined ? ` data-start="${p.listStart}"` : '',
+    ].join('');
     const st: string[] = [];
-    if (p.align && p.align !== 'left') st.push(`text-align:${p.align}`);
+    if (p.align) st.push(`text-align:${p.align}`);
     if (p.lh) st.push(`line-height:${p.lh}`);
-    if (p.level) st.push(`margin-left:${n1(p.level * 1.2)}em`);
-    if (p.sb) st.push(`margin-top:${p.sb}px`);
-    if (p.sa) st.push(`margin-bottom:${p.sa}px`);
+    if (p.bulletColor) st.push(`--blt-c:${resolveColor(theme, p.bulletColor)}`);
+    if (p.bullet && p.runs[0]?.size) st.push(`--blt-sz:${n1(p.runs[0].size)}pt`);
+    if (p.list === 'number' && p.listStart !== undefined) st.push(`counter-set:n${p.level ?? 0} ${p.listStart - 1}`);
+    if (p.indent !== undefined || p.hang !== undefined) {
+      const ind = Math.max(0, p.indent ?? 0), hang = p.hang ?? 0;
+      if (p.list) {
+        if (hang > 0) {
+          const ml = Math.max(0, ind - hang), pl = Math.min(ind, hang) || hang;
+          if (ml) st.push(`margin-left:${n1(ml)}px`);
+          st.push(`padding-left:${n1(pl)}px`);
+        } else if (ind) st.push(`margin-left:${n1(ind)}px`);
+      } else {
+        if (ind) st.push(`margin-left:${n1(ind)}px`);
+        if (hang) st.push(`text-indent:${n1(-hang)}px`);
+      }
+    } else if (p.level) st.push(`margin-left:${n1(p.level * 1.2)}em`);
+    if (p.sb) st.push(`margin-top:${n1(p.sb)}px`);
+    if (p.sa) st.push(`margin-bottom:${n1(p.sa)}px`);
     if (hidePara?.has(i)) st.push('visibility:hidden');
     const inner = p.runs.length ? p.runs.map((r) => runHtml(r, theme, refs)).join('') : '<br>';
     return `<div class="sld-p"${attrs}${st.length ? ` style="${st.join(';')}"` : ''}>${inner}</div>`;
   }).join('');
 }
 const isEmpty = (paras: Para[]): boolean => paras.every((p) => !paraText(p).trim());
-export const boxPad = (el: TextEl | ShapeEl): number => (el.type === 'text' ? el.pad ?? 8 : Math.max(6, Math.min(el.w, el.h) * 0.08));
+export const boxPad = (el: TextEl | ShapeEl): number => (el.pad !== undefined ? el.pad : el.type === 'text' ? 8 : Math.max(6, Math.min(el.w, el.h) * 0.08));
+export const boxPadV = (el: TextEl | ShapeEl): number => (el.padV !== undefined ? el.padV : boxPad(el));
+/** The CSS padding of a text box: left/right from pad, top/bottom from padV, each side overridable (padL … padB). */
+export const boxPaddingCss = (el: TextEl | ShapeEl): string => {
+  const h = boxPad(el), v = boxPadV(el);
+  const l = el.padL ?? h, r = el.padR ?? h, t = el.padT ?? v, b = el.padB ?? v;
+  if (l === r && t === b && l === t) return `${n1(l)}px`;
+  if (l === r && t === b) return `${n1(t)}px ${n1(l)}px`;
+  return `${n1(t)}px ${n1(r)}px ${n1(b)}px ${n1(l)}px`;
+};
+export const DEFAULT_SHADOW: ShadowLook = { x: 0, y: 3, blur: 6, alpha: 0.28 };
 /** The inherited text style of a box (theme font, size and colour by role; shapes centre their text). */
 export function flowStyle(deck: Deck, slide: Slide, el: TextEl | ShapeEl): string {
   const look = roleLook(deck.theme, el.type === 'text' ? el.role : undefined, slide.layout);
@@ -139,10 +173,12 @@ function textBoxHtml(deck: Deck, slide: Slide, el: TextEl | ShapeEl, opts: Rende
   const paras = placeholder
     ? `<div class="sld-p sld-ph"${role === 'body' ? ' data-list="bullet"' : ''}><span>${esc(PLACEHOLDER_HINT[role ?? 'body'])}</span></div>`
     : parasHtml(el.paras, theme);
-  const boxSt = [`padding:${n1(boxPad(el))}px`];
+  const boxSt = [`padding:${boxPaddingCss(el)}`];
   if (el.type === 'text') {
-    if (el.fill) boxSt.push(`background:${resolveColor(theme, el.fill)}`);
+    if (el.grad) boxSt.push(`background:linear-gradient(${el.grad.angle ?? 180}deg,${resolveColor(theme, el.grad.from)},${resolveColor(theme, el.grad.to)})`);
+    else if (el.fill) boxSt.push(`background:${resolveColor(theme, el.fill)}`);
     if (el.stroke && el.strokeW !== 0) boxSt.push(`border:${el.strokeW ?? 1}px solid ${resolveColor(theme, el.stroke)}`);
+    if (el.radius) boxSt.push(`border-radius:${n1(el.radius)}px`);
   }
   return `<div class="sld-box sld-v-${valign}" style="${boxSt.join(';')}"><div class="sld-flow" style="${flow}">${paras}</div></div>`;
 }
@@ -160,12 +196,16 @@ function polygon(n: number, w: number, h: number, rot = -90, inner = 0): [number
   }
   return out;
 }
-/** SVG path of a shape in a w × h box. */
-export function shapePath(kind: ShapeKind, w: number, h: number): string {
+/** SVG path of a shape in a w × h box. radius: the corner radius of a rounded rectangle (a sixth of the short side by default). */
+export function shapePath(kind: ShapeKind, w: number, h: number, radius?: number): string {
   const m = Math.min(w, h);
   switch (kind) {
     case 'rect': return pts([[0, 0], [w, 0], [w, h], [0, h]]);
-    case 'roundRect': { const r = Math.min(m * 0.18, 24); return `M${r},0 H${w - r} Q${w},0 ${w},${r} V${h - r} Q${w},${h} ${w - r},${h} H${r} Q0,${h} 0,${h - r} V${r} Q0,0 ${r},0 Z`; }
+    case 'roundRect': {
+      // Circular corners (the way PowerPoint and Slides draw them): a quadratic curve would look pinched.
+      const r = radius !== undefined ? Math.min(m / 2, Math.max(0, radius)) : Math.min(m * 0.18, 24);
+      return `M${r},0 H${n1(w - r)} A${n1(r)},${n1(r)} 0 0 1 ${n1(w)},${n1(r)} V${n1(h - r)} A${n1(r)},${n1(r)} 0 0 1 ${n1(w - r)},${n1(h)} H${r} A${n1(r)},${n1(r)} 0 0 1 0,${n1(h - r)} V${n1(r)} A${n1(r)},${n1(r)} 0 0 1 ${r},0 Z`;
+    }
     case 'ellipse': return `M0,${h / 2} A${w / 2},${h / 2} 0 1 0 ${w},${h / 2} A${w / 2},${h / 2} 0 1 0 0,${h / 2} Z`;
     case 'triangle': return pts([[w / 2, 0], [w, h], [0, h]]);
     case 'rightTriangle': return pts([[0, 0], [w, h], [0, h]]);
@@ -173,7 +213,7 @@ export function shapePath(kind: ShapeKind, w: number, h: number): string {
     case 'pentagon': return pts(polygon(5, w, h));
     case 'hexagon': return pts([[w * 0.25, 0], [w * 0.75, 0], [w, h / 2], [w * 0.75, h], [w * 0.25, h], [0, h / 2]]);
     case 'octagon': { const a = m * 0.29; return pts([[a, 0], [w - a, 0], [w, a], [w, h - a], [w - a, h], [a, h], [0, h - a], [0, a]]); }
-    case 'star': return pts(polygon(5, w, h, -90, 0.42));
+    case 'star': return pts(polygon(5, w, h, -90, 0.382));
     case 'plus': { const a = w / 3, b = h / 3; return pts([[a, 0], [w - a, 0], [w - a, b], [w, b], [w, h - b], [w - a, h - b], [w - a, h], [a, h], [a, h - b], [0, h - b], [0, b], [a, b]]); }
     case 'chevron': { const a = Math.min(w * 0.4, h * 0.5); return pts([[0, 0], [w - a, 0], [w, h / 2], [w - a, h], [0, h], [a, h / 2]]); }
     case 'parallelogram': { const a = w * 0.22; return pts([[a, 0], [w, 0], [w - a, h], [0, h]]); }
@@ -193,10 +233,21 @@ export function shapePath(kind: ShapeKind, w: number, h: number): string {
 function shapeHtml(deck: Deck, slide: Slide, el: ShapeEl, opts: RenderOpts): string {
   const t = deck.theme;
   const sw = el.strokeW ?? (el.stroke ? 2 : 0);
-  const fill = resolveColor(t, el.fill ?? '$accent');
+  let defs = '';
+  let fill = resolveColor(t, el.fill ?? '$accent');
+  if (el.grad) {
+    const rad = ((el.grad.angle ?? 180) * Math.PI) / 180;
+    const dx = Math.sin(rad), dy = -Math.cos(rad), m = Math.max(Math.abs(dx), Math.abs(dy)) || 1;
+    const x1 = n1((0.5 - dx / (2 * m)) * 100), y1 = n1((0.5 - dy / (2 * m)) * 100);
+    const x2 = n1((0.5 + dx / (2 * m)) * 100), y2 = n1((0.5 + dy / (2 * m)) * 100);
+    const gid = `sg-${esc(el.id)}`;
+    defs = `<defs><linearGradient id="${gid}" x1="${x1}%" y1="${y1}%" x2="${x2}%" y2="${y2}%"><stop offset="0%" stop-color="${resolveColor(t, el.grad.from)}"/><stop offset="100%" stop-color="${resolveColor(t, el.grad.to)}"/></linearGradient></defs>`;
+    fill = `url(#${gid})`;
+  }
   const stroke = el.stroke ? resolveColor(t, el.stroke) : 'none';
-  const filter = el.shadow ? ' style="filter:drop-shadow(0 3px 6px rgba(0,0,0,.28))"' : '';
-  const geom = `<svg class="sld-geom" viewBox="0 0 ${n1(el.w)} ${n1(el.h)}" preserveAspectRatio="none"${filter}><path d="${shapePath(el.shape, el.w, el.h)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${el.dash ? ` stroke-dasharray="${sw * 3} ${sw * 2}"` : ''} vector-effect="non-scaling-stroke"/></svg>`;
+  const sh = el.shadowLook ?? DEFAULT_SHADOW;
+  const filter = el.shadow ? ` style="filter:drop-shadow(${n1(sh.x)}px ${n1(sh.y)}px ${n1(sh.blur)}px rgba(0,0,0,${n1(sh.alpha)}))"` : '';
+  const geom = `<svg class="sld-geom" viewBox="0 0 ${n1(el.w)} ${n1(el.h)}" preserveAspectRatio="none"${filter}>${defs}<path d="${shapePath(el.shape, el.w, el.h, el.radius)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${el.dash ? ` stroke-dasharray="${sw * 4} ${sw * 3}"` : ''} vector-effect="non-scaling-stroke"/></svg>`;
   return geom + (isEmpty(el.paras) ? '' : textBoxHtml(deck, slide, el, opts));
 }
 function lineHtml(theme: Theme, el: LineEl): string {
@@ -215,7 +266,7 @@ function lineHtml(theme: Theme, el: LineEl): string {
   const cut = (k: LineEl['end']) => (k === 'arrow' ? sw * 3.5 : 0);
   const sx = x1 + Math.cos(ang) * cut(el.start), sy = y1 + Math.sin(ang) * cut(el.start);
   const ex = x2 - Math.cos(ang) * cut(el.end), ey = y2 - Math.sin(ang) * cut(el.end);
-  return `<svg class="sld-line" viewBox="0 0 ${n1(Math.max(1, el.w))} ${n1(Math.max(1, el.h))}" preserveAspectRatio="none"><line x1="${n1(sx)}" y1="${n1(sy)}" x2="${n1(ex)}" y2="${n1(ey)}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"${el.dash ? ` stroke-dasharray="${sw * 3} ${sw * 2.5}"` : ''}/>${head(x2, y2, ang, el.end)}${head(x1, y1, ang + Math.PI, el.start)}</svg>`;
+  return `<svg class="sld-line" viewBox="0 0 ${n1(Math.max(1, el.w))} ${n1(Math.max(1, el.h))}" preserveAspectRatio="none"><line x1="${n1(sx)}" y1="${n1(sy)}" x2="${n1(ex)}" y2="${n1(ey)}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"${el.dash ? ` stroke-dasharray="${sw * 4} ${sw * 3}"` : ''}/>${head(x2, y2, ang, el.end)}${head(x1, y1, ang + Math.PI, el.start)}</svg>`;
 }
 
 /* ---------------- charts ---------------- */
@@ -323,14 +374,26 @@ export function elementInner(deck: Deck, slide: Slide, el: El, opts: RenderOpts 
     case 'image': return `<img class="sld-img" src="${esc(el.src)}" alt="${esc(el.alt ?? '')}" draggable="false" style="object-fit:${el.fit ?? 'cover'}${el.radius ? `;border-radius:${el.radius}px` : ''}">`;
     case 'table': {
       const size = el.size ?? 14;
-      const border = resolveColor(t, el.border ?? '$muted');
-      const rows = el.rows.map((r, ri) => `<tr>${r.map((c) => {
+      const border = el.border === 'none' ? '' : resolveColor(t, el.border ?? '$muted');
+      const cols = el.rows[0]?.length ?? 0;
+      const colTotal = el.colW?.length === cols ? el.colW.reduce((a, b) => a + b, 0) : 0;
+      const colgroup = colTotal > 0 ? `<colgroup>${el.colW!.map((w) => `<col style="width:${n1((w / colTotal) * 100)}%"/>`).join('')}</colgroup>` : '';
+      const rows = el.rows.map((r, ri) => `<tr${el.rowH?.[ri] ? ` style="height:${n1(el.rowH[ri])}px"` : ''}>${r.map((c) => {
         const head = el.header !== false && ri === 0;
         const bg = c.fill ? resolveColor(t, c.fill) : head ? resolveColor(t, el.headerFill ?? '$accent') : el.band && ri % 2 === 0 ? t.colors.surface : 'transparent';
         const fg = c.color ? resolveColor(t, c.color) : head ? '#ffffff' : t.colors.text;
-        return `<td style="border:1px solid ${border};background:${bg};color:${fg};text-align:${c.align ?? 'left'};font-weight:${c.b || head ? 700 : 400}">${esc(c.text) || '&nbsp;'}</td>`;
+        const cs = [
+          border ? `border:1px solid ${border}` : 'border:none',
+          `background:${bg}`, `color:${fg}`, `text-align:${c.align ?? 'left'}`,
+          `font-weight:${c.b || head ? 700 : 400}`,
+          ...(c.i ? ['font-style:italic'] : []),
+          ...(c.valign ? [`vertical-align:${c.valign}`] : []),
+          ...(c.font ? [`font-family:${cssFont(c.font)}`] : []),
+          ...(c.size ? [`font-size:${n1(c.size)}pt`] : []),
+        ];
+        return `<td style="${cs.join(';')}">${esc(c.text) || '&nbsp;'}</td>`;
       }).join('')}</tr>`).join('');
-      return `<table class="sld-table" style="font-family:${cssFont(t.fonts.body)};font-size:${size}pt"><tbody>${rows}</tbody></table>`;
+      return `<table class="sld-table" style="font-family:${cssFont(t.fonts.body)};font-size:${size}pt">${colgroup}<tbody>${rows}</tbody></table>`;
     }
     case 'chart': return chartSvg(el, t);
     case 'icon': return `<div class="sld-icon" style="font-size:${n1(Math.min(el.w, el.h) * 0.82)}px${el.color ? `;color:${resolveColor(t, el.color)}` : ''}">${esc(el.glyph)}</div>`;

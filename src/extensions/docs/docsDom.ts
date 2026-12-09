@@ -2,9 +2,10 @@
  * imported HTML into blocks, maps the DOM selection to model positions and back, and makes suggesting-mode
  * edits (insertions / deletions) as markup. Needs a DOM, so it is not imported by node tests or pure code. */
 import {
-  cleanupRefs, emptyPara, newId, normalizeRuns, type Align, type Block, type Cell, type Doc, type ListKind, type Marks, type Para, type ParaStyle, type Pos,
-  type Range as DocRange, type Run, type Suggestion, type Table,
+  cleanupRefs, emptyPara, newId, normalizeRuns, type Align, type Block, type Border, type Cell, type Doc, type ListKind, type Marks, type Para, type ParaStyle, type Pos,
+  type Range as DocRange, type Run, type Suggestion, type TabStop, type Table, type Underline,
 } from './docs';
+import { borderFromCss, borderOf } from './docsFormat';
 
 const BLOCK_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'NAV', 'ASIDE', 'FIGURE', 'FIGCAPTION', 'DL', 'DT', 'DD', 'ADDRESS', 'BODY', 'CENTER', 'FORM', 'UL', 'OL', 'TABLE', 'HR', 'TBODY', 'THEAD', 'TFOOT', 'TR', 'TD', 'TH', 'CAPTION']);
 const SKIP_TAGS = new Set(['STYLE', 'SCRIPT', 'META', 'TITLE', 'HEAD', 'LINK', 'TEMPLATE', 'NOSCRIPT', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'SVG', 'CANVAS', 'IFRAME', 'OBJECT']);
@@ -37,14 +38,39 @@ export function toHex(css: string | null | undefined): string | undefined {
   }
   return NAMED[c];
 }
-/** CSS length → points. */
-function toPt(v: string): number | undefined {
+/** A CSS length in points, as exactly as it was written. */
+function lengthPt(v: string): number | undefined {
   const m = /^(-?[\d.]+)(pt|px|in|cm|mm|em|rem)?$/.exec(v.trim());
   if (!m) return undefined;
   const n = parseFloat(m[1]);
   const u = m[2] ?? 'px';
-  const pt = u === 'pt' ? n : u === 'px' ? n * 0.75 : u === 'in' ? n * 72 : u === 'cm' ? n * 28.3465 : u === 'mm' ? n * 2.83465 : n * 11;
-  return Math.round(pt * 2) / 2;
+  return u === 'pt' ? n : u === 'px' ? n * 0.75 : u === 'in' ? n * 72 : u === 'cm' ? n * 28.3465 : u === 'mm' ? n * 2.83465 : n * 11;
+}
+const toPt = (v: string): number | undefined => { const pt = lengthPt(v); return pt === undefined ? undefined : Math.round(pt * 2) / 2; };
+/** CSS length → points to a tenth (indents, as the model keeps them). */
+const toTenth = (v: string): number | undefined => { const pt = lengthPt(v); return pt === undefined ? undefined : Math.round(pt * 10) / 10; };
+const SIDES = [['bt', 'top'], ['bb', 'bottom'], ['bl', 'left'], ['br', 'right']] as const;
+type Side = (typeof SIDES)[number][0];
+type SideBorders = Pick<Record<Side, Border>, Side>;
+function sidesFrom(st: CSSStyleDeclaration): SideBorders {
+  const out: Partial<Record<Side, Border>> = {};
+  for (const [k, side] of SIDES) { const b = borderOf(st, side); if (b) out[k] = b; }
+  return out as SideBorders;
+}
+/** The kind of an underlining element (set inline by the renderer; a plain <u> is a single line). */
+function underlineKind(st: CSSStyleDeclaration): Underline | undefined {
+  const how = st.textDecorationStyle;
+  if (how === 'double' || how === 'dotted' || how === 'dashed' || how === 'wavy') return how;
+  const th = st.textDecorationThickness;
+  if (th && /em$/.test(th) && parseFloat(th) >= 0.1) return 'thick';
+  return undefined;
+}
+/** Marks in the order the model stores them, so a page read back compares equal to the document it was drawn from. */
+const MARK_ORDER = ['b', 'i', 'u', 's', 'sup', 'sub', 'code', 'color', 'bg', 'font', 'size', 'link', 'c', 'ins', 'del', 'us', 'caps', 'spacing'] as const;
+function ordered(m: Marks): Marks {
+  const out: Record<string, unknown> = {};
+  for (const k of MARK_ORDER) { const v = m[k]; if (v !== undefined) out[k] = k === 'c' ? [...(m.c ?? [])] : v; }
+  return out as Marks;
 }
 const FONT_SIZES_HTML = [0, 7.5, 10, 12, 13.5, 18, 24, 36];
 function firstFamily(v: string): string | undefined {
@@ -60,7 +86,7 @@ function marksFrom(el: HTMLElement, m: Marks, ctx: WalkCtx): Marks {
   const tag = el.tagName;
   if (tag === 'B' || tag === 'STRONG') n.b = true;
   if (tag === 'I' || tag === 'EM' || tag === 'CITE' || tag === 'VAR') n.i = true;
-  if (tag === 'U') n.u = true;
+  if (tag === 'U') { n.u = true; const kind = underlineKind(el.style); if (kind) n.us = kind; else delete n.us; }
   if (tag === 'S' || tag === 'STRIKE') n.s = true;
   if (tag === 'SUP' && !el.hasAttribute('data-fn')) { n.sup = true; delete n.sub; }
   if (tag === 'SUB') { n.sub = true; delete n.sup; }
@@ -87,7 +113,12 @@ function marksFrom(el: HTMLElement, m: Marks, ctx: WalkCtx): Marks {
     if (st.fontStyle === 'italic' || st.fontStyle === 'oblique') n.i = true; else if (st.fontStyle === 'normal') delete n.i;
     const td = `${st.textDecorationLine || ''} ${st.textDecoration || ''}`;
     if (/underline/.test(td)) n.u = true;
+    if (st.textDecorationStyle) { const kind = underlineKind(st); if (kind) n.us = kind; }
     if (/line-through/.test(td)) n.s = true;
+    if (/small-caps/.test(st.fontVariant)) n.caps = 'small';
+    else if (st.textTransform === 'uppercase') n.caps = 'all';
+    else if (st.fontVariant === 'normal' || st.textTransform === 'none') delete n.caps;
+    if (st.letterSpacing) { const v = toTenth(st.letterSpacing); if (v) n.spacing = v; else delete n.spacing; }
     const color = toHex(st.color); if (color) n.color = color;
     const bg = toHex(st.backgroundColor); if (bg && bg !== '#ffffff') n.bg = bg;
     if (st.fontFamily) { const f = firstFamily(st.fontFamily); if (f) n.font = f; }
@@ -111,7 +142,7 @@ function collectRuns(node: Node, marks: Marks, out: Run[], ctx: WalkCtx, contain
     if (child.nodeType === 3) {
       let t = (child.textContent ?? '').replace(/ /g, ' ').replace(/​/g, '');
       if (ctx.mode === 'import') t = t.replace(/[\r\n\t ]+/g, ' ');
-      if (t) out.push({ ...marks, t });
+      if (t) out.push(ctx.mode === 'editor' ? { t, ...ordered(marks) } : { ...marks, t });
       continue;
     }
     if (child.nodeType !== 1) continue;
@@ -160,18 +191,58 @@ function paraFrom(source: HTMLElement | Node[], ctx: WalkCtx, extra: Partial<Par
     const st = el.style;
     const align = (st.textAlign || el.getAttribute('align') || '').toLowerCase();
     if (align === 'center' || align === 'right' || align === 'justify') p.align = align as Align;
-    if (st.lineHeight) { const lh = /^[\d.]+$/.test(st.lineHeight) ? parseFloat(st.lineHeight) : st.lineHeight.endsWith('%') ? parseFloat(st.lineHeight) / 100 : NaN; if (lh >= 0.5 && lh <= 5 && Math.abs(lh - 1.15) > 0.001) p.lh = Math.round(lh * 100) / 100; }
+    if (st.lineHeight) {
+      const exact = st.lineHeight.endsWith('pt') ? toPt(st.lineHeight) : undefined;
+      const least = exact ? Number(el.getAttribute('data-lhm')) : 0;
+      if (least > 0) p.lhm = least;
+      else if (exact && exact >= 1) p.lhx = exact;
+      else {
+        const lh = /^[\d.]+$/.test(st.lineHeight) ? parseFloat(st.lineHeight) : st.lineHeight.endsWith('%') ? parseFloat(st.lineHeight) / 100 : NaN;
+        if (lh >= 0.5 && lh <= 5 && Math.abs(lh - 1.15) > 0.001) p.lh = Math.round(lh * 100) / 100;
+      }
+    }
     if (ctx.mode === 'editor') {
       if (st.marginTop) { const v = toPt(st.marginTop); if (v !== undefined) p.sb = v; }
       if (st.marginBottom) { const v = toPt(st.marginBottom); if (v !== undefined) p.sa = v; }
       const list = el.getAttribute('data-list');
-      if (list === 'bullet' || list === 'number' || list === 'check') {
+      const isList = list === 'bullet' || list === 'number' || list === 'check';
+      const left = toTenth(st.marginLeft);
+      // A whole number of half inches stays an indent level, so the indent buttons keep working on it.
+      const levels = left !== undefined && left >= 36 ? left / 36 : NaN;
+      if (!isList && left) {
+        if (Math.abs(levels - Math.round(levels)) < 0.01 && Math.round(levels) <= 8) p.ind = Math.round(levels);
+        else if (left > 0) p.pl = left;
+      }
+      const right = toTenth(st.marginRight); if (right) p.pr = right;
+      const first = toTenth(st.textIndent);
+      if (first) p.pf = first;
+      else if (isList) { const hang = Number(el.getAttribute('data-pf')); if (hang < 0) p.pf = hang; }
+      if (isList) {
         p.list = list;
         const lvl = Number(el.getAttribute('data-lvl')); if (lvl > 0) p.lvl = Math.min(8, Math.round(lvl));
         if (list === 'check' && el.getAttribute('data-checked') === 'true') p.checked = true;
-      } else if (st.marginLeft) { const pt = toPt(st.marginLeft); if (pt && pt > 0) p.ind = Math.min(8, Math.round(pt / 36)); }
+        const lid = el.getAttribute('data-lid'); if (lid && list !== 'check') p.lid = lid;
+        const suf = el.getAttribute('data-lsuf'); if (suf === 'space' || suf === 'none') p.lsuf = suf;
+        if (left) p.pl = left;
+      } else if (tag === 'BLOCKQUOTE' && !left) p.ind = 1;
+      const tabs: TabStop[] = [];
+      for (const def of (el.getAttribute('data-tabs') ?? '').split(',')) {
+        const [pos, al, lead] = def.split(':');
+        const at = Number(pos);
+        if (at > 0 && (al === 'left' || al === 'center' || al === 'right' || al === 'decimal')) tabs.push({ pos: at, al, ...(lead === 'dot' || lead === 'line' ? { lead } : {}) });
+      }
+      if (tabs.length) p.tabs = tabs;
     } else if (tag === 'BLOCKQUOTE') p.ind = 1;
-    if (tag === 'PRE') { collectRuns(el, { code: true, font: 'Courier New' }, runs, { ...ctx, mode: 'editor' }, el); }
+    if (ctx.mode === 'editor') {
+      const bg = toHex(st.backgroundColor); if (bg && bg !== '#ffffff') p.bg = bg;
+      Object.assign(p, sidesFrom(st));
+      if (p.bt || p.bb || p.bl || p.br) {
+        const pads = [st.paddingTop, st.paddingBottom, st.paddingLeft, st.paddingRight].filter(Boolean).map(lengthPt);
+        if (pads.length && pads.every((v) => v !== undefined)) p.bpad = Math.round((Math.min as (...v: number[]) => number)(...pads as number[]) * 10) / 10;
+      }
+      if (el.hasAttribute('data-keep')) p.keep = true;
+    }
+    if (tag === 'PRE') collectRuns(el, { code: true, font: 'Courier New' }, runs, { ...ctx, mode: 'editor' }, el);
     else collectRuns(el, {}, runs, ctx, el);
     ctx.paraEls.push(el);
   } else {
@@ -187,11 +258,20 @@ function paraFrom(source: HTMLElement | Node[], ctx: WalkCtx, extra: Partial<Par
     if ('t' in last) last.t = last.t.replace(/ +$/, '');
     p.runs = normalizeRuns(p.runs);
   }
-  return p;
+  return ctx.mode === 'editor' ? (orderedPara(p) as Para) : p;
+}
+/** The paragraph's properties in the order the model stores them, so a page read back compares equal to its document. */
+function orderedPara(p: Para): Para {
+  const out: Para = { type: 'p', id: p.id, runs: p.runs };
+  const dst = out as unknown as Record<string, unknown>;
+  const src = p as unknown as Record<string, unknown>;
+  for (const k of ['style', 'align', 'lh', 'lhx', 'lhm', 'sb', 'sa', 'ind', 'pl', 'pr', 'pf', 'list', 'lvl', 'checked', 'lid', 'lsuf', 'tabs', 'bg', 'bt', 'bb', 'bl', 'br', 'bpad', 'keep']) if (src[k] !== undefined) dst[k] = src[k];
+  return out;
 }
 function tableFrom(el: HTMLTableElement, ctx: WalkCtx): Table | null {
   const trs = [...el.rows];
   if (!trs.length) return null;
+  const editor = ctx.mode === 'editor';
   const grid: (Cell | undefined)[][] = trs.map(() => []);
   trs.forEach((tr, r) => {
     let c = 0;
@@ -199,13 +279,19 @@ function tableFrom(el: HTMLTableElement, ctx: WalkCtx): Table | null {
       while (grid[r][c]) c++;
       const cs = Math.max(1, Math.min(50, td.colSpan || 1)), rs = Math.max(1, Math.min(trs.length - r, td.rowSpan || 1));
       const paras: Block[] = [];
-      if (hasBlockChild(td)) walk(td, ctx, paras, 0, true); else if (ctx.mode === 'editor' || (td.textContent ?? '').trim() || td.querySelector('img')) paras.push(paraFrom(td, ctx));
+      if (hasBlockChild(td)) walk(td, ctx, paras, 0, true); else if (editor || (td.textContent ?? '').trim() || td.querySelector('img')) paras.push(paraFrom(td, ctx));
       const cell: Cell = { paras: paras.filter((b): b is Para => b.type === 'p') };
       if (!cell.paras.length) cell.paras = [emptyPara(freshId(ctx, null))];
       if (cs > 1) cell.cs = cs;
       if (rs > 1) cell.rs = rs;
-      const bg = toHex(td.style.backgroundColor || td.getAttribute('bgcolor'));
-      if (bg && bg !== '#ffffff') cell.bg = bg;
+      const bg = toHex(editor ? td.style.backgroundColor : td.style.backgroundColor || td.getAttribute('bgcolor'));
+      if (bg && (editor || bg !== '#ffffff')) cell.bg = bg;
+      if (editor) {
+        if (td.style.verticalAlign === 'top' || td.style.verticalAlign === 'middle') cell.va = td.style.verticalAlign;
+        const pad = td.style.paddingLeft && td.style.paddingRight ? Math.round(parseFloat(td.style.paddingLeft) * 10) / 10 : 0;
+        if (pad > 0) cell.pad = pad;
+        Object.assign(cell, sidesFrom(td.style));
+      }
       for (let i = r; i < r + rs; i++) for (let j = c; j < c + cs; j++) grid[i][j] = i === r && j === c ? cell : { paras: [], hidden: true };
       c += cs;
     }
@@ -213,9 +299,21 @@ function tableFrom(el: HTMLTableElement, ctx: WalkCtx): Table | null {
   const C = Math.min(50, Math.max(...grid.map((row) => row.length)));
   const rows = grid.map((row) => Array.from({ length: C }, (_, c) => row[c] ?? { paras: [emptyPara(freshId(ctx, null))] }));
   for (const row of rows) for (const cell of row) if (!cell.hidden && (cell.cs ?? 1) > C) cell.cs = C;
-  const t: Table = { type: 'table', id: freshId(ctx, ctx.mode === 'editor' ? el.getAttribute('data-id') : null), rows };
+  const t: Table = { type: 'table', id: freshId(ctx, editor ? el.getAttribute('data-id') : null), rows };
   const cols = [...el.querySelectorAll(':scope > colgroup > col')] as HTMLElement[];
   if (cols.length === C) { const w = cols.map((col) => parseFloat(col.style.width) || 0); if (w.every((x) => x > 0)) t.widths = w.map((x) => Math.round(x * 100) / 100); }
+  if (editor) {
+    const st = el.style;
+    const vars: [Side | 'bih' | 'biv', string][] = [['bt', '--dc-t'], ['bb', '--dc-b'], ['bl', '--dc-l'], ['br', '--dc-r'], ['bih', '--dc-ih'], ['biv', '--dc-iv']];
+    for (const [k, v] of vars) { const b = borderFromCss(st.getPropertyValue(v)); if (b) (t as unknown as Record<string, string>)[k] = b; }
+    const width = parseFloat(st.width); if (st.width && width >= 10 && width <= 50_000) t.width = Math.round(width);
+    if (st.marginLeft === 'auto' && st.marginRight === 'auto') t.align = 'center'; else if (st.marginLeft === 'auto') t.align = 'right';
+    const pad = parseFloat(st.getPropertyValue('--dc-pad')); if (pad > 0) t.pad = Math.round(pad * 10) / 10;
+    const pv = st.getPropertyValue('--dc-pv'); const tv = parseFloat(pv); if (pv && tv >= 0) t.tv = Math.round(tv * 10) / 10;
+    const heights = trs.map((tr) => parseFloat((tr as HTMLElement).style.height));
+    if (heights.some((h) => h > 0)) t.rowH = heights.map((h) => (h > 0 ? Math.min(5000, Math.round(h * 10) / 10) : undefined));
+    if (el.hasAttribute('data-exact')) t.rowExact = true;
+  }
   return t;
 }
 /** Walks the children of a container and appends blocks. `cell`: inside a table cell (no nested tables). */
@@ -360,7 +458,8 @@ export function pointAt(para: HTMLElement, offset: number): { node: Node; offset
       const parent = n.parentNode!;
       const idx = [...parent.childNodes].indexOf(n as ChildNode);
       const size = el.tagName === 'BR' ? (nothingAfter(el, para) ? 0 : 1) : isAtom(el) ? 1 : 0;
-      if (left === 0) { found = { node: parent, offset: idx }; return; }
+      // The list label is not text: a caret at offset 0 goes after it.
+      if (left === 0) { found = { node: parent, offset: el.classList.contains('dc-lbl') ? idx + 1 : idx }; return; }
       if (left <= size) { found = { node: parent, offset: idx + 1 }; return; }
       left -= size;
       return;
@@ -568,7 +667,9 @@ export function suggestWrapComposed(root: HTMLElement, text: string, who: Sugges
 export function relabel(els: HTMLElement[], labels: (string | undefined)[]): void {
   els.forEach((el, i) => {
     const want = labels[i];
-    if (want === undefined) { if (el.hasAttribute('data-label')) el.removeAttribute('data-label'); return; }
+    const lbl = el.querySelector(':scope > .dc-lbl') as HTMLElement | null;
+    if (want === undefined) { if (el.hasAttribute('data-label')) el.removeAttribute('data-label'); lbl?.remove(); return; }
     if (el.getAttribute('data-label') !== want) el.setAttribute('data-label', want);
+    if (lbl && lbl.textContent !== want) lbl.textContent = want;
   });
 }

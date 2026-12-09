@@ -81,12 +81,9 @@ async function importFile(path: string, title: string): Promise<{ doc: Doc; note
     const bin = atob(file.data);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const { default: mammoth } = await import('mammoth');
-    const res = await mammoth.convertToHtml({ arrayBuffer: bytes.buffer as ArrayBuffer });
-    const doc = emptyDoc(title);
-    doc.blocks = htmlToBlocks(doc, res.value);
-    if (!doc.blocks.length) doc.blocks = [emptyPara(newId(doc, 'b'))];
-    return { doc, note: `imported ${p} (Word: text, headings, lists, tables, links and images; page setup, colours, comments and tracked changes are not read)` };
+    const { importDocx, hasLocalFont } = await import('./docsImport.ts');
+    const { doc, warnings } = importDocx(bytes, title, { hasFont: hasLocalFont });
+    return { doc, note: `imported ${p} (Word: page setup, styles, fonts, colours, lists, tables, pictures, comments, tracked changes and notes${warnings.length ? `; not carried over: ${warnings.join('; ')}` : ''})` };
   }
   const file = await readWorktreeFile(p);
   if (file.binary || file.tooLarge) return fail(`${p} is not a readable text file`);

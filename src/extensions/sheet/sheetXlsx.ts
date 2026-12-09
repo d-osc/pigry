@@ -1,18 +1,21 @@
-/** Excel (.xlsx) import and export through SheetJS Community Edition. It carries values, formulas, number formats,
- * merged cells, column widths, row heights, hidden rows/columns, hidden sheets, notes, links and named ranges.
- * SheetJS CE does not write cell styles (bold, colours, borders), conditional formats, data validation or charts —
- * those stay in the .sheet.json file only. */
+/** Excel (.xlsx) import and export. The values, formulas, merges, sizes, notes, links and named ranges go through
+ * SheetJS Community Edition; the look (fonts, fills, borders, alignment, frozen panes, validation, conditional formats)
+ * is read from the file itself, see sheetXlsxLook.ts. SheetJS CE does not write cell styles, conditional formats, data
+ * validation or charts — those stay in the .sheet.json file only. */
 import { addr, parseAddr, parseRect, rectText } from './formula.ts';
 import { Engine } from './engine.ts';
 import { emptySheet, normalizeWorkbook, usedRect, type Cell, type Workbook } from './sheet.ts';
+import { applyXlsxLook, readXlsxLook } from './sheetXlsxLook.ts';
 
 type XLSXModule = typeof import('xlsx');
 const load = (): Promise<XLSXModule> => import('xlsx');
 
 export async function importXlsx(bytes: Uint8Array, title: string): Promise<{ workbook: Workbook; warnings: string[] }> {
   const X = await load();
-  const book = X.read(bytes, { type: 'array', cellFormula: true, cellNF: true, cellText: false, cellDates: false });
+  const book = X.read(bytes, { type: 'array', cellFormula: true, cellNF: true, cellStyles: true, cellText: false, cellDates: false });
   const warnings: string[] = [];
+  let file: ReturnType<typeof readXlsxLook> = null;
+  try { file = readXlsxLook(bytes); } catch (error) { warnings.push(`the cell styles were not read: ${error instanceof Error ? error.message : String(error)}`); }
   const wb: Workbook = { version: 1, title, sheets: [], names: {}, nextId: 1 };
   book.SheetNames.forEach((name, i) => {
     const ws = book.Sheets[name];
@@ -47,12 +50,14 @@ export async function importXlsx(bytes: Uint8Array, title: string): Promise<{ wo
     ((ws['!rows'] ?? []) as ({ hpx?: number; hpt?: number; hidden?: boolean } | undefined)[]).forEach((r, k) => {
       if (!r) return;
       if (r.hidden) s.hiddenRows.push(k);
-      const h = r.hpx ?? (r.hpt ? r.hpt * (96 / 72) : undefined);
+      const h = r.hpt ? r.hpt * (96 / 72) : r.hpx;
       if (h && Math.abs(h - 21) > 2) s.rowH[k] = Math.max(8, Math.min(600, Math.round(h)));
     });
     const meta = book.Workbook?.Sheets?.[i];
     if (meta?.Hidden) s.hidden = true;
     if (count === 0 && !ref) warnings.push(`sheet "${name}" is empty`);
+    // Fonts, fills, borders, alignment, style-only cells, frozen panes, validation and conditional formats.
+    if (file?.sheets[i]) applyXlsxLook(s, file.sheets[i], file.look, `s${i + 1}_`);
     wb.sheets.push(s);
   });
   for (const n of book.Workbook?.Names ?? []) {

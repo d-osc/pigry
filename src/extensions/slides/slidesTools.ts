@@ -105,7 +105,7 @@ export const SLIDES_TOOLS: ToolSpec[] = [
   {
     id: 'slides_write',
     name: 'slides_write',
-    description: `Create a new presentation in your own folder (or replace your own with overwrite: true). Start from template ${TEMPLATES.map((t) => `"${t.id}" (${t.hint.replace(/\.$/, '')})`).join(', ')}; or from a Markdown outline (markdown: "# Title" / "## Slide title" start slides, "---" splits, "- " bullets, "> " or "Notes:" lines are speaker notes, ![alt](path) images, | tables |) or import: a workspace .md file. theme: ${THEMES.map((t) => t.id).join(', ')}; aspect: 16:9 (default), 4:3, 16:10, A4. Then optional ops edit it straight away. It is shown in the Slides menu.\n${OP_HELP}`,
+    description: `Create a new presentation in your own folder (or replace your own with overwrite: true). Start from template ${TEMPLATES.map((t) => `"${t.id}" (${t.hint.replace(/\.$/, '')})`).join(', ')}; or from a Markdown outline (markdown: "# Title" / "## Slide title" start slides, "---" splits, "- " bullets, "> " or "Notes:" lines are speaker notes, ![alt](path) images, | tables |) or import: a workspace .pptx or .md file (PowerPoint keeps themes, layouts, text formatting, shapes, images, tables, charts, backgrounds, transitions, notes and comments). theme: ${THEMES.map((t) => t.id).join(', ')}; aspect: 16:9 (default), 4:3, 16:10, A4. Then optional ops edit it straight away. It is shown in the Slides menu.\n${OP_HELP}`,
     input_schema: {
       type: 'object',
       properties: {
@@ -113,7 +113,7 @@ export const SLIDES_TOOLS: ToolSpec[] = [
         title: { type: 'string' },
         template: { type: 'string', enum: TEMPLATES.map((t) => t.id) },
         markdown: { type: 'string' },
-        import: { type: 'string', description: 'Workspace path of a Markdown (.md) outline to start from' },
+        import: { type: 'string', description: 'Workspace path of a PowerPoint (.pptx) or Markdown (.md) file to start from' },
         theme: { type: 'string', enum: THEMES.map((t) => t.id) },
         aspect: { type: 'string', enum: Object.keys(SIZES) },
         ops: opsSchema,
@@ -143,16 +143,28 @@ export const SLIDES_TOOLS: ToolSpec[] = [
       const notes: string[] = [];
       try {
         let md: string | undefined = typeof input.markdown === 'string' ? input.markdown : undefined;
+        let imported: Deck | undefined;
         if (typeof input.import === 'string' && input.import.trim()) {
           const p = safePath(input.import);
-          if (!p || !/\.(md|markdown|txt)$/i.test(p)) return fail('import must be a workspace .md, .markdown or .txt file');
-          const file = await readWorktreeFile(p);
-          if (file.binary || file.tooLarge) return fail(`${p} is not a readable text file`);
-          md = file.content; notes.push(`imported ${p} (Markdown outline)`);
+          if (!p || !/\.(pptx|md|markdown|txt)$/i.test(p)) return fail('import must be a workspace .pptx, .md, .markdown or .txt file');
+          if (/\.pptx$/i.test(p)) {
+            const { data } = await readBinaryFile(p);
+            const bin = atob(data);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const [{ importPptx }, { hasLocalFont }] = await Promise.all([import('./slidesImport.ts'), import('../docs/docsImport.ts')]);
+            const res = importPptx(bytes, title, { hasFont: hasLocalFont });
+            imported = res.deck;
+            notes.push(`imported ${p} (PowerPoint: themes, layouts, text formatting, shapes, images, tables, charts, backgrounds, notes and comments${res.warnings.length ? `; not carried over: ${res.warnings.join('; ')}` : ''})`);
+          } else {
+            const file = await readWorktreeFile(p);
+            if (file.binary || file.tooLarge) return fail(`${p} is not a readable text file`);
+            md = file.content; notes.push(`imported ${p} (Markdown outline)`);
+          }
         }
-        base = md !== undefined ? markdownToDeck(md, title, String(input.theme ?? 'simple-light')) : templateDeck(template, title, today());
+        base = imported ?? (md !== undefined ? markdownToDeck(md, title, String(input.theme ?? 'simple-light')) : templateDeck(template, title, today()));
         base.title = title;
-        if (input.theme !== undefined && md === undefined) { const t = THEMES.find((x) => x.id === input.theme); if (t) base.theme = clone(t); }
+        if (input.theme !== undefined && md === undefined && !imported) { const t = THEMES.find((x) => x.id === input.theme); if (t) base.theme = clone(t); }
         if (input.aspect !== undefined) resizeDeck(base, SIZES[String(input.aspect) as keyof typeof SIZES]);
         // Markdown images may point at workspace files: inline them.
         for (const s of base.slides) for (const e of s.elements) if (e.type === 'image' && !e.src.startsWith('data:') && !/^https?:/i.test(e.src)) { try { e.src = await imageDataUrl(e.src); } catch { notes.push(`could not read image ${e.src}`); } }

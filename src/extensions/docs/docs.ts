@@ -11,7 +11,18 @@ export const ATOM = '￼';
 export type ParaStyle = 'normal' | 'title' | 'subtitle' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 export type Align = 'left' | 'center' | 'right' | 'justify';
 export type ListKind = 'bullet' | 'number' | 'check';
-export type PageSize = 'letter' | 'a4' | 'legal' | 'a5' | 'tabloid' | 'executive';
+export type PageSize = 'letter' | 'a4' | 'legal' | 'a5' | 'tabloid' | 'executive' | 'custom';
+export type Underline = 'single' | 'double' | 'dotted' | 'dashed' | 'wavy' | 'thick';
+export const UNDERLINES: Underline[] = ['single', 'double', 'dotted', 'dashed', 'wavy', 'thick'];
+/** A border as "style weight colour": the style is a line style, the weight is in eighths of a point. */
+export type Border = string;
+export type NumFmt = 'decimal' | 'lowerLetter' | 'upperLetter' | 'lowerRoman' | 'upperRoman' | 'decimalZero' | 'none';
+export interface ListLevel { fmt: NumFmt | 'bullet'; text: string; start?: number; jc?: 'left' | 'center' | 'right'; font?: string }
+/** A list as Word defines it: each level's numbering ("1.", "a)", "%1.%2") or bullet character. */
+export interface ListDef { levels: ListLevel[]; legal?: boolean }
+export interface TabStop { pos: number; al: 'left' | 'center' | 'right' | 'decimal'; lead?: 'dot' | 'line' }
+/** Cell borders: each side is a Border. */
+export interface Sides { bt?: Border; bb?: Border; bl?: Border; br?: Border }
 
 export interface Marks {
   b?: boolean; i?: boolean; u?: boolean; s?: boolean; sup?: boolean; sub?: boolean; code?: boolean;
@@ -20,6 +31,12 @@ export interface Marks {
   c?: string[];
   /** Suggestion id: text suggested for insertion / for deletion. */
   ins?: string; del?: string;
+  /** The kind of underline (with u). */
+  us?: Underline;
+  /** Small capitals, or capitals shown for lower-case text. */
+  caps?: 'small' | 'all';
+  /** Letter spacing in points. */
+  spacing?: number;
 }
 export interface TextRun extends Marks { t: string }
 export interface ImageRun extends Marks { img: string; w?: number; h?: number; alt?: string }
@@ -31,15 +48,36 @@ export interface Para {
   type: 'p'; id: string; style?: ParaStyle; align?: Align;
   /** Line spacing as a multiple (1, 1.15, 1.5, 2). */
   lh?: number;
+  /** Line spacing of exactly, or of at least, this many points. */
+  lhx?: number; lhm?: number;
   /** Space before / after the paragraph in points. */
   sb?: number; sa?: number;
   /** Indent level (0.5 inch each) for paragraphs that are not list items. */
   ind?: number;
+  /** Left, right and first-line indent in points; a negative first-line indent hangs the first line (list labels). */
+  pl?: number; pr?: number; pf?: number;
   list?: ListKind; lvl?: number; checked?: boolean;
+  /** The list definition (Doc.lists) a numbered or bulleted paragraph belongs to, and what follows its label. */
+  lid?: string; lsuf?: 'tab' | 'space' | 'none';
+  /** Tab stops in points from the left edge of the text. */
+  tabs?: TabStop[];
+  /** Shading, and borders on the four sides. */
+  bg?: string;
+  bt?: Border; bb?: Border; bl?: Border; br?: Border;
+  /** Space between the text and its borders in points. */
+  bpad?: number;
+  /** Keep the paragraph on the page where the next one starts (headings). */
+  keep?: boolean;
   runs: Run[];
 }
-export interface Cell { paras: Para[]; cs?: number; rs?: number; hidden?: boolean; bg?: string }
-export interface Table { type: 'table'; id: string; rows: Cell[][]; widths?: number[] }
+export interface Cell extends Sides { paras: Para[]; cs?: number; rs?: number; hidden?: boolean; bg?: string; va?: 'top' | 'middle' | 'bottom'; pad?: number }
+export interface Table extends Sides {
+  type: 'table'; id: string; rows: Cell[][]; widths?: number[];
+  /** Inside borders, the table's own width in pixels and its alignment in the text column. */
+  bih?: Border; biv?: Border; width?: number; align?: Align;
+  /** Cell padding in pixels (left and right; `tv` above and below, `pad` when not set) and each row's height in pixels. */
+  pad?: number; tv?: number; rowH?: (number | undefined)[]; rowExact?: boolean;
+}
 export interface Rule { type: 'hr'; id: string }
 export interface PageBreak { type: 'pagebreak'; id: string }
 export interface Toc { type: 'toc'; id: string }
@@ -49,9 +87,17 @@ export interface Reply { author: string; at: string; text: string }
 export interface Comment { id: string; author: string; at: string; text: string; quote: string; resolved?: boolean; replies: Reply[] }
 export interface Suggestion { id: string; kind: 'ins' | 'del'; author: string; at: string }
 export interface Footnote { id: string; text: string }
-export interface HeaderFooter { text: string; align?: Align }
+/** A header or a footer: one line of text with {page}, {pages}, {title} and {date} fields, or formatted paragraphs
+ * (what a Word file carries). */
+export interface HeaderFooter { text: string; align?: Align; paras?: Para[] }
 export interface Margins { top: number; right: number; bottom: number; left: number }
-export interface PageSetup { size: PageSize; orientation: 'portrait' | 'landscape'; margins: Margins; color?: string }
+export interface PageSetup {
+  size: PageSize; orientation: 'portrait' | 'landscape'; margins: Margins; color?: string;
+  /** Width and height in inches of a page of a custom size. */
+  dims?: { w: number; h: number };
+  /** Distance of the header and the footer from the page edge in inches. */
+  header?: number; footer?: number;
+}
 
 export interface Doc {
   kind: 'pigry-doc';
@@ -65,8 +111,15 @@ export interface Doc {
   footnotes: Footnote[];
   header?: HeaderFooter;
   footer?: HeaderFooter;
+  /** Header and footer of the first page when it has its own. */
+  firstHeader?: HeaderFooter;
+  firstFooter?: HeaderFooter;
   /** No header / footer on the first page. */
   firstPageDifferent?: boolean;
+  /** List definitions by the id paragraphs refer to. */
+  lists?: Record<string, ListDef>;
+  /** The document's own look for a named paragraph style, in place of the built-in one (a Word document brings its own). */
+  styles?: Partial<Record<ParaStyle, StyleLook>>;
   /** Counter for new ids (b12, c3, s4, f2). */
   seq: number;
 }
@@ -82,6 +135,7 @@ export const PAGE_SIZES: Record<PageSize, { w: number; h: number; label: string 
   a5: { w: 5.83, h: 8.27, label: 'A5 (5.83" x 8.27")' },
   tabloid: { w: 11, h: 17, label: 'Tabloid (11" x 17")' },
   executive: { w: 7.25, h: 10.5, label: 'Executive (7.25" x 10.5")' },
+  custom: { w: 8.5, h: 11, label: 'Custom' },
 };
 export const PARA_STYLES: { id: ParaStyle; label: string }[] = [
   { id: 'normal', label: 'Normal text' }, { id: 'title', label: 'Title' }, { id: 'subtitle', label: 'Subtitle' },
@@ -89,7 +143,13 @@ export const PARA_STYLES: { id: ParaStyle; label: string }[] = [
   { id: 'h4', label: 'Heading 4' }, { id: 'h5', label: 'Heading 5' }, { id: 'h6', label: 'Heading 6' },
 ];
 /** Default look of each paragraph style (Google Docs defaults): size in pt, colour, spacing in pt. */
-export const STYLE_LOOK: Record<ParaStyle, { size: number; color?: string; bold?: boolean; italic?: boolean; sb: number; sa: number }> = {
+/** Part of the look of a named paragraph style; what it leaves out comes from the built-in look. */
+export interface StyleLook { size?: number; color?: string; bold?: boolean; italic?: boolean; font?: string }
+/** The look of a named paragraph style in a document: its own over the built-in one. */
+export function styleLook(doc: Pick<Doc, 'styles'>, style: ParaStyle): StyleLook & { size: number; sb: number; sa: number } {
+  return { ...STYLE_LOOK[style], ...(doc.styles?.[style] ?? {}) };
+}
+export const STYLE_LOOK: Record<ParaStyle, StyleLook & { size: number; sb: number; sa: number }> = {
   normal: { size: 11, sb: 0, sa: 0 },
   title: { size: 26, sb: 0, sa: 3 },
   subtitle: { size: 15, color: '#666666', sb: 0, sa: 16 },
@@ -104,9 +164,9 @@ export const FONTS = ['Arial', 'Calibri', 'Cambria', 'Comic Sans MS', 'Courier N
 export const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 30, 36, 48, 60, 72, 96];
 export const MAX_INDENT = 8;
 
-const MARK_KEYS = ['b', 'i', 'u', 's', 'sup', 'sub', 'code', 'color', 'bg', 'font', 'size', 'link', 'c', 'ins', 'del'] as const;
+const MARK_KEYS = ['b', 'i', 'u', 's', 'sup', 'sub', 'code', 'color', 'bg', 'font', 'size', 'link', 'c', 'ins', 'del', 'us', 'caps', 'spacing'] as const;
 /** Marks that "Clear formatting" removes (links, comments and suggestions stay). */
-export const LOOK_KEYS = ['b', 'i', 'u', 's', 'sup', 'sub', 'code', 'color', 'bg', 'font', 'size'] as const;
+export const LOOK_KEYS = ['b', 'i', 'u', 's', 'sup', 'sub', 'code', 'color', 'bg', 'font', 'size', 'caps', 'spacing'] as const;
 type MarkKey = typeof MARK_KEYS[number];
 
 export class DocError extends Error {}
@@ -141,6 +201,9 @@ const STYLES = new Set<string>(PARA_STYLES.map((s) => s.id));
 export const ALIGNS_LIST: Align[] = ['left', 'center', 'right', 'justify'];
 const ALIGNS = new Set<string>(ALIGNS_LIST);
 const LISTS = new Set(['bullet', 'number', 'check']);
+const BORDER = /^(?:none|(?:single|double|dotted|dashed|dotDash|dotDotDash|triple|thinThickSmallGap|thickThinSmallGap|thinThickThinSmallGap|thinThickMediumGap|thickThinMediumGap|thinThickThinMediumGap|thinThickLargeGap|thickThinLargeGap|thinThickThinLargeGap|wavy|doubleWavy|dashSmallGap|dashDotStroked|threeDEmboss|threeDEngrave|outset|inset|thick|hair) ([1-9]\d{0,2}) #[0-9a-f]{6})$/;
+const border = (v: unknown): Border | undefined => (typeof v === 'string' && BORDER.test(v.trim()) ? v.trim() : undefined);
+const TAB_ALIGNS = new Set(['left', 'center', 'right', 'decimal']);
 
 function normMarks(src: Record<string, unknown>, out: Marks): void {
   for (const k of ['b', 'i', 'u', 's', 'sup', 'sub', 'code'] as const) if (src[k] === true) out[k] = true;
@@ -153,6 +216,9 @@ function normMarks(src: Record<string, unknown>, out: Marks): void {
   const ins = str(src.ins, 40); if (ins) out.ins = ins;
   const del = str(src.del, 40); if (del && !out.ins) out.del = del;
   if (out.sup && out.sub) delete out.sub;
+  if (out.u && typeof src.us === 'string' && UNDERLINES.includes(src.us as Underline)) out.us = src.us as Underline;
+  if (src.caps === 'small' || src.caps === 'all') out.caps = src.caps;
+  const sp = num(src.spacing, -20, 100); if (sp !== undefined) out.spacing = Math.round(sp * 20) / 20;
 }
 function normRun(v: unknown): Run | null {
   if (!isObj(v)) return typeof v === 'string' ? { t: v } : null;
@@ -174,17 +240,51 @@ function normPara(v: Record<string, unknown>, id: string): Para {
   if (typeof v.style === 'string' && STYLES.has(v.style) && v.style !== 'normal') p.style = v.style as ParaStyle;
   if (typeof v.align === 'string' && ALIGNS.has(v.align) && v.align !== 'left') p.align = v.align as Align;
   const lh = num(v.lh, 0.5, 5); if (lh !== undefined && lh !== 1.15) p.lh = lh;
+  const tenth = (x: number): number => Math.round(x * 10) / 10;
+  const lhx = num(v.lhx, 1, 1000); if (lhx !== undefined) p.lhx = tenth(lhx);
+  const lhm = num(v.lhm, 1, 1000); if (lhm !== undefined) p.lhm = tenth(lhm);
   const sb = num(v.sb, 0, 200); if (sb !== undefined) p.sb = sb;
   const sa = num(v.sa, 0, 200); if (sa !== undefined) p.sa = sa;
   const ind = num(v.ind, 0, MAX_INDENT); if (ind) p.ind = Math.round(ind);
+  const pl = num(v.pl, -2000, 10000); if (pl !== undefined && pl !== 0) p.pl = tenth(pl);
+  const pr = num(v.pr, 0, 10000); if (pr !== undefined && pr !== 0) p.pr = tenth(pr);
+  const pf = num(v.pf, -2000, 10000); if (pf !== undefined && pf !== 0) p.pf = tenth(pf);
   if (typeof v.list === 'string' && LISTS.has(v.list)) {
     p.list = v.list as ListKind;
     const lvl = num(v.lvl, 0, MAX_INDENT); if (lvl) p.lvl = Math.round(lvl);
     if (p.list === 'check' && v.checked === true) p.checked = true;
+    if (p.list !== 'check' && typeof v.lid === 'string' && v.lid) p.lid = v.lid.slice(0, 40);
+    if (v.lsuf === 'space' || v.lsuf === 'none') p.lsuf = v.lsuf;
   }
+  if (Array.isArray(v.tabs)) {
+    const tabs: TabStop[] = [];
+    for (const t of v.tabs.slice(0, 32)) {
+      if (!isObj(t) || !TAB_ALIGNS.has(String(t.al))) continue;
+      const pos = num(t.pos, 1, 40000);
+      if (pos !== undefined) tabs.push({ pos: tenth(pos), al: t.al as TabStop['al'], ...(t.lead === 'dot' || t.lead === 'line' ? { lead: t.lead } : {}) });
+    }
+    if (tabs.length) p.tabs = tabs;
+  }
+  const bg = color(v.bg); if (bg && bg !== '#ffffff') p.bg = bg;
+  for (const k of ['bt', 'bb', 'bl', 'br'] as const) { const b = border(v[k]); if (b) p[k] = b; }
+  const bpad = num(v.bpad, 0, 31); if (bpad !== undefined && (p.bt || p.bb || p.bl || p.br)) p.bpad = Math.round(bpad * 10) / 10;
+  if (v.keep === true) p.keep = true;
   const runs = Array.isArray(v.runs) ? v.runs.map(normRun).filter((r): r is Run => r !== null) : typeof v.text === 'string' ? [{ t: v.text }] : [];
   p.runs = normalizeRuns(runs);
   return p;
+}
+
+const NUM_FORMATS = ['decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman', 'decimalZero', 'none', 'bullet'];
+/** A list definition from the file. */
+function normList(def: Record<string, unknown>): ListDef | null {
+  const levels: ListLevel[] = [];
+  for (const lv of (Array.isArray(def.levels) ? def.levels : []).slice(0, 9)) {
+    if (!isObj(lv)) continue;
+    const start = num(lv.start, 0, 9999);
+    const jc = lv.jc === 'left' || lv.jc === 'center' || lv.jc === 'right' ? lv.jc : undefined;
+    levels.push({ fmt: NUM_FORMATS.includes(String(lv.fmt)) ? (lv.fmt as ListLevel['fmt']) : 'decimal', text: str(lv.text, 40) ?? '', ...(start !== undefined ? { start } : {}), ...(jc ? { jc } : {}), ...(typeof lv.font === 'string' && lv.font.trim() ? { font: str(lv.font, 80)! } : {}) });
+  }
+  return levels.length ? { levels, ...(def.legal === true ? { legal: true } : {}) } : null;
 }
 
 export function normalizeDoc(input: unknown, fallbackTitle = 'Untitled document'): NormalizeResult {
@@ -202,16 +302,33 @@ export function normalizeDoc(input: unknown, fallbackTitle = 'Untitled document'
     if (pg.orientation === 'landscape') doc.page.orientation = 'landscape';
     if (isObj(pg.margins)) for (const k of ['top', 'right', 'bottom', 'left'] as const) { const m = num(pg.margins[k], 0, 4); if (m !== undefined) doc.page.margins[k] = m; }
     const c = color(pg.color); if (c && c !== '#ffffff') doc.page.color = c;
+    if (isObj(pg.dims)) { const w = num(pg.dims.w, 1, 100), h = num(pg.dims.h, 1, 100); if (w !== undefined && h !== undefined) doc.page.dims = { w, h }; }
+    const hd = num(pg.header, 0, 4); if (hd !== undefined) doc.page.header = hd;
+    const fd = num(pg.footer, 0, 4); if (fd !== undefined) doc.page.footer = fd;
   }
   if (isObj(input.font)) {
     const f = str(input.font.family, 80); if (f && f.trim()) doc.font.family = f.trim();
     const s = num(input.font.size, 6, 96); if (s !== undefined) doc.font.size = s;
   }
-  for (const k of ['header', 'footer'] as const) {
-    const hf = input[k];
-    if (isObj(hf) && typeof hf.text === 'string' && hf.text.trim()) doc[k] = { text: hf.text.slice(0, 1000), ...(typeof hf.align === 'string' && ALIGNS.has(hf.align) ? { align: hf.align as Align } : {}) };
-  }
   if (input.firstPageDifferent === true) doc.firstPageDifferent = true;
+  if (isObj(input.styles)) {
+    const styles: NonNullable<Doc['styles']> = {};
+    for (const [name, raw] of Object.entries(input.styles)) {
+      if (!(name in STYLE_LOOK) || name === 'normal' || !isObj(raw)) continue;
+      const look: StyleLook = {};
+      const size = num(raw.size, 6, 96); if (size !== undefined) look.size = Math.round(size * 2) / 2;
+      const c = color(raw.color); if (c) look.color = c;
+      const font = str(raw.font, 80)?.trim(); if (font) look.font = font;
+      if (raw.italic === false) look.italic = false;
+      if (Object.keys(look).length) styles[name as ParaStyle] = look;
+    }
+    if (Object.keys(styles).length) doc.styles = styles;
+  }
+  if (isObj(input.lists)) {
+    const lists: Record<string, ListDef> = {};
+    for (const [id, def] of Object.entries(input.lists)) if (/^[A-Za-z0-9_-]{1,40}$/.test(id) && isObj(def)) { const list = normList(def); if (list) lists[id] = list; }
+    if (Object.keys(lists).length) doc.lists = lists;
+  }
 
   const used = new Set<string>();
   const fresh = (prefix: string, want: unknown): string => {
@@ -240,10 +357,20 @@ export function normalizeDoc(input: unknown, fallbackTitle = 'Untitled document'
         const rs = num(c.rs, 1, 500); if (rs && rs > 1) cell.rs = Math.round(rs);
         if (c.hidden === true) cell.hidden = true;
         const bg = color(c.bg); if (bg) cell.bg = bg;
+        if (c.va === 'top' || c.va === 'middle') cell.va = c.va;
+        const pad = num(c.pad, 0, 200); if (pad !== undefined) cell.pad = Math.round(pad * 10) / 10;
+        for (const k of ['bt', 'bb', 'bl', 'br'] as const) { const b = border(c[k]); if (b) cell[k] = b; }
         return cell;
       }));
       const t: Table = { type: 'table', id: fresh('b', b.id), rows };
       if (Array.isArray(b.widths)) { const w = b.widths.map((x) => (typeof x === 'number' && x > 0 ? x : 1)).slice(0, rows[0].length); if (w.length === rows[0].length) t.widths = w; }
+      for (const k of ['bt', 'bb', 'bl', 'br', 'bih', 'biv'] as const) { const bd = border(b[k]); if (bd) t[k] = bd; }
+      const tw = num(b.width, 10, 50_000); if (tw !== undefined) t.width = Math.round(tw);
+      if (b.align === 'center' || b.align === 'right') t.align = b.align;
+      const tp = num(b.pad, 0, 200); if (tp !== undefined) t.pad = Math.round(tp * 10) / 10;
+    const tv = num(b.tv, 0, 200); if (tv !== undefined) t.tv = Math.round(tv * 10) / 10;
+      if (Array.isArray(b.rowH)) t.rowH = b.rowH.slice(0, 500).map((h) => (typeof h === 'number' && h > 0 ? Math.min(5000, h) : undefined));
+      if (b.rowExact === true) t.rowExact = true;
       repairMerges(t, warnings);
       for (const row of t.rows) for (const cell of row) {
         if (cell.hidden) cell.paras = [];
@@ -254,6 +381,19 @@ export function normalizeDoc(input: unknown, fallbackTitle = 'Untitled document'
   }
   doc.blocks = blocks.length ? blocks : [emptyPara(fresh('b', undefined))];
   if (!(doc.blocks[doc.blocks.length - 1].type === 'p')) doc.blocks.push(emptyPara(fresh('b', undefined)));
+  // Headers and footers: a line of text, or formatted paragraphs.
+  for (const k of ['header', 'footer', 'firstHeader', 'firstFooter'] as const) {
+    const hf = input[k];
+    if (!isObj(hf)) continue;
+    const text = typeof hf.text === 'string' ? hf.text.slice(0, 1000) : '';
+    const paras = Array.isArray(hf.paras) ? hf.paras.filter(isObj).map((p) => normPara(p, fresh('b', p.id))).filter((p) => p.runs.length || p.style) : [];
+    if (!text.trim() && !paras.length) continue;
+    doc[k] = { text, ...(typeof hf.align === 'string' && ALIGNS.has(hf.align) ? { align: hf.align as Align } : {}), ...(paras.length ? { paras } : {}) };
+  }
+  if (doc.firstHeader || doc.firstFooter) doc.firstPageDifferent = true;
+  // A list id that names no list definition is dropped: the paragraph keeps plain bullets or numbering.
+  const heads = [doc.header, doc.footer, doc.firstHeader, doc.firstFooter];
+  for (const paras of [...textBlocks(doc).map((t) => [t.para]), ...heads.map((h) => h?.paras ?? [])]) for (const p of paras) if (p.lid && !doc.lists?.[p.lid]) delete p.lid;
 
   const isoish = (v: unknown): string => (typeof v === 'string' && v ? v.slice(0, 40) : '');
   doc.comments = (Array.isArray(input.comments) ? input.comments : []).filter(isObj).map((c) => ({
@@ -454,6 +594,7 @@ export function formatRange(doc: Doc, range: Range, patch: Partial<Record<MarkKe
         else n[k] = v;
         if (k === 'sup' && v) delete n.sub;
         if (k === 'sub' && v) delete n.sup;
+        if (k === 'u' && !v) delete n.us;
       }
       return n;
     });
@@ -477,7 +618,7 @@ export function clearFormatting(doc: Doc, range: Range): void {
   formatRange(doc, range, Object.fromEntries(LOOK_KEYS.map((k) => [k, null])));
 }
 
-export type ParaPatch = { style?: ParaStyle; align?: Align | null; lh?: number | null; sb?: number | null; sa?: number | null; ind?: number | null; list?: ListKind | null; lvl?: number | null; checked?: boolean | null };
+export type ParaPatch = { style?: ParaStyle; align?: Align | null; lh?: number | null; lhx?: number | null; lhm?: number | null; sb?: number | null; sa?: number | null; ind?: number | null; list?: ListKind | null; lvl?: number | null; checked?: boolean | null; keep?: boolean | null };
 export function setParaProps(p: Para, patch: ParaPatch): void {
   const rec = p as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(patch)) {
@@ -485,19 +626,25 @@ export function setParaProps(p: Para, patch: ParaPatch): void {
     if (v === null || (k === 'style' && v === 'normal') || (k === 'align' && v === 'left') || ((k === 'ind' || k === 'lvl') && v === 0) || (k === 'checked' && v === false)) delete rec[k];
     else rec[k] = k === 'ind' || k === 'lvl' ? clamp(Math.round(v as number), 0, MAX_INDENT) : v;
   }
-  if (!p.list) { delete p.lvl; delete p.checked; }
+  if (!p.list) { delete p.lvl; delete p.checked; delete p.lid; delete p.lsuf; }
   if (p.list !== 'check') delete p.checked;
+  else { delete p.lid; delete p.lsuf; }
 }
 /** Paragraphs touched by a range (text-block indices). */
 export function parasIn(doc: Doc, range: Range): Para[] {
   const { from, to } = orderRange(range);
   return textBlocks(doc).slice(from.b, to.b + 1).map((t) => t.para);
 }
-/** Turns a list on for the paragraphs, or off when all of them already are that kind of list. */
+/** Turns a list on for the paragraphs, or off when all of them already are that kind of list. A list turned on is
+ * the plain one (bullets ● ○ ■, numbering 1. a. i.), whatever definition the paragraphs had. */
 export function toggleList(doc: Doc, range: Range, kind: ListKind): void {
   const ps = parasIn(doc, range);
   const off = ps.every((p) => p.list === kind);
-  for (const p of ps) setParaProps(p, off ? { list: null } : { list: kind, lvl: p.list ? p.lvl ?? 0 : p.ind ?? 0, ind: null });
+  for (const p of ps) {
+    if (off) { setParaProps(p, { list: null }); continue; }
+    delete p.lid; delete p.lsuf;
+    setParaProps(p, { list: kind, lvl: p.list ? p.lvl ?? 0 : p.ind ?? 0, ind: null });
+  }
 }
 export function indent(doc: Doc, range: Range, delta: 1 | -1): void {
   for (const p of parasIn(doc, range)) {
@@ -969,13 +1116,48 @@ export function numberLabel(n: number, lvl: number): string {
   const k = lvl % 3;
   return `${k === 0 ? n : k === 1 ? alpha(n) : roman(n)}.`;
 }
-/** The marker of every list paragraph in a run of blocks ("1.", "a.", "●", "☐"), keyed by the paragraph. */
-export function listLabels(paras: Para[]): Map<Para, string> {
+/** A counter in one of the numbering forms Word offers. */
+export function numberText(n: number, fmt: string): string {
+  switch (fmt) {
+    case 'lowerLetter': return alpha(n);
+    case 'upperLetter': return alpha(n).toUpperCase();
+    case 'upperRoman': return roman(n).toUpperCase();
+    case 'decimalZero': return String(n).padStart(2, '0');
+    case 'none': return '';
+    default: return String(n);
+  }
+}
+/** The label of a list level for the counters of its list: "%1.%2." becomes "2.1." with each level in its own form,
+ * or the bullet character of the level. */
+export function levelLabel(def: ListDef, lvl: number, counters: number[]): string {
+  const level = def.levels[Math.min(Math.max(0, lvl), def.levels.length - 1)];
+  if (!level) return BULLETS[lvl % 3];
+  if (!level.text.includes('%')) return level.text;
+  return level.text.replace(/%(\d)/g, (_, k: string) => {
+    const at = Number(k) - 1;
+    return numberText(counters[at] ?? def.levels[at]?.start ?? 1, def.legal ? 'decimal' : def.levels[at]?.fmt ?? 'decimal');
+  });
+}
+/** The label of every list paragraph in a run of blocks, keyed by the paragraph. Paragraphs without a list definition
+ * number a run of neighbouring list paragraphs; paragraphs with one (Doc.lists) count on through the paragraphs in
+ * between, as numbered headings do. */
+export function listLabels(paras: Para[], lists?: Record<string, ListDef>): Map<Para, string> {
   const out = new Map<Para, string>();
   let counters: number[] = [];
+  const named = new Map<string, number[]>();
   for (const p of paras) {
     if (!p.list) { counters = []; continue; }
     const lvl = p.lvl ?? 0;
+    const def = p.lid ? lists?.[p.lid] : undefined;
+    if (def && p.list !== 'check') {
+      let c = named.get(p.lid!);
+      if (!c) named.set(p.lid!, (c = []));
+      c.length = Math.min(c.length, lvl + 1);
+      const start = def.levels[Math.min(lvl, def.levels.length - 1)]?.start ?? 1;
+      c[lvl] = c[lvl] === undefined ? start : c[lvl] + 1;
+      out.set(p, levelLabel(def, lvl, c));
+      continue;
+    }
     counters = counters.slice(0, lvl + 1);
     if (p.list === 'number') {
       while (counters.length <= lvl) counters.push(0);
@@ -992,11 +1174,11 @@ export function listLabels(paras: Para[]): Map<Para, string> {
 export function docListLabels(doc: Doc): Map<Para, string> {
   const out = new Map<Para, string>();
   const body: Para[] = [];
-  const flush = () => { for (const [k, v] of listLabels(body)) out.set(k, v); body.length = 0; };
+  const flush = () => { for (const [k, v] of listLabels(body, doc.lists)) out.set(k, v); body.length = 0; };
   for (const b of doc.blocks) {
     if (b.type === 'p') { body.push(b); continue; }
     flush();
-    if (b.type === 'table') for (const row of b.rows) for (const cell of row) for (const [k, v] of listLabels(cell.paras)) out.set(k, v);
+    if (b.type === 'table') for (const row of b.rows) for (const cell of row) for (const [k, v] of listLabels(cell.paras, doc.lists)) out.set(k, v);
   }
   flush();
   return out;
@@ -1046,8 +1228,14 @@ export function footnoteNumbers(doc: Doc): Map<string, number> {
 
 /** Page size in inches with the orientation applied. */
 export function pageInches(page: PageSetup): { w: number; h: number } {
-  const s = PAGE_SIZES[page.size];
+  const s = page.size === 'custom' && page.dims ? page.dims : PAGE_SIZES[page.size] ?? PAGE_SIZES.letter;
   return page.orientation === 'landscape' ? { w: s.h, h: s.w } : { w: s.w, h: s.h };
+}
+/** A page size in twips (a twentieth of a point) as one of the named sizes, or a custom one. */
+export function pageSizeFromTwips(w: number, h: number): Pick<PageSetup, 'size' | 'dims'> {
+  const portrait = { w: Math.min(w, h) / 1440, h: Math.max(w, h) / 1440 };
+  const named = (Object.keys(PAGE_SIZES) as PageSize[]).find((id) => id !== 'custom' && Math.abs(PAGE_SIZES[id].w * 1440 - Math.min(w, h)) < 12 && Math.abs(PAGE_SIZES[id].h * 1440 - Math.max(w, h)) < 12);
+  return named ? { size: named } : { size: 'custom', dims: { w: Math.round(portrait.w * 1000) / 1000, h: Math.round(portrait.h * 1000) / 1000 } };
 }
 /** Header / footer text with {page}, {pages}, {title} and {date} filled in. */
 export function fillFields(text: string, ctx: { page: number; pages: number; title: string; date: string }): string {
@@ -1056,19 +1244,26 @@ export function fillFields(text: string, ctx: { page: number; pages: number; tit
 
 /* ---------------- pagination ---------------- */
 
-export interface LayoutItem { top: number; height: number; pageBreak?: boolean }
+export interface LayoutItem { top: number; height: number; pageBreak?: boolean; keep?: boolean }
 /** Splits a column of blocks into pages. `top`/`height` are measured without any page gaps; `contentH` is the text
  * height of a page and `stride` the distance from one page's text to the next (page height + gap). Returns the
  * extra space to put before each block so it starts on the next page, and the number of pages. A block taller
- * than a page is not moved (it runs over the gap). */
+ * than a page is not moved (it runs over the gap). Blocks marked `keep` stay on the page where the run they start
+ * ends (a heading with the paragraph after it). */
 export function paginate(items: LayoutItem[], contentH: number, stride: number): { pushes: number[]; pages: number } {
   const pushes: number[] = [];
   let shift = 0, page = 0, forceNext = false, bottom = 0;
-  for (const it of items) {
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
     const y = it.top + shift;
     const pageTop = page * stride;
     let push = 0;
-    if (forceNext || (y + it.height > pageTop + contentH + 0.5 && y > pageTop + 0.5 && it.height <= contentH)) {
+    let end = i;
+    if (it.keep) while (end + 1 < items.length && items[end].keep) end++;
+    const tail = items[end];
+    const tall = it.height > contentH || (end > i && tail.height > contentH);
+    const reach = end > i && !tall ? y + (tail.top + tail.height - it.top) : y + it.height;
+    if (forceNext || (!tall && reach > pageTop + contentH + 0.5 && y > pageTop + 0.5)) {
       let next = page + 1;
       while (!forceNext && y >= (next) * stride) next++;
       const target = next * stride;

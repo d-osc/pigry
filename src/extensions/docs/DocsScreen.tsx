@@ -15,11 +15,12 @@ import {
   suggestDelete, suggestInsert, tableDeleteCol, tableDeleteRow, tableInsertCol, tableInsertRow, tableMerge, tableUnmerge, textBlocks, toggleList, toggleMark,
   type Align, type Doc, type DocStats, type ListKind, type Marks, type ParaStyle, type Pos, type Range as DocRange, type Run, type Table,
 } from './docs';
-import { TEMPLATES, docToHtml, docToMarkdown, docToText, blocksHtml, markdownToDoc, templateDoc, textToBlocks, type TemplateId } from './docsFormat';
+import { TEMPLATES, docToHtml, docToMarkdown, docToText, blocksHtml, hfParasHtml, markdownToDoc, pageHf, templateDoc, textToBlocks, type TemplateId } from './docsFormat';
+import { layoutTabs } from './docsTabs';
 import { reviewDoc } from './docsOps';
 import { docxBytes } from './docsDocx';
 import { domToDoc, fixupDom, htmlToBlocks, offsetIn, paraElements, readSelection, relabel, suggestDeleteSelection, suggestTypeText, suggestWrapComposed, toHex, writeSelection, domRangeOf } from './docsDom';
-import { PX_PER_IN, docPageCss, layoutPages, pageGeometry } from './docsRender';
+import { PX_PER_IN, docPageCss, hfBox, layoutPages, pageGeometry } from './docsRender';
 import { DOCS_CHANGED, DOCS_OPEN, docsPath, listDocRefs, loadDoc, registerDocsFlush, removeDoc, saveDoc, setOpenDoc, takePendingOpenDoc, type DocsChange, type DocsOpenRequest } from './docsStore';
 import { blockIndex } from './docsOps';
 import {
@@ -450,7 +451,7 @@ export function DocsScreen() {
   };
   const setStyle = (style: ParaStyle): void => { setTool(null); withSel((d, sel) => { for (const p of parasIn(d, sel)) setParaProps(p, { style, sb: null, sa: null, ...(style !== 'normal' ? { list: null } : {}) }); }, 'Paragraph style'); };
   const setAlign = (align: Align): void => { withSel((d, sel) => { for (const p of parasIn(d, sel)) setParaProps(p, { align }); }, 'Align'); };
-  const setLineHeight = (lh: number): void => { setTool(null); withSel((d, sel) => { for (const p of parasIn(d, sel)) setParaProps(p, { lh: lh === 1.15 ? null : lh }); }, 'Line spacing'); };
+  const setLineHeight = (lh: number): void => { setTool(null); withSel((d, sel) => { for (const p of parasIn(d, sel)) setParaProps(p, { lh: lh === 1.15 ? null : lh, lhx: null, lhm: null }); }, 'Line spacing'); };
   const setSpace = (key: 'sb' | 'sa', value: number | null): void => { setTool(null); withSel((d, sel) => { for (const p of parasIn(d, sel)) setParaProps(p, { [key]: value }); }, 'Paragraph spacing'); };
   const list = (kind: ListKind): void => { withSel((d, sel) => { toggleList(d, sel, kind); }, 'List'); };
   const removeList = (): void => { withSel((d, sel) => { for (const p of parasIn(d, sel)) setParaProps(p, { list: null }); }, 'Remove list'); };
@@ -700,9 +701,10 @@ export function DocsScreen() {
     let d: Doc;
     try {
       if (lower.endsWith('.docx')) {
-        const { default: mammoth } = await import('mammoth');
-        const res = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
-        d = emptyDoc(title); d.blocks = htmlToBlocks(d, res.value);
+        const { importDocx, hasLocalFont } = await import('./docsImport.ts');
+        const { doc, warnings } = importDocx(new Uint8Array(await file.arrayBuffer()), title, { hasFont: hasLocalFont });
+        d = doc;
+        if (warnings.length) window.setTimeout(() => notify(`Imported with a few limits: ${warnings.join('; ')}.`), 900);
       } else {
         const text = await file.text();
         if (lower.endsWith('.md') || lower.endsWith('.markdown')) d = markdownToDoc(text, title);
@@ -889,8 +891,8 @@ export function DocsScreen() {
   };
   const onMouseDown = (e: ReactMouseEvent<HTMLDivElement>): void => {
     const target = e.target as HTMLElement;
-    const check = target.closest('[data-list="check"]') as HTMLElement | null;
-    if (check && e.clientX < check.getBoundingClientRect().left + 2) {
+    const check = target.closest('[data-list="check"] > .dc-lbl') as HTMLElement | null;
+    if (check) {
       e.preventDefault();
       const el = surfaceRef.current!;
       sync();
@@ -978,7 +980,9 @@ export function DocsScreen() {
     for (const ref of refs) map.set(ref.owner || 'legacy', [...(map.get(ref.owner || 'legacy') ?? []), ref]);
     return [...map.entries()];
   }, [refs]);
-  const pageCss = useMemo(() => (doc ? docPageCss('.dc-surface', doc) : ''), [doc]);
+  const pageCss = useMemo(() => (doc ? docPageCss('.dc-surface', doc) + docPageCss('.dc-hf--paras', doc) : ''), [doc]);
+  // Tab stops of formatted headers and footers, once their pages are drawn.
+  useEffect(() => { for (const el of canvasRef.current?.querySelectorAll<HTMLElement>('.dc-hf--paras') ?? []) layoutTabs(el); }, [pages, pageCss]);
   const saveState = saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved';
   const hfValue: HeaderFooterValue = { header: doc?.header?.text ?? '', headerAlign: doc?.header?.align ?? 'left', footer: doc?.footer?.text ?? '', footerAlign: doc?.footer?.align ?? 'left', firstPageDifferent: !!doc?.firstPageDifferent };
 
@@ -1330,8 +1334,20 @@ export function DocsScreen() {
                     onMouseDown={(e) => { if ((e.target as HTMLElement).classList.contains('dc-sheet')) { e.preventDefault(); const el = surfaceRef.current; const d = docRef.current; if (el && d) { const n = textBlocks(d).length - 1; el.focus(); writeSelection(el, caretRange({ b: n, o: paraLen(textBlocks(d)[n].para) })); } } }}>
                     {Array.from({ length: pages }, (_, k) => (
                       <div key={k} className="dc-sheet" style={{ top: k * g.stride, height: g.pageH, background: doc.page.color ?? '#ffffff' }} onDoubleClick={(e) => { const y = e.nativeEvent.offsetY; if (y < g.mt || y > g.pageH - g.mb) setDialog({ kind: 'hf' }); }}>
-                        {doc.header && !(doc.firstPageDifferent && k === 0) && <div className="dc-hf dc-hf--head" style={{ top: Math.max(8, g.mt / 2 - 8), left: g.ml, right: g.pageW - g.ml - g.contentW, textAlign: doc.header.align ?? 'left' }}>{fillFields(doc.header.text, { page: k + 1, pages, title: doc.title, date })}</div>}
-                        {doc.footer && !(doc.firstPageDifferent && k === 0) && <div className="dc-hf dc-hf--foot" style={{ bottom: Math.max(8, g.mb / 2 - 8), left: g.ml, right: g.pageW - g.ml - g.contentW, textAlign: doc.footer.align ?? 'left' }} data-testid={`footer-${k + 1}`}>{fillFields(doc.footer.text, { page: k + 1, pages, title: doc.title, date })}</div>}
+                        {['header', 'footer'].map((which) => {
+                          const hf = pageHf(doc, which as 'header' | 'footer', k + 1);
+                          if (!hf) return null;
+                          const fields = { page: k + 1, pages, title: doc.title, date };
+                          const side = { left: g.ml, width: g.contentW };
+                          if (hf.paras?.length) {
+                            // A header / footer that came from a Word file: formatted paragraphs at their distance from the page edge.
+                            const box = hfBox(doc, g, which as 'header' | 'footer');
+                            return <div key={which} className="dc-hf dc-hf--paras" style={{ top: box.top, height: box.height, display: 'flex', flexDirection: 'column', ...(which === 'footer' ? { justifyContent: 'flex-end' } : {}), ...side }} dangerouslySetInnerHTML={{ __html: hfParasHtml(hf, doc, fields) }} />;
+                          }
+                          return which === 'header'
+                            ? <div key={which} className="dc-hf dc-hf--head" style={{ top: Math.max(8, g.mt / 2 - 8), ...side, textAlign: hf.align ?? 'left' }}>{fillFields(hf.text, fields)}</div>
+                            : <div key={which} className="dc-hf dc-hf--foot" style={{ bottom: Math.max(8, g.mb / 2 - 8), ...side, textAlign: hf.align ?? 'left' }} data-testid={`footer-${k + 1}`}>{fillFields(hf.text, fields)}</div>;
+                        })}
                       </div>
                     ))}
                     <style>{pageCss}</style>
