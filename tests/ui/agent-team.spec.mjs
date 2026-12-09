@@ -27,7 +27,7 @@ async function setup(page, script) {
     };
   }, script);
   const composer = page.getByRole('textbox', { name: 'Ask AI' }).and(page.locator(':visible'));
-  if (await composer.count() === 0) await page.locator('.ai-rail-strip:visible').click();
+  if (await composer.count() === 0) await page.getByRole('button', { name: 'Show AI chat' }).click();
   return composer;
 }
 

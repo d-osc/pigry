@@ -41,23 +41,17 @@ import { getOpenDiagram } from '../../extensions/diagram/diagramStore';
 import { assertStyleScript, checkLayoutScript, stylesScript } from '../../lib/cssChecks';
 import {
   ArrowRight,
-  Bold,
   Bot,
   Brain,
   Check,
   ChevronDown,
   ChevronRight,
-  Code,
   FileText,
   SquareTerminal,
   Globe,
   GitCommitHorizontal,
-  Heading2,
   History,
   ImageIcon,
-  Italic,
-  Link2,
-  List,
   Square,
   MessageSquare,
   MessageSquarePlus,
@@ -68,10 +62,8 @@ import {
   Play,
   Plug,
   Puzzle,
-  Quote,
   SearchCode,
   Sparkles,
-  Strikethrough,
   Trash2,
   Webhook,
   Wrench,
@@ -105,10 +97,17 @@ import {
   detectMention,
   mentionCandidates,
   mentionedAgents,
-  pushWithMentions,
   type MentionState,
   } from '../../lib/mentions';
 import { renderMarkdown } from '../../lib/markdown';
+import {
+  MarkdownPreview,
+  MarkdownSyntaxLayer,
+  MarkdownToolbar,
+  handleMarkdownPaste,
+  useFieldCommitter,
+  useMarkdownKeys,
+} from '../../lib/markdownComposer';
 import {
   AgentToolsTab,
   AgentsTab,
@@ -228,6 +227,18 @@ const clip = (value: unknown, max: number): string => {
   const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
   return text.length > max ? `${text.slice(0, max)}… (+${text.length - max} chars)` : text;
 };
+
+/** How tall the composer grows with a long message. */
+const COMPOSER_MAX_HEIGHT = 200;
+const AUTO_LIST_KEY = 'pigry:md-auto-list';
+/** "Enter continues lists" — on until the user switches it off in the toolbar. */
+function readAutoList(): boolean {
+  try {
+    return localStorage.getItem(AUTO_LIST_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
 
 /** Tools that hit the web — the agent is researching. */
 const RESEARCH_TOOLS = new Set(['web_search', 'playwright', 'browser', 'browser_devtools', 'browser_page']);
@@ -3130,6 +3141,10 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
   // Message being edited (index) + its draft (Copilot-style edit & resubmit).
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  // The message editor has the same markdown keys and toolbar as the composer.
+  const editRef = useRef<HTMLTextAreaElement | null>(null);
+  const commitEdit = useFieldCommitter(editRef, setEditDraft);
+  const editKeys = useMarkdownKeys({ value: editDraft, commit: commitEdit });
   // Dismissed selection key — reset during render when a different
   // selection arrives (adjust-state-on-change, no effect needed).
   const selectionKey = selection ? `${selection.path}:${selection.startLine}:${selection.endLine}` : '';
@@ -3331,12 +3346,6 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const composerHighlightRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (composerHighlightRef.current && textareaRef.current) {
-      composerHighlightRef.current.scrollTop = textareaRef.current.scrollTop;
-    }
-  }, [input]);
 
   // @mention autocomplete — typing `@` opens the agent picker; the picked
   // @username directs the message at that agent (its provider/model reply).
@@ -3354,14 +3363,11 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
       ),
     [team],
   );
-  const composerHighlights = useMemo(() => {
-    const nodes: React.ReactNode[] = [];
-    if (input.includes('@')) {
-      const usernames = new Set(mentionedAgents(input, allAgents()).map((agent) => agent.username));
-      if (usernames.size) pushWithMentions(nodes, input, 'composer', usernames);
-    }
-    return nodes;
-  }, [input]);
+  // Agents @mentioned in the draft — chips in the composer's syntax layer.
+  const mentionedUsernames = useMemo(
+    () => (input.includes('@') ? new Set(mentionedAgents(input, allAgents()).map((agent) => agent.username)) : undefined),
+    [input],
+  );
   const mentionList = useMemo(
     () => (mention ? mentionCandidates(teamAgents, mention.query) : []),
     [mention, teamAgents],
@@ -3378,6 +3384,24 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
     [skillTok, skills],
   );
   const skillPos = Math.min(skillIdx, Math.max(0, skillList.length - 1));
+
+  // Markdown composer: toolbar, shortcuts, syntax layer and preview
+  // (markdownComposer.tsx). "Continue lists with Enter" is the user's choice.
+  const [preview, setPreview] = useState(false);
+  const [autoList, setAutoList] = useState(readAutoList);
+  const commit = useFieldCommitter(textareaRef, setInput, () => {
+    composerHistory.current = null;
+    setMention(null);
+    setSkillTok(null);
+  });
+  const mdKeys = useMarkdownKeys({ value: input, commit, tabIndent: !preview, continueLists: autoList });
+  // The field grows with the text up to the dock's cap.
+  useLayoutEffect(() => {
+    const field = textareaRef.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    field.style.height = `${Math.min(field.scrollHeight, COMPOSER_MAX_HEIGHT)}px`;
+  }, [input, preview]);
 
   const closeSkill = () => {
     setSkillTok(null);
@@ -3679,56 +3703,16 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
       });
   };
 
-  /** Wraps the composer selection with markdown tokens (bold, code, link…). */
-  const applyMdWrap = (before: string, after: string, placeholder: string) => {
-    const ta = textareaRef.current;
-    const start = ta?.selectionStart ?? input.length;
-    const end = ta?.selectionEnd ?? input.length;
-    const selected = input.slice(start, end);
-    const body = selected || placeholder;
-    setInput(input.slice(0, start) + before + body + after + input.slice(end));
-    requestAnimationFrame(() => {
-      if (!ta) return;
-      ta.focus();
-      const selStart = start + before.length;
-      ta.setSelectionRange(selStart, selStart + body.length);
-    });
-  };
-
-  /** Prefixes every selected line (lists, quotes, headings). */
-  const applyMdPrefix = (prefix: string) => {
-    const ta = textareaRef.current;
-    const start = ta?.selectionStart ?? 0;
-    const end = ta?.selectionEnd ?? 0;
-    const lineStart = input.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
-    const block = input.slice(lineStart, end);
-    const prefixed = block
-      ? block.split('\n').map((line) => (line.startsWith(prefix) ? line : prefix + line)).join('\n')
-      : prefix;
-    setInput(input.slice(0, lineStart) + prefixed + input.slice(end));
-    requestAnimationFrame(() => {
-      if (!ta) return;
-      ta.focus();
-      ta.setSelectionRange(lineStart, lineStart + prefixed.length);
-    });
-  };
-
-  /** Inline `code`, or a fenced block when the selection spans lines. */
-  const applyMdCode = () => {
-    const ta = textareaRef.current;
-    const start = ta?.selectionStart ?? 0;
-    const end = ta?.selectionEnd ?? 0;
-    const multi = input.slice(start, end).includes('\n');
-    applyMdWrap(multi ? '```\n' : '`', multi ? '\n```' : '`', 'code');
-  };
-
-  /** Paste support — images from the clipboard attach as chat images. */
+  /** Paste support — images from the clipboard attach as chat images; rich
+   * text (HTML) from other apps lands as markdown. */
   const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const files = event.clipboardData?.files;
     if (files && Array.from(files).some((file) => file.type.startsWith('image/'))) {
       event.preventDefault();
       attachImages(files);
+      return;
     }
+    handleMarkdownPaste(event, input, commit);
   };
 
   const attachActiveFile = async () => {
@@ -4371,17 +4355,26 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
                     </div>
                     {editing ? (
                       <div className="explorer-ai__msg-editor">
+                        <MarkdownToolbar fieldRef={editRef} value={editDraft} commit={commitEdit} />
                         <textarea
+                          ref={editRef}
                           className="explorer-ai__msg-editor-input"
                           value={editDraft}
                           rows={Math.min(10, Math.max(2, editDraft.split('\n').length))}
                           onChange={(event) => setEditDraft(event.target.value)}
                           onKeyDown={(event) => {
-                            if (event.key === 'Escape') setEditingIndex(null);
+                            if (event.nativeEvent.isComposing) return;
+                            if (event.key === 'Escape') {
+                              setEditingIndex(null);
+                              return;
+                            }
                             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                               event.preventDefault();
                               void resendEdited(index, editDraft);
+                              return;
                             }
+                            // markdown shortcuts, list continuation, fences
+                            editKeys(event);
                           }}
                           autoFocus
                         />
@@ -4488,7 +4481,16 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
                             open(link.dataset.filePath ?? '', link.dataset.fileLine ? Number(link.dataset.fileLine) : undefined);
                           }}
                         >
-                          {renderMarkdown(message.text, { fileLinks: true })}
+                          {/* Chat style: one line ends where the user (or the model)
+                              ended it; a model's leading <think> folds away; the
+                              reply still streaming isn't cached — it changes
+                              with every chunk. */}
+                          {renderMarkdown(message.text, {
+                            fileLinks: true,
+                            breaks: true,
+                            thinking: !isUser,
+                            cache: !(sending && index === messages.length - 1),
+                          })}
                         </div>
                       </>
                     )}
@@ -4512,33 +4514,28 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
       </div>
 
       <footer className="explorer-ai__footer">
-        <div className="ai-composer">
-          <div className="ai-composer__mdtools" role="toolbar" aria-label="Markdown formatting">
-            <button type="button" title="Bold **…**" onClick={() => applyMdWrap('**', '**', 'bold')}>
-              <Bold size={12} strokeWidth={1.5} />
-            </button>
-            <button type="button" title="Italic _…_" onClick={() => applyMdWrap('_', '_', 'italic')}>
-              <Italic size={12} strokeWidth={1.5} />
-            </button>
-            <button type="button" title="Strikethrough ~~…~~" onClick={() => applyMdWrap('~~', '~~', 'strike')}>
-              <Strikethrough size={12} strokeWidth={1.5} />
-            </button>
-            <button type="button" title="Code" onClick={applyMdCode}>
-              <Code size={12} strokeWidth={1.5} />
-            </button>
-            <button type="button" title="Heading ##" onClick={() => applyMdPrefix('## ')}>
-              <Heading2 size={12} strokeWidth={1.5} />
-            </button>
-            <button type="button" title="Link […](url)" onClick={() => applyMdWrap('[', '](https://)', 'link text')}>
-              <Link2 size={12} strokeWidth={1.5} />
-            </button>
-            <button type="button" title="Bullet list -" onClick={() => applyMdPrefix('- ')}>
-              <List size={12} strokeWidth={1.5} />
-            </button>
-            <button type="button" title="Quote >" onClick={() => applyMdPrefix('> ')}>
-              <Quote size={12} strokeWidth={1.5} />
-            </button>
-          </div>
+        <div className={`ai-composer${preview ? ' ai-composer--preview' : ''}`}>
+          <MarkdownToolbar
+            fieldRef={textareaRef}
+            value={input}
+            commit={commit}
+            preview={{ active: preview, onChange: (active) => {
+              setPreview(active);
+              closeMention();
+              closeSkill();
+            } }}
+            autoList={{
+              enabled: autoList,
+              onChange: (enabled) => {
+                setAutoList(enabled);
+                try {
+                  localStorage.setItem(AUTO_LIST_KEY, enabled ? '1' : '0');
+                } catch {
+                  // storage unavailable — the choice lasts the session
+                }
+              },
+            }}
+          />
           {(activeSelection || activeHistory || activeRailCommit || activeRailSelection || activeLayers || attachedFiles.length > 0 || images.length > 0) && (
             <div className="ai-composer__attachments">
               {activeLayers && activeLayers.items.map((layer) => (
@@ -4673,10 +4670,8 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
                 label="Use a skill"
               />
             )}
-            {composerHighlights.length > 0 && (
-              <div ref={composerHighlightRef} className="ai-composer__highlight" aria-hidden="true">
-                {composerHighlights}{input.endsWith('\n') ? '\u200b' : null}
-              </div>
+            {!preview && (
+              <MarkdownSyntaxLayer value={input} fieldRef={textareaRef} usernames={mentionedUsernames} />
             )}
             <textarea
               ref={textareaRef}
@@ -4685,11 +4680,6 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
               aria-label="Ask AI"
               value={input}
               rows={2}
-              onScroll={(event) => {
-                if (composerHighlightRef.current) {
-                  composerHighlightRef.current.scrollTop = event.currentTarget.scrollTop;
-                }
-              }}
               onChange={(event) => {
                 const { value, selectionStart } = event.target;
                 composerHistory.current = null;
@@ -4763,6 +4753,10 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
                     }
                   }
                 }
+                // Markdown keys: formatting shortcuts, Tab in lists, Enter in
+                // a code fence or a list item (a newline — everywhere else
+                // Enter sends).
+                if (mdKeys(event)) return;
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault();
                   void send();
@@ -4770,6 +4764,7 @@ export function AiAgentPanel({ fileName, width, onCollapse, selection, defaultTe
               }}
             />
           </div>
+          {preview && <MarkdownPreview value={input} />}
           {attachError && <p className="ai-composer__error">{attachError}</p>}
           <div className="ai-composer__bar">
             <div className="ai-composer__tools">

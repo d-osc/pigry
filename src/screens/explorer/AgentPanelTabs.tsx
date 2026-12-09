@@ -4,20 +4,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bold,
   Check,
-  Code,
   Eye,
-  Heading2,
-  Italic,
-  Link2,
-  List,
   Pencil,
   Plug,
   Plus,
-  Quote,
   RotateCcw,
-  Strikethrough,
   Trash2,
   Upload,
   X,
@@ -31,6 +23,7 @@ import {
   TOOL_GROUPS,
 } from '../../lib/agentTools';
 import { renderMarkdown } from '../../lib/markdown';
+import { MarkdownToolbar, useFieldCommitter, useMarkdownKeys } from '../../lib/markdownComposer';
 import { listSessions } from '../../lib/aiSessions';
 import { activeProvider, isChatModel, resolveContextWindow } from '../../lib/aiProviders';
 import { CtxRing } from '../../lib/CtxRing';
@@ -1205,6 +1198,19 @@ export function AgentsTab({ defaultTeam, cards }: { defaultTeam?: string; cards?
   );
   const descSkillPos = Math.min(descSkillIdx, Math.max(0, descSkillList.length - 1));
 
+  // The description is a markdown field: shared toolbar, shortcuts, list continuation.
+  const commitDesc = useFieldCommitter(
+    descRef,
+    useCallback((value: string) => {
+      setDraft((current) => (current ? { ...current, description: value } : current));
+    }, []),
+    () => {
+      setDescMention(null);
+      setDescSkill(null);
+    },
+  );
+  const descKeys = useMarkdownKeys({ value: draft?.description ?? '', commit: commitDesc });
+
   const pickDescSkill = (skill: SkillEntry) => {
     if (!draft || !descSkill) return;
     const caret = descRef.current?.selectionStart ?? draft.description.length;
@@ -1246,55 +1252,6 @@ export function AgentsTab({ defaultTeam, cards }: { defaultTeam?: string; cards?
       cancelled = true;
     };
   }, []);
-
-  /** Wraps the description selection with markdown tokens. */
-  const applyDescMd = (before: string, after: string, placeholder: string) => {
-    if (!draft) return;
-    const ta = descRef.current;
-    const value = draft.description;
-    const start = ta?.selectionStart ?? value.length;
-    const end = ta?.selectionEnd ?? value.length;
-    const selected = value.slice(start, end);
-    const body = selected || placeholder;
-    setDraft({ ...draft, description: value.slice(0, start) + before + body + after + value.slice(end) });
-    requestAnimationFrame(() => {
-      if (!ta) return;
-      ta.focus();
-      const selStart = start + before.length;
-      ta.setSelectionRange(selStart, selStart + body.length);
-    });
-  };
-
-  /** Prefixes every selected description line. */
-  const applyDescMdPrefix = (prefix: string) => {
-    if (!draft) return;
-    const ta = descRef.current;
-    const value = draft.description;
-    const start = ta?.selectionStart ?? 0;
-    const end = ta?.selectionEnd ?? 0;
-    const lineStart = value.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
-    const block = value.slice(lineStart, end);
-    const prefixed = block
-      ? block.split('\n').map((line) => (line.startsWith(prefix) ? line : prefix + line)).join('\n')
-      : prefix;
-    setDraft({ ...draft, description: value.slice(0, lineStart) + prefixed + value.slice(end) });
-    requestAnimationFrame(() => {
-      if (!ta) return;
-      ta.focus();
-      ta.setSelectionRange(lineStart, lineStart + prefixed.length);
-    });
-  };
-
-  /** Inline `code`, or a fenced block when the selection spans lines. */
-  const applyDescMdCode = () => {
-    if (!draft) return;
-    const ta = descRef.current;
-    const value = draft.description;
-    const start = ta?.selectionStart ?? 0;
-    const end = ta?.selectionEnd ?? 0;
-    const multi = value.slice(start, end).includes('\n');
-    applyDescMd(multi ? '```\n' : '`', multi ? '\n```' : '`', 'code');
-  };
 
   const persist = useCallback((next: AgentEntry[]) => {
     setAgents(next);
@@ -1821,32 +1778,7 @@ export function AgentsTab({ defaultTeam, cards }: { defaultTeam?: string; cards?
                 </div>
               </div>
               {!descPreview && (
-                <div className="ai-composer__mdtools" role="toolbar" aria-label="Markdown formatting">
-                  <button type="button" title="Bold **…**" onClick={() => applyDescMd('**', '**', 'bold')}>
-                    <Bold size={12} strokeWidth={1.5} />
-                  </button>
-                  <button type="button" title="Italic _…_" onClick={() => applyDescMd('_', '_', 'italic')}>
-                    <Italic size={12} strokeWidth={1.5} />
-                  </button>
-                  <button type="button" title="Strikethrough ~~…~~" onClick={() => applyDescMd('~~', '~~', 'strike')}>
-                    <Strikethrough size={12} strokeWidth={1.5} />
-                  </button>
-                  <button type="button" title="Code" onClick={applyDescMdCode}>
-                    <Code size={12} strokeWidth={1.5} />
-                  </button>
-                  <button type="button" title="Heading ##" onClick={() => applyDescMdPrefix('## ')}>
-                    <Heading2 size={12} strokeWidth={1.5} />
-                  </button>
-                  <button type="button" title="Link […](url)" onClick={() => applyDescMd('[', '](https://)', 'link text')}>
-                    <Link2 size={12} strokeWidth={1.5} />
-                  </button>
-                  <button type="button" title="Bullet list -" onClick={() => applyDescMdPrefix('- ')}>
-                    <List size={12} strokeWidth={1.5} />
-                  </button>
-                  <button type="button" title="Quote >" onClick={() => applyDescMdPrefix('> ')}>
-                    <Quote size={12} strokeWidth={1.5} />
-                  </button>
-                </div>
+                <MarkdownToolbar fieldRef={descRef} value={draft.description} commit={commitDesc} />
               )}
               {descPreview ? (
                 <div className="apanel__preview">
@@ -1941,6 +1873,8 @@ export function AgentsTab({ defaultTeam, cards }: { defaultTeam?: string; cards?
                           setDescSkillIdx(0);
                         }
                       }
+                      // markdown shortcuts, list continuation, code fences
+                      descKeys(event);
                     }}
                   />
                 </div>

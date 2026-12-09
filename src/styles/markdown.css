@@ -1,0 +1,653 @@
+/* ============================================================
+   Markdown body — what `renderMarkdown` produces, in every place it
+   shows (chat messages, the wiki, reports, PR descriptions, agent
+   cards, the file viewer) and in the composer's preview.
+
+   The block rules sit in `:where(.md-body)` so a screen's own styles
+   (`.wiki-md p`, `.file-md h2`…) keep priority; rules for elements a
+   screen doesn't know about (code header, callouts, task lists,
+   footnotes, math) use their own class and win where they must.
+   ============================================================ */
+
+.md-body {
+  overflow-wrap: anywhere;
+}
+
+.md-body > :first-child { margin-top: 0; }
+.md-body > :last-child { margin-bottom: 0; }
+
+:where(.md-body) p {
+  margin: 0 0 0.7em;
+}
+
+:where(.md-body) h1,
+:where(.md-body) h2,
+:where(.md-body) h3,
+:where(.md-body) h4,
+:where(.md-body) h5,
+:where(.md-body) h6 {
+  margin: 1.15em 0 0.4em;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-primary);
+  scroll-margin-top: 12px;
+}
+
+:where(.md-body) h1 { font-size: 1.5em; padding-bottom: 0.22em; border-bottom: 1px solid var(--border); }
+:where(.md-body) h2 { font-size: 1.3em; padding-bottom: 0.18em; border-bottom: 1px solid var(--border); }
+:where(.md-body) h3 { font-size: 1.14em; }
+:where(.md-body) h4 { font-size: 1.02em; }
+:where(.md-body) h5 { font-size: 0.95em; color: var(--text-secondary); }
+:where(.md-body) h6 { font-size: 0.9em; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+:where(.md-body) ul,
+:where(.md-body) ol {
+  margin: 0 0 0.7em;
+  padding-left: 1.6em;
+}
+
+:where(.md-body) li > p { margin: 0.15em 0; }
+:where(.md-body) li::marker { color: var(--text-muted); }
+
+:where(.md-body) blockquote {
+  margin: 0 0 0.75em;
+  padding: 0.1em 0.95em;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+:where(.md-body) blockquote > :last-child { margin-bottom: 0.25em; }
+
+:where(.md-body) hr {
+  margin: 1.3em 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+:where(.md-body) a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:where(.md-body) table {
+  margin: 0 0 0.85em;
+  border-collapse: collapse;
+}
+
+:where(.md-body) th,
+:where(.md-body) td {
+  padding: 0.4em 0.7em;
+  border: 1px solid var(--border);
+}
+
+:where(.md-body) th {
+  font-weight: 600;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+/* Inline phrases */
+:where(.md-body) code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.md-body kbd {
+  display: inline-block;
+  padding: 0.08em 0.42em;
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  line-height: 1.35;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.md-body mark {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--orange) 38%, transparent);
+  color: var(--text-primary);
+}
+
+.md-body abbr[title] {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+.md-body del { color: var(--text-secondary); }
+.md-body ins { text-decoration-color: var(--green); }
+.md-body sup, .md-body sub { line-height: 0; }
+
+.md-body dl { margin: 0 0 0.8em; }
+.md-body dt { margin-top: 0.5em; font-weight: 700; color: var(--text-primary); }
+.md-body dd { margin: 0.15em 0 0 1.5em; }
+
+.md-body figure { margin: 0 0 0.85em; }
+.md-body figcaption { margin-top: 0.3em; font-size: 0.9em; color: var(--text-muted); text-align: center; }
+
+.md-body details { margin: 0 0 0.8em; }
+.md-body summary { cursor: pointer; }
+
+/* A reasoning model's folded `<think>` block */
+.md-body .md-think {
+  margin: 0 0 0.85em;
+  padding: 0.3em 0.85em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--purple) 6%, transparent);
+  color: var(--text-secondary);
+  font-size: 0.95em;
+}
+
+.md-body .md-think > summary {
+  color: var(--text-muted);
+  font-weight: 600;
+  user-select: none;
+}
+
+.md-body .md-think > summary::marker { color: var(--purple); }
+
+/* A link that has nothing to open it here (a wiki page, a relative file) */
+.md-body a.md-link--page { cursor: default; }
+
+/* ---- Task lists ---- */
+
+.md-body li.task-list-item {
+  position: relative;
+  list-style: none;
+}
+
+.md-body li.task-list-item > input {
+  position: absolute;
+  left: -1.5em;
+  top: 0.32em;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  display: grid;
+  place-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--bg-code);
+  pointer-events: none;
+}
+
+.md-body li.task-list-item > input::before {
+  content: '';
+  width: 0.62em;
+  height: 0.62em;
+  transform: scale(0);
+  transition: transform 0.1s ease-in-out;
+  background: var(--on-accent);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+
+.md-body li.task-list-item > input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.md-body li.task-list-item > input:checked::before { transform: scale(1); }
+
+/* ---- Tables ---- */
+
+.md-body .md-table-wrap {
+  margin: 0 0 0.85em;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* cell alignment arrives as an `align` property — the React side renders it
+   as an inline text-align, HTML as the attribute */
+.md-body td[align='left'], .md-body th[align='left'] { text-align: left; }
+.md-body td[align='center'], .md-body th[align='center'] { text-align: center; }
+.md-body td[align='right'], .md-body th[align='right'] { text-align: right; }
+
+.md-body th, .md-body td { vertical-align: top; }
+
+.md-body tbody tr:nth-child(2n) {
+  background: color-mix(in srgb, var(--text-primary) 2.5%, transparent);
+}
+
+/* ---- Code blocks ---- */
+
+.md-body .md-code {
+  margin: 0 0 0.85em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-code);
+  overflow: hidden;
+}
+
+.md-body .md-code__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 2px 10px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text-primary) 3.5%, transparent);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.md-body .md-code__lang {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-body .md-code__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font: inherit;
+  opacity: 0.75;
+  transition: opacity var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.md-body .md-code__copy:hover {
+  opacity: 1;
+  color: var(--accent-text);
+  background: var(--accent-tint-1);
+}
+
+.md-body .md-code__copy--done { opacity: 1; color: var(--green); }
+
+.md-body .md-code pre {
+  margin: 0;
+  padding: 9px 12px;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  overflow-x: auto;
+  white-space: pre;
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  line-height: 1.55;
+}
+
+.md-body .md-code code {
+  display: block;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.md-body .md-code .hljs-punctuation,
+.md-body .md-code .hljs-operator { color: inherit; }
+
+.md-body .md-code .hljs-addition { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); display: inline-block; width: 100%; }
+.md-body .md-code .hljs-deletion { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); display: inline-block; width: 100%; }
+
+.md-body .md-code .hljs-emphasis { font-style: italic; }
+.md-body .md-code .hljs-strong { font-weight: 700; }
+
+.md-body .md-code .hljs {
+  /* VS Code Dark+ */
+  --tok-comment: #6a9955;
+  --tok-keyword: #c586c0;
+  --tok-declare: #569cd6;
+  --tok-type: #4ec9b0;
+  --tok-func: #dcdcaa;
+  --tok-name: #9cdcfe;
+  --tok-string: #ce9178;
+  --tok-number: #b5cea8;
+  --tok-regexp: #d16969;
+  --tok-selector: #d7ba7d;
+  --tok-tag: #569cd6;
+  --tok-attr: #9cdcfe;
+  --tok-section: #569cd6;
+  --tok-bullet: #ce9178;
+  --tok-meta: #dcdcaa;
+  --tok-invalid: #f44747;
+  color: var(--text-primary);
+}
+
+[data-theme='light'] .md-body .md-code .hljs {
+  /* VS Code Light+ */
+  --tok-comment: #008000;
+  --tok-keyword: #af00db;
+  --tok-declare: #0000ff;
+  --tok-type: #267f9b;
+  --tok-func: #795e26;
+  --tok-name: #001080;
+  --tok-string: #a31515;
+  --tok-number: #098658;
+  --tok-regexp: #811f3f;
+  --tok-selector: #800000;
+  --tok-tag: #800000;
+  --tok-attr: #e50000;
+  --tok-section: #0451a5;
+  --tok-bullet: #a31515;
+  --tok-meta: #795e26;
+  --tok-invalid: #cd3131;
+}
+
+.md-body .md-code .hljs-comment,
+.md-body .md-code .hljs-quote { color: var(--tok-comment); font-style: italic; }
+.md-body .md-code .hljs-keyword,
+.md-body .md-code .hljs-selector-tag,
+.md-body .md-code .hljs-template-variable { color: var(--tok-keyword); }
+.md-body .md-code .hljs-literal,
+.md-body .md-code .hljs-variable.language_,
+.md-body .md-code .hljs-doctag { color: var(--tok-declare); }
+.md-body .md-code .hljs-built_in,
+.md-body .md-code .hljs-type,
+.md-body .md-code .hljs-title.class_,
+.md-body .md-code .hljs-title.class_.inherited__,
+.md-body .md-code .hljs-symbol { color: var(--tok-type); }
+.md-body .md-code .hljs-title.function_,
+.md-body .md-code .hljs-function .hljs-title:not(.class_) { color: var(--tok-func); }
+.md-body .md-code .hljs-attr,
+.md-body .md-code .hljs-attribute,
+.md-body .md-code .hljs-variable,
+.md-body .md-code .hljs-params,
+.md-body .md-code .hljs-property { color: var(--tok-name); }
+.md-body .md-code .hljs-string,
+.md-body .md-code .hljs-meta .hljs-string { color: var(--tok-string); }
+.md-body .md-code .hljs-number { color: var(--tok-number); }
+.md-body .md-code .hljs-regexp { color: var(--tok-regexp); }
+.md-body .md-code .hljs-selector-class,
+.md-body .md-code .hljs-selector-id,
+.md-body .md-code .hljs-selector-pseudo,
+.md-body .md-code .hljs-selector-attr { color: var(--tok-selector); }
+.md-body .md-code .hljs-name,
+.md-body .md-code .hljs-section,
+.md-body .md-code .hljs-tag { color: var(--tok-tag); }
+.md-body .md-code .hljs-meta { color: var(--tok-meta); }
+.md-body .md-code .hljs-bullet { color: var(--tok-bullet); }
+.md-body .md-code .hljs-link { color: var(--tok-string); text-decoration: underline; }
+.md-body .md-code .hljs-code { color: var(--tok-name); }
+.md-body .md-code .hljs-invalid { color: var(--tok-invalid); }
+
+/* ---- GitHub alerts ---- */
+
+.md-body .md-alert {
+  --alert: var(--accent-text);
+  margin: 0 0 0.85em;
+  padding: 0.5em 0.95em 0.6em;
+  border-left: 3px solid var(--alert);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: color-mix(in srgb, var(--alert) 8%, transparent);
+}
+
+.md-body .md-alert--tip { --alert: var(--green); }
+.md-body .md-alert--important { --alert: var(--purple-bright); }
+.md-body .md-alert--warning { --alert: var(--orange); }
+.md-body .md-alert--caution { --alert: var(--red); }
+
+.md-body .md-alert__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0.3em;
+  font-weight: 700;
+  color: var(--alert);
+}
+
+.md-body .md-alert__title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: var(--alert-icon) center / contain no-repeat;
+}
+
+.md-body .md-alert--note .md-alert__title { --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E"); }
+.md-body .md-alert--tip .md-alert__title { --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 22h4'/%3E%3Cpath d='M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14'/%3E%3C/svg%3E"); }
+.md-body .md-alert--important .md-alert__title { --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/%3E%3Cpath d='M12 7v2'/%3E%3Cpath d='M12 13h.01'/%3E%3C/svg%3E"); }
+.md-body .md-alert--warning .md-alert__title { --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E"); }
+.md-body .md-alert--caution .md-alert__title { --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86z'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M12 16h.01'/%3E%3C/svg%3E"); }
+
+.md-body .md-alert > :last-child { margin-bottom: 0.15em; }
+
+/* ---- Footnotes ---- */
+
+.md-body .footnotes {
+  margin-top: 1.1em;
+  padding-top: 0.6em;
+  border-top: 1px solid var(--border);
+  font-size: 0.88em;
+  color: var(--text-secondary);
+}
+
+.md-body .footnotes .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.md-body .footnotes ol { padding-left: 1.4em; }
+.md-body .footnotes li > p:last-child { margin-bottom: 0.2em; }
+.md-body .data-footnote-backref { font-size: 0.85em; text-decoration: none; opacity: 0.8; }
+
+.md-body sup > a[data-footnote-ref] {
+  padding: 0 1px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---- Math (KaTeX) ---- */
+
+.md-body .katex { font-size: 1.08em; }
+
+.md-body .katex-display {
+  margin: 0.5em 0 0.85em;
+  padding: 2px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.md-body .katex-error { color: var(--red); }
+
+/* ---- Images ---- */
+
+.md-body a.md-image {
+  display: inline-block;
+  max-width: 100%;
+  border-bottom: none;
+}
+
+.md-body a.md-image:hover { border-bottom: none; }
+
+.md-body .md-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 440px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.md-body a.md-image--page { border-bottom: none; }
+.md-body a.md-image--page:hover { border-bottom: none; }
+
+/* ============================================================
+   Markdown composer — the formatting toolbar, the syntax layer
+   under the field, the preview (markdownComposer.tsx)
+   ============================================================ */
+
+.ai-composer__mdtools.md-toolbar {
+  flex-wrap: wrap;
+  row-gap: 3px;
+  overflow: visible;
+}
+
+.md-toolbar__sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+/* forces the "more" buttons onto their own row */
+.md-toolbar__wrap {
+  flex-basis: 100%;
+  width: 0;
+  height: 0;
+}
+
+.ai-composer__mdtools .md-toolbar__btn.is-on {
+  color: var(--accent-text);
+  background: var(--accent-tint-1);
+}
+
+.md-toolbar__end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding-left: 6px;
+  flex-shrink: 0;
+}
+
+.md-toolbar__switch {
+  display: inline-flex;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-code);
+}
+
+.ai-composer__mdtools .md-toolbar__switch button {
+  width: auto;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+
+.ai-composer__mdtools .md-toolbar__switch button:hover {
+  color: var(--text-primary);
+  background: var(--accent-tint-2);
+}
+
+.ai-composer__mdtools .md-toolbar__switch button.is-on {
+  color: var(--text-primary);
+  background: var(--accent-tint-2);
+}
+
+/* ---- the syntax layer ---- */
+
+/* The field's own text disappears; the layer under it paints the same
+   characters in colour. Caret and selection stay the field's. */
+.ai-composer__input.ai-composer__input--overlay {
+  color: transparent;
+  caret-color: var(--text-primary);
+}
+
+.ai-composer__input.ai-composer__input--overlay::selection {
+  background: var(--selection);
+  color: var(--text-primary);
+}
+
+.ai-composer__highlight.md-source {
+  color: var(--text-primary);
+  tab-size: 4;
+}
+
+.ai-composer__highlight.md-source .mention {
+  color: var(--purple);
+}
+
+/* only colours — a font change here would move the glyphs off the field's */
+.md-source span {
+  font: inherit;
+  padding: 0;
+}
+
+.md-source .mdh-mark,
+.md-source .mdh-fence,
+.md-source .mdh-rule,
+.md-source .mdh-reference {
+  color: var(--text-muted);
+}
+
+.md-source .mdh-codeblock { color: var(--text-secondary); }
+.md-source .mdh-heading-mark { color: var(--accent-text); opacity: 0.6; }
+.md-source .mdh-heading { color: var(--accent-text); }
+.md-source .mdh-quote-mark { color: var(--purple); }
+.md-source .mdh-list-mark { color: var(--green); }
+.md-source .mdh-task { color: var(--accent-text); }
+.md-source .mdh-label { color: var(--accent-text); }
+.md-source .mdh-url { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+
+.md-source .mdh-code {
+  color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 12%, transparent);
+  border-radius: var(--radius-xs);
+}
+
+.md-source .mdh-strong { color: var(--orange); }
+.md-source .mdh-em { color: var(--purple-bright); }
+.md-source .mdh-strike { color: var(--text-secondary); text-decoration: line-through; }
+.md-source .mdh-math { color: var(--purple-bright); }
+.md-source .mdh-emoji { color: var(--green); }
+
+/* ---- the preview ---- */
+
+.ai-composer--preview .ai-composer__input-wrap {
+  display: none;
+}
+
+.ai-composer__preview {
+  min-height: 46px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  line-height: 1.55;
+}
+
+/* It holds the focus while it is shown (arrows scroll it); only the keyboard draws the ring. */
+.ai-composer__preview:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.md-preview__empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* An IME composition shows the field's own text; so do forced colours, where
+   the layer's colours are not the system's. */
+@media (forced-colors: active) {
+  .ai-composer__input.ai-composer__input--overlay {
+    color: CanvasText;
+    caret-color: CanvasText;
+  }
+
+  .ai-composer__highlight.md-source {
+    display: none;
+  }
+}

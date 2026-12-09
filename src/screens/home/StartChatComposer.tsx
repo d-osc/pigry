@@ -4,18 +4,10 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import {
   ArrowRight,
-  Bold,
   ChevronDown,
-  Code,
   FileText,
-  Heading2,
   ImageIcon,
-  Italic,
-  Link2,
-  List,
   Paperclip,
-  Quote,
-  Strikethrough,
   Trash2,
   X,
 } from 'lucide-react';
@@ -31,6 +23,14 @@ import {
 import { builtinAgents, setAgentOverride, teamForScreen } from '../../lib/agentExtras';
 import { CtxRing } from '../../lib/CtxRing';
 import { detectZcodeGlm } from '../../lib/zcode';
+import {
+  MarkdownPreview,
+  MarkdownSyntaxLayer,
+  MarkdownToolbar,
+  handleMarkdownPaste,
+  useFieldCommitter,
+  useMarkdownKeys,
+} from '../../lib/markdownComposer';
 import { cliEntry, ModelPickerDialog, type ChatMode } from '../explorer/AiAgentPanel';
 
 export interface StartChatRequest {
@@ -163,6 +163,10 @@ export function StartChatComposer({ onStart }: { onStart: (request: StartChatReq
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const chatModel = useCopilotModel();
   const canSend = Boolean(draft.trim()) || attachments.length > 0;
+  // Markdown editing: toolbar, shortcuts, syntax layer, preview.
+  const [preview, setPreview] = useState(false);
+  const commit = useFieldCommitter(inputRef, setDraft);
+  const mdKeys = useMarkdownKeys({ value: draft, commit });
 
   // Grows with the text up to the composer's cap.
   useEffect(() => {
@@ -170,7 +174,7 @@ export function StartChatComposer({ onStart }: { onStart: (request: StartChatReq
     if (!field) return;
     field.style.height = 'auto';
     field.style.height = `${Math.min(field.scrollHeight, 220)}px`;
-  }, [draft]);
+  }, [draft, preview]);
 
   const attach = (files: FileList | null, kind: 'image' | 'any') => {
     if (!files?.length) return;
@@ -195,43 +199,8 @@ export function StartChatComposer({ onStart }: { onStart: (request: StartChatReq
     });
   };
 
-  const edit = (next: string, selectStart: number, selectEnd: number) => {
-    setDraft(next);
-    requestAnimationFrame(() => {
-      const field = inputRef.current;
-      if (!field) return;
-      field.focus();
-      field.setSelectionRange(selectStart, selectEnd);
-    });
-  };
-
-  /** Wraps the selection with markdown tokens (bold, code, link…). */
-  const wrap = (before: string, after: string, placeholder: string) => {
-    const field = inputRef.current;
-    const start = field?.selectionStart ?? draft.length;
-    const end = field?.selectionEnd ?? draft.length;
-    const body = draft.slice(start, end) || placeholder;
-    edit(draft.slice(0, start) + before + body + after + draft.slice(end), start + before.length, start + before.length + body.length);
-  };
-
-  /** Prefixes every selected line (lists, quotes, headings). */
-  const prefixLines = (prefix: string) => {
-    const field = inputRef.current;
-    const start = field?.selectionStart ?? 0;
-    const end = field?.selectionEnd ?? 0;
-    const lineStart = draft.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
-    const block = draft.slice(lineStart, end);
-    const prefixed = block
-      ? block.split('\n').map((line) => (line.startsWith(prefix) ? line : prefix + line)).join('\n')
-      : prefix;
-    edit(draft.slice(0, lineStart) + prefixed + draft.slice(end), lineStart, lineStart + prefixed.length);
-  };
-
-  const code = () => {
-    const field = inputRef.current;
-    const multi = draft.slice(field?.selectionStart ?? 0, field?.selectionEnd ?? 0).includes('\n');
-    wrap(multi ? '```\n' : '`', multi ? '\n```' : '`', 'code');
-  };
+  /** @agents named in the draft read as chips, as in the chat. */
+  const usernames = useMemo(() => new Set(builtinAgents().filter((agent) => agent.enabled && agent.username).map((agent) => agent.username)), []);
 
   const start = () => {
     const text = messageText(draft, attachments);
@@ -247,6 +216,8 @@ export function StartChatComposer({ onStart }: { onStart: (request: StartChatReq
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // markdown shortcuts, lists, code fences — Enter in those is a newline
+    if (mdKeys(event)) return;
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     start();
@@ -257,38 +228,15 @@ export function StartChatComposer({ onStart }: { onStart: (request: StartChatReq
     if (files && Array.from(files).some((file) => file.type.startsWith('image/'))) {
       event.preventDefault();
       attach(files, 'image');
+      return;
     }
+    handleMarkdownPaste(event, draft, commit);
   };
 
   return (
     <>
-      <div className="ai-composer home__start-composer">
-        <div className="ai-composer__mdtools" role="toolbar" aria-label="Markdown formatting">
-          <button type="button" title="Bold **…**" onClick={() => wrap('**', '**', 'bold')}>
-            <Bold size={12} strokeWidth={1.5} />
-          </button>
-          <button type="button" title="Italic _…_" onClick={() => wrap('_', '_', 'italic')}>
-            <Italic size={12} strokeWidth={1.5} />
-          </button>
-          <button type="button" title="Strikethrough ~~…~~" onClick={() => wrap('~~', '~~', 'strike')}>
-            <Strikethrough size={12} strokeWidth={1.5} />
-          </button>
-          <button type="button" title="Code" onClick={code}>
-            <Code size={12} strokeWidth={1.5} />
-          </button>
-          <button type="button" title="Heading ##" onClick={() => prefixLines('## ')}>
-            <Heading2 size={12} strokeWidth={1.5} />
-          </button>
-          <button type="button" title="Link […](url)" onClick={() => wrap('[', '](https://)', 'link text')}>
-            <Link2 size={12} strokeWidth={1.5} />
-          </button>
-          <button type="button" title="Bullet list -" onClick={() => prefixLines('- ')}>
-            <List size={12} strokeWidth={1.5} />
-          </button>
-          <button type="button" title="Quote >" onClick={() => prefixLines('> ')}>
-            <Quote size={12} strokeWidth={1.5} />
-          </button>
-        </div>
+      <div className={`ai-composer home__start-composer${preview ? ' ai-composer--preview' : ''}`}>
+        <MarkdownToolbar fieldRef={inputRef} value={draft} commit={commit} preview={{ active: preview, onChange: setPreview }} />
         {attachments.length > 0 && (
           <div className="ai-composer__attachments" aria-label="Attachments">
             {attachments.map((item, index) => (
@@ -307,6 +255,7 @@ export function StartChatComposer({ onStart }: { onStart: (request: StartChatReq
           </div>
         )}
         <div className="ai-composer__input-wrap">
+          {!preview && <MarkdownSyntaxLayer value={draft} fieldRef={inputRef} usernames={usernames} />}
           <textarea
             ref={inputRef}
             className="ai-composer__input"
@@ -320,6 +269,7 @@ export function StartChatComposer({ onStart }: { onStart: (request: StartChatReq
             onPaste={onPaste}
           />
         </div>
+        {preview && <MarkdownPreview value={draft} />}
         {attachError && <p className="ai-composer__error">{attachError}</p>}
         <div className="ai-composer__bar">
           <div className="ai-composer__tools">

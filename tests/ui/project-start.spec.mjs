@@ -22,7 +22,7 @@ async function openTauriWorkspace(page) {
     };
   });
   const composer = page.getByRole('textbox', { name: 'Ask AI' });
-  if (await composer.count() === 0) await page.locator('.ai-rail-strip:visible').click();
+  if (await composer.count() === 0) await page.getByRole('button', { name: 'Show AI chat' }).click();
   await composer.fill('start ให้หน่อย');
   await composer.press('Enter');
   await expect(page.getByText(/Ran .* in the workspace terminal/)).toBeVisible();

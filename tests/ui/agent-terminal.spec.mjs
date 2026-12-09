@@ -39,7 +39,7 @@ test('agent commands stream into the integrated terminal before the tool returns
   });
 
   const composer = page.getByRole('textbox', { name: 'Ask AI' });
-  if (await composer.count() === 0) await page.locator('.ai-rail-strip:visible').click();
+  if (await composer.count() === 0) await page.getByRole('button', { name: 'Show AI chat' }).click();
   await composer.fill('Run the tests');
   await composer.press('Enter');
 
