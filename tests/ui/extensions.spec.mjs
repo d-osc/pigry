@@ -269,7 +269,7 @@ test('the command palette and the guide know about the Extension Store', async (
   await expect(dialog.getByRole('heading', { name: 'Ask the agents' })).toHaveCount(0); // no agent panel in this menu
 });
 
-const MENUS = ['Diagram', 'Design', 'Drawing', '3D Model', 'Game Engine', 'Video Editor', 'Audio Editor', 'Sheet', 'Docs', 'Slides', 'Notes', 'Novel Maker', 'RESTful API', 'Board', 'E2E Testing', 'Reports'];
+const MENUS = ['Diagram', 'Design', 'Drawing', '3D Model', 'Game Engine', 'Video Editor', 'Audio Editor', 'Sheet', 'Docs', 'Slides', 'PDF Editor', 'Notes', 'Novel Maker', 'RESTful API', 'Board', 'E2E Testing', 'Reports'];
 
 test('Diagram, Design, Board, E2E Testing and Reports are built-in extensions in the Extensions group', async ({ page }) => {
   await setup(page);

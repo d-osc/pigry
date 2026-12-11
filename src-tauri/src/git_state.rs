@@ -1644,24 +1644,34 @@ pub fn write_worktree_binary(repo_path: &Path, path: &str, data_base64: &str) ->
 
 /// Audio files (imported or recorded sound, exported mixes) may live under `.pigry/audio/` and are far larger than images.
 const MAX_AUDIO_BYTES: u64 = 500_000_000;
+/// PDFs are documents the user edits in place, so they are the one binary the PDF Editor may write anywhere in the worktree.
+const MAX_PDF_BYTES: u64 = 200_000_000;
 /// Largest piece the chunked reader and writer move in one call.
 const MAX_CHUNK_BYTES: usize = 12_000_000;
 const AUDIO_EXTS: [&str; 9] = [".wav", ".mp3", ".flac", ".ogg", ".oga", ".m4a", ".aac", ".opus", ".webm"];
 
 /// Writes one piece of a large binary (append = false starts the file over). Images follow the usual `.pigry/` rules and
-/// 20 MB limit; audio under `.pigry/audio/` may reach 500 MB, which is why it is sent in pieces instead of one base64 string.
+/// 20 MB limit; audio under `.pigry/audio/` may reach 500 MB and PDFs (documents the PDF Editor saves) may sit anywhere in
+/// the worktree up to 200 MB, which is why these are sent in pieces instead of one base64 string.
 pub fn write_worktree_binary_chunk(repo_path: &Path, path: &str, data_base64: &str, append: bool) -> Result<u64> {
     let rel = path.trim().replace('\\', "/");
     let lower = rel.to_ascii_lowercase();
-    if !rel.starts_with(".pigry/") || rel.contains("..") || rel.contains(':') {
-        return Err("binary files can only be written under .pigry/".to_string());
+    let pdf = lower.ends_with(".pdf");
+    if rel.contains("..") || rel.contains(':') || (!pdf && !rel.starts_with(".pigry/")) {
+        return Err("binary files can only be written under .pigry/, except for the .pdf files the PDF Editor saves".to_string());
     }
-    let audio = lower.starts_with(".pigry/audio/") && AUDIO_EXTS.iter().any(|ext| lower.ends_with(ext));
+    let audio = !pdf && lower.starts_with(".pigry/audio/") && AUDIO_EXTS.iter().any(|ext| lower.ends_with(ext));
     let image = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".webm"].iter().any(|ext| lower.ends_with(ext));
-    if !audio && !image {
-        return Err("binary files can only be written under .pigry/ as .png/.jpg/.webp/.gif/.webm, or audio under .pigry/audio/".to_string());
+    if !audio && !image && !pdf {
+        return Err("binary files can only be written under .pigry/ as .png/.jpg/.webp/.gif/.webm, as audio under .pigry/audio/, or as .pdf anywhere".to_string());
     }
-    let limit = if audio { MAX_AUDIO_BYTES } else { MAX_BINARY_BYTES as u64 };
+    let limit = if audio {
+        MAX_AUDIO_BYTES
+    } else if pdf {
+        MAX_PDF_BYTES
+    } else {
+        MAX_BINARY_BYTES as u64
+    };
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_base64.trim())
@@ -1689,6 +1699,28 @@ pub fn write_worktree_binary_chunk(repo_path: &Path, path: &str, data_base64: &s
         .map_err(|e| format!("failed to write {rel}: {e}"))?;
     file.write_all(&bytes).map_err(|e| format!("failed to write {rel}: {e}"))?;
     Ok(total)
+}
+
+/// Completes a PDF save. The pieces of `write_worktree_binary_chunk` went to `partial`, a file beside the target; this
+/// moves it over `path` in one step, so a save that fails halfway never leaves half a document in place of the original.
+pub fn finish_worktree_pdf(repo_path: &Path, partial: &str, path: &str) -> Result<()> {
+    let from = partial.trim().replace('\\', "/");
+    let target = path.trim().replace('\\', "/");
+    if !from.to_ascii_lowercase().ends_with(".pdf") || !target.to_ascii_lowercase().ends_with(".pdf") {
+        return Err("only .pdf files can be saved here".to_string());
+    }
+    let repo = Repository::discover(repo_path).map_err(err)?;
+    let from = safe_worktree_path(&repo, &from, true)?;
+    let target = safe_worktree_path(&repo, &target, false)?;
+    if let Some(parent) = target.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Err(e) = std::fs::rename(&from, &target) {
+        // The target would not take the file (open in another program, a folder of that name): do not leave the pieces behind.
+        let _ = std::fs::remove_file(&from);
+        return Err(format!("failed to save {}: {e}", path.trim()));
+    }
+    Ok(())
 }
 
 #[derive(serde::Serialize)]
@@ -3941,5 +3973,19 @@ mod binary_write_tests {
         }
         let err = write_worktree_binary_chunk(repo, ".pigry/audio/media/a.wav", "not base64!!", false).unwrap_err();
         assert!(err.contains("base64"), "{err}");
+    }
+
+    #[test]
+    fn pdfs_may_be_written_anywhere_and_only_a_pdf_completes_a_save() {
+        use super::{finish_worktree_pdf, write_worktree_binary_chunk};
+        let repo = Path::new(".");
+        for bad in ["src/a.pdf.exe", "docs/a.pdfx", ".pigry/../a.pdf", "C:/x.pdf", "/etc/a.pdf", ""] {
+            assert!(write_worktree_binary_chunk(repo, bad, "AA==", false).is_err(), "should reject {bad}");
+        }
+        // A PDF anywhere passes the rule and stops at the payload, so the test writes nothing.
+        let err = write_worktree_binary_chunk(repo, "src-tauri/src/not-written.pdf", "not base64!!", false).unwrap_err();
+        assert!(err.contains("base64"), "{err}");
+        assert!(finish_worktree_pdf(repo, "a.pdf", "b.txt").is_err(), "the target has to be a PDF");
+        assert!(finish_worktree_pdf(repo, "a.txt", "b.pdf").is_err(), "the pieces have to be in a PDF");
     }
 }

@@ -33,22 +33,26 @@ fn tab_query(payload: &str) -> Result<String, String> {
     Ok(format!("tab={payload}"))
 }
 
+/// Whether `payload` can travel in a `tab=` query: it must be percent-encoded.
+pub fn check_payload(payload: &str) -> Result<(), String> {
+    tab_query(payload).map(|_| ())
+}
+
 /// Creates the window for a detached tab and returns its label. Without
 /// `x`/`y` the window is centered; without a size it copies the main
 /// window's inner size.
 ///
-/// Async on purpose: a webview window built from a synchronous command
-/// deadlocks on Windows, where the main thread is busy running that command.
-#[tauri::command]
-pub async fn open_tab_window(
-    app: tauri::AppHandle,
-    payload: String,
+/// Not from the main thread: a webview window built there, while that
+/// thread runs a synchronous command, deadlocks on Windows.
+pub fn create_window(
+    app: &tauri::AppHandle,
+    payload: &str,
     x: Option<f64>,
     y: Option<f64>,
     width: Option<f64>,
     height: Option<f64>,
 ) -> Result<String, String> {
-    let query = tab_query(&payload)?;
+    let query = tab_query(payload)?;
     let label = format!("tab-{}", WINDOW_SEQ.fetch_add(1, Ordering::Relaxed));
     let main = app.get_window("main");
     let scale = main
@@ -67,7 +71,7 @@ pub async fn open_tab_window(
         .max(MIN_HEIGHT);
 
     let mut builder = WebviewWindowBuilder::new(
-        &app,
+        app,
         label.clone(),
         WebviewUrl::App(format!("index.html?{query}").into()),
     )
@@ -84,6 +88,23 @@ pub async fn open_tab_window(
         crate::browser::keep_webviews_attached(&window);
     }
     Ok(label)
+}
+
+/// Moves a tab to a window of its own (the tab menu, or the browser preview
+/// of a drag).
+///
+/// Async on purpose: a webview window built from a synchronous command
+/// deadlocks on Windows, where the main thread is busy running that command.
+#[tauri::command]
+pub async fn open_tab_window(
+    app: tauri::AppHandle,
+    payload: String,
+    x: Option<f64>,
+    y: Option<f64>,
+    width: Option<f64>,
+    height: Option<f64>,
+) -> Result<String, String> {
+    create_window(&app, &payload, x, y, width, height)
 }
 
 #[cfg(test)]

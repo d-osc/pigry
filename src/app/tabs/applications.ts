@@ -13,6 +13,7 @@ export type ExtensionAppId =
   | 'sheet'
   | 'docs'
   | 'slides'
+  | 'pdf'
   | 'notes'
   | 'novel'
   | 'api'
@@ -171,6 +172,13 @@ export const applications: readonly AppDefinition[] = [
     id: 'slides',
     label: 'Slides',
     description: 'Create, organize and present slide decks.',
+    category: 'extension',
+    builtinExtension: true,
+  },
+  {
+    id: 'pdf',
+    label: 'PDF Editor',
+    description: 'Annotate PDFs and rearrange their pages.',
     category: 'extension',
     builtinExtension: true,
   },

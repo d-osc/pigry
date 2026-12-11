@@ -5,13 +5,16 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
 } from 'react';
-import { Plus, Search, Sparkles, X } from 'lucide-react';
+import { Download, Plus, Search, Sparkles, X } from 'lucide-react';
 import { useRepository } from '../../hooks/useRepository';
+import { type AppId } from './applications';
 import { AppIcon } from './AppIcon';
 import { ProfileMenu } from './ProfileMenu';
 import { WindowControls, type ScreenPoint } from './WindowControls';
-import { isAppTab, type Tab } from './tabSession';
+import { isAppTab, TAB_GAP, type Tab } from './tabSession';
+import type { TabDrag } from './useTabDrag';
 import { runOnWindow } from './windowActions';
 import type { SectionId } from '../../screens/settings/AppSettingsScreen';
 import './TabStrip.css';
@@ -21,12 +24,11 @@ const TAB_MAX = 240;
 const TAB_MIN = 40;
 /** Below this the title gives way to the icon. */
 const TAB_NARROW = 116;
-const TAB_GAP = 3;
 /** Room for the "+" button after the tabs. */
 const NEW_TAB_SPACE = 34;
 /** Movement (px) before a press on a tab becomes a drag. */
 const DRAG_THRESHOLD = 6;
-/** Distance (px) beyond the strip at which releasing opens a new window. */
+/** Distance (px) beyond the strip at which a dragged tab leaves it for the windows. */
 const DETACH_DISTANCE = 28;
 
 interface TabStripProps {
@@ -52,9 +54,16 @@ interface TabStripProps {
   onToggleAi: () => void;
   onOpenPalette: () => void;
   onOpenSettings: (section?: SectionId) => void;
+  /** The version of a release newer than this one, once one is found; nothing until then. */
+  updateVersion?: string | null;
+  /** Tabs dragged between this window and another one. */
+  drag: TabDrag;
+  /** The strip and its row of tabs, measured while a dragged tab hovers over this window. */
+  stripRef: RefObject<HTMLElement | null>;
+  trackRef: RefObject<HTMLDivElement | null>;
 }
 
-/** A tab being dragged. Coordinates are viewport px unless noted. */
+/** A tab being dragged inside this strip. Coordinates are viewport px unless noted. */
 interface Drag {
   id: string;
   /** Where the pointer holds the tab, from the tab's top-left corner. */
@@ -74,13 +83,14 @@ interface Drag {
   detached: boolean;
 }
 
-/** Left edge of every tab when the tabs are shown in `order`. */
-function tabLefts(order: string[], tabWidth: number): Record<string, number> {
-  const lefts: Record<string, number> = {};
-  order.forEach((id, index) => {
-    lefts[id] = index * (tabWidth + TAB_GAP);
-  });
-  return lefts;
+/** The tab as it is carried: where the pointer holds it, and what it is. */
+interface Carried {
+  x: number;
+  y: number;
+  grabX: number;
+  grabY: number;
+  title: string;
+  app: AppId | null;
 }
 
 export function TabStrip({
@@ -100,9 +110,12 @@ export function TabStrip({
   onToggleAi,
   onOpenPalette,
   onOpenSettings,
+  updateVersion = null,
+  drag,
+  stripRef,
+  trackRef,
 }: TabStripProps) {
   const { notify } = useRepository();
-  const stripRef = useRef<HTMLElement | null>(null);
   const tabsBoxRef = useRef<HTMLDivElement | null>(null);
   // Width the tabs may share; the strip's other controls take the rest.
   const [space, setSpace] = useState(0);
@@ -110,24 +123,36 @@ export function TabStrip({
   const [titleMenu, setTitleMenu] = useState<ScreenPoint | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
-  const [drag, setDragState] = useState<Drag | null>(null);
-  const dragRef = useRef<Drag | null>(null);
-  const setDrag = (next: Drag | null) => {
-    dragRef.current = next;
-    setDragState(next);
+  const [local, setLocalState] = useState<Drag | null>(null);
+  const localRef = useRef<Drag | null>(null);
+  const setLocal = (next: Drag | null) => {
+    localRef.current = next;
+    setLocalState(next);
   };
+  /** The backend was asked to follow the dragged tab; its promise says whether it does. */
+  const flight = useRef<Promise<boolean> | null>(null);
   /** A press that may turn into a drag once the pointer moves. */
   const pressRef = useRef<{ id: string; x: number; y: number } | null>(null);
   /** The click that follows a drag must not select the tab again. */
   const swallowClickRef = useRef(false);
 
-  const tabWidth =
-    tabs.length === 0
+  /** Width of each tab when the strip holds `count` of them. */
+  const widthFor = (count: number): number =>
+    count === 0
       ? 0
       : Math.max(
           TAB_MIN,
-          Math.min(TAB_MAX, (space - NEW_TAB_SPACE - TAB_GAP * (tabs.length - 1)) / tabs.length),
+          Math.min(TAB_MAX, (space - NEW_TAB_SPACE - TAB_GAP * (count - 1)) / count),
         );
+  const tabWidth = widthFor(tabs.length);
+
+  // Tabs slide into place with a transition — but not on the first layout, before the strip
+  // has measured the room it has.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(true), 250);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const element = tabsBoxRef.current;
@@ -136,6 +161,11 @@ export function TabStrip({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // The drag is over: the next one asks the backend again.
+  useEffect(() => {
+    if (drag.away === null && drag.hover === null) flight.current = null;
+  }, [drag.away, drag.hover]);
 
   // Any dropdown closes on a press elsewhere or on Escape.
   useEffect(() => {
@@ -160,7 +190,7 @@ export function TabStrip({
     const index = tabs.findIndex((item) => item.id === id);
     // The pointer is held where the press landed, not where the drag began.
     const press = pressRef.current;
-    setDrag({
+    setLocal({
       id,
       grabX: (press?.x ?? event.clientX) - tab.left,
       grabY: (press?.y ?? event.clientY) - tab.top,
@@ -175,8 +205,15 @@ export function TabStrip({
     });
   };
 
+  /** The backend follows the dragged tab from here on: this strip only shows where it would land. */
+  const liftOff = () => {
+    pressRef.current = null;
+    setLocal(null);
+    swallowClickRef.current = true;
+  };
+
   const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const current = dragRef.current;
+    const current = localRef.current;
     const strip = stripRef.current?.getBoundingClientRect();
     if (!current || !strip) return;
     const outside =
@@ -184,6 +221,19 @@ export function TabStrip({
       event.clientY < strip.top - DETACH_DISTANCE ||
       event.clientX < strip.left - 80 ||
       event.clientX > strip.right + 80;
+    if (outside && !flight.current) {
+      const tab = tabs.find((item) => item.id === current.id);
+      if (tab) {
+        flight.current = drag
+          .start(tab, { x: event.clientX, y: event.clientY, grabX: current.grabX, grabY: current.grabY })
+          .then((tracked) => {
+            if (tracked) liftOff();
+            // Nothing follows the pointer: the drag goes on as it always did.
+            else flight.current = null;
+            return tracked;
+          });
+      }
+    }
     let order = current.order;
     if (outside) {
       // The tab is leaving: the remaining tabs close the gap it will leave.
@@ -202,7 +252,7 @@ export function TabStrip({
         order.splice(index, 0, current.id);
       }
     }
-    setDrag({
+    setLocal({
       ...current,
       x: event.clientX,
       y: event.clientY,
@@ -213,9 +263,13 @@ export function TabStrip({
     });
   };
 
-  const finishDrag = (current: Drag) => {
-    setDrag(null);
+  const finishDrag = async (current: Drag) => {
+    setLocal(null);
     swallowClickRef.current = true;
+    if (current.detached) {
+      // Asked to follow the tab, the backend also sees the button let go.
+      if (flight.current && (await flight.current)) return;
+    }
     window.setTimeout(() => {
       swallowClickRef.current = false;
     }, 0);
@@ -261,16 +315,66 @@ export function TabStrip({
       ?.focus();
   };
 
-  const dragging = drag !== null;
-  const dragTab = drag ? tabs.find((tab) => tab.id === drag.id) : undefined;
-  const lefts = drag ? tabLefts(drag.order, tabWidth) : undefined;
-  const maxLeft = Math.max(0, (tabs.length - 1) * (tabWidth + TAB_GAP));
+  const dragTab = local ? tabs.find((tab) => tab.id === local.id) : undefined;
+  /** This window's tab that is being dragged elsewhere. */
+  const awayId = drag.away?.id ?? null;
+  /** A dragged tab would land in this strip at this index — of the tabs that stay. */
+  const landing = drag.hover?.index ?? null;
+  /** Another window's tab is coming: the tabs make room for one more. */
+  const incoming = landing !== null && awayId === null;
+  const width = incoming ? widthFor(tabs.length + 1) : tabWidth;
+  const maxLeft = Math.max(0, (tabs.length - 1) * (width + TAB_GAP));
+
+  // The strip places every tab itself, so they can slide over when one is dragged or about to land.
+  const lefts = new Map<string, number>();
+  let slotLeft: number | null = null;
+  if (local) {
+    local.order.forEach((id, index) => lefts.set(id, index * (width + TAB_GAP)));
+  } else {
+    const at = landing === null ? -1 : Math.max(0, Math.min(landing, tabs.length - (awayId === null ? 0 : 1)));
+    let position = 0;
+    tabs.forEach((tab) => {
+      if (tab.id === awayId) return;
+      if (position === at) position += 1;
+      lefts.set(tab.id, position * (width + TAB_GAP));
+      position += 1;
+    });
+    // The tab of this window waits where it will land, unseen; the place is marked either way.
+    if (landing !== null) {
+      const slot = Math.min(Math.max(at, 0), position) * (width + TAB_GAP);
+      if (awayId !== null) lefts.set(awayId, slot);
+      slotLeft = slot;
+    }
+  }
+
+  /** The dragged tab as it is carried, in the window the pointer is over. */
+  const carried: Carried | null =
+    local?.detached && dragTab
+      ? {
+          x: local.x,
+          y: local.y,
+          grabX: local.grabX,
+          grabY: local.grabY,
+          title: titleOf(dragTab),
+          app: dragTab.kind === 'app' ? dragTab.app : null,
+        }
+      : drag.hover?.inside
+        ? { x: drag.hover.x, y: drag.hover.y, grabX: drag.hover.grabX, grabY: drag.hover.grabY, title: drag.hover.title, app: drag.hover.app }
+        : null;
+
   const menuTab = menu && menu.id !== null && tabs.some((tab) => tab.id === menu.id) ? menu.id : null;
   const menuLeft = menu ? Math.max(0, Math.min(menu.x, window.innerWidth - 230)) : 0;
 
   return (
     <header
-      className="tab-strip"
+      className={[
+        'tab-strip',
+        settled && 'tab-strip--settled',
+        // Another window's tab is over this window: its strip is where the tab lands.
+        drag.hover?.inside && landing === null && awayId === null && 'tab-strip--target',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       ref={stripRef}
       onMouseDown={(event) => {
         // Press-and-hold on any free area drags the window; controls keep their clicks.
@@ -297,26 +401,34 @@ export function TabStrip({
 
       <div className="tab-strip__tabs" ref={tabsBoxRef}>
         <div
-          className={`tab-strip__track${dragging ? ' tab-strip__track--dragging' : ''}`}
+          className="tab-strip__track"
           role="tablist"
           aria-label="Open tabs"
-          style={{ '--tab-w': `${tabWidth}px` } as CSSProperties}
+          ref={trackRef}
+          style={
+            {
+              '--tab-w': `${width}px`,
+              width: Math.max(0, tabs.length * (width + TAB_GAP) - TAB_GAP),
+            } as CSSProperties
+          }
         >
           {tabs.map((tab) => {
             const active = tab.id === activeId;
             const title = titleOf(tab);
-            const isDragged = drag?.id === tab.id;
-            const left = lefts
-              ? isDragged && drag
-                ? Math.max(0, Math.min(drag.x - drag.trackLeft - drag.grabX, maxLeft))
-                : lefts[tab.id]
-              : undefined;
+            const isDragged = local?.id === tab.id;
+            const placed = lefts.get(tab.id) ?? 0;
+            const left =
+              isDragged && local
+                ? Math.max(0, Math.min(local.x - local.trackLeft - local.grabX, maxLeft))
+                : placed;
             const className = [
               'tab',
               active && 'tab--active',
-              tabWidth < TAB_NARROW && 'tab--narrow',
+              width < TAB_NARROW && 'tab--narrow',
               isDragged && 'tab--dragging',
-              isDragged && drag?.detached && 'tab--lifted',
+              isDragged && local?.detached && 'tab--lifted',
+              // Out of its strip and carried by the backend: its place stays empty.
+              tab.id === awayId && 'tab--away',
             ]
               .filter(Boolean)
               .join(' ');
@@ -327,18 +439,11 @@ export function TabStrip({
                 data-tab-id={tab.id}
                 data-no-drag=""
                 aria-selected={active}
-                tabIndex={active ? 0 : -1}
+                tabIndex={active && tab.id !== awayId ? 0 : -1}
                 aria-label={title}
                 title={title}
                 className={className}
-                style={
-                  left === undefined
-                    ? undefined
-                    : {
-                        transform: `translateX(${left}px)`,
-                        transition: isDragged ? 'none' : 'transform 120ms ease-out',
-                      }
-                }
+                style={{ transform: `translateX(${left}px)`, transition: isDragged ? 'none' : undefined }}
                 onClick={() => {
                   if (swallowClickRef.current) return;
                   onActivate(tab.id);
@@ -353,13 +458,16 @@ export function TabStrip({
                 }}
                 onPointerDown={(event) => {
                   if (event.button !== 0) return;
+                  // A new press starts a new gesture; one tab at a time is dragged.
+                  swallowClickRef.current = false;
                   if ((event.target as HTMLElement).closest('.tab__close')) return;
+                  if (flight.current) return;
                   pressRef.current = { id: tab.id, x: event.clientX, y: event.clientY };
                   event.currentTarget.setPointerCapture(event.pointerId);
                 }}
                 onPointerMove={(event) => {
-                  if (dragRef.current) {
-                    if (dragRef.current.id === tab.id) moveDrag(event);
+                  if (localRef.current) {
+                    if (localRef.current.id === tab.id) moveDrag(event);
                     return;
                   }
                   const press = pressRef.current;
@@ -369,11 +477,11 @@ export function TabStrip({
                 }}
                 onPointerUp={() => {
                   pressRef.current = null;
-                  if (dragRef.current?.id === tab.id) finishDrag(dragRef.current);
+                  if (localRef.current?.id === tab.id) void finishDrag(localRef.current);
                 }}
                 onPointerCancel={() => {
                   pressRef.current = null;
-                  if (dragRef.current?.id === tab.id) setDrag(null);
+                  if (localRef.current?.id === tab.id) setLocal(null);
                 }}
                 onKeyDown={(event) => onTabKeyDown(event, tab.id)}
               >
@@ -398,6 +506,9 @@ export function TabStrip({
               </div>
             );
           })}
+          {slotLeft !== null && (
+            <div className="tab-strip__slot" aria-hidden="true" style={{ transform: `translateX(${slotLeft}px)` }} />
+          )}
         </div>
         <button
           type="button"
@@ -411,6 +522,17 @@ export function TabStrip({
       </div>
 
       <div className="tab-strip__end">
+        {updateVersion && (
+          <button
+            type="button"
+            className="strip-chip strip-chip--update"
+            aria-label={`New version available: v${updateVersion}`}
+            title={`New version available: v${updateVersion}`}
+            onClick={() => onOpenSettings('update')}
+          >
+            <Download size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="strip-chip"
@@ -443,17 +565,17 @@ export function TabStrip({
         />
       </div>
 
-      {drag?.detached && dragTab && (
+      {carried && (
         <div
           className="tab-strip__ghost"
-          style={{ left: drag.x - drag.grabX, top: drag.y - drag.grabY, width: tabWidth }}
+          style={{ left: carried.x - carried.grabX, top: carried.y - carried.grabY, width: tabWidth }}
         >
-          {isAppTab(dragTab) && (
-            <span className={`tab__icon tab__icon--${dragTab.app}`}>
-              <AppIcon app={dragTab.app} />
+          {carried.app && (
+            <span className={`tab__icon tab__icon--${carried.app}`}>
+              <AppIcon app={carried.app} />
             </span>
           )}
-          <span className="tab__title">{titleOf(dragTab)}</span>
+          <span className="tab__title">{carried.title}</span>
         </div>
       )}
 

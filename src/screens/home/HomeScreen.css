@@ -349,6 +349,10 @@
   color: var(--green);
 }
 
+.home__app-icon--pdf {
+  color: var(--red);
+}
+
 /* The application already has a tab. */
 .home__app-open {
   position: absolute;

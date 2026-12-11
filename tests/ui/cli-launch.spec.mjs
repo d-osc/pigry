@@ -35,7 +35,7 @@ test('pigry <folder>: a new tab with that repository chosen, and nothing opened 
   await expect(await tabNames(page)).toEqual(['Docs']);
 });
 
-for (const [name, tab] of [['docs', 'Docs'], ['chat', 'Copilot'], ['diagram', 'Diagram'], ['3d-model', '3D Model'], ['the-movie', 'The Movie'], ['novel-maker', 'Novel Maker'], ['report', 'Reports']]) {
+for (const [name, tab] of [['docs', 'Docs'], ['chat', 'Copilot'], ['diagram', 'Diagram'], ['3d-model', '3D Model'], ['the-movie', 'The Movie'], ['novel-maker', 'Novel Maker'], ['report', 'Reports'], ['pdf', 'PDF Editor']]) {
   test(`pigry <folder> --${name}: that application alone, in that repository`, async ({ page }) => {
     await installBackend(page, { launch: { folder: FIXTURE, app: name } });
     await page.goto('/');

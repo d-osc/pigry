@@ -2,8 +2,10 @@ import { demoAppState, demoHistory, demoTree, demoFileContent, demoStats, demoCo
 
 /** Test-only IPC boundary. No test hook or fake backend is shipped in the app.
  *  `launch` is what the command line asked for (`pigry [<folder>] [--<application>]`, as the backend
- *  reads it); `failures` makes commands fail from the very first call, before a test can reach them. */
-export async function installBackend(page, { entries, extraRepos = [], incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0, files = null, launch = null, failures = {} } = {}) {
+ *  reads it); `failures` makes commands fail from the very first call, before a test can reach them;
+ *  `tabDrag` is a backend that follows a dragged tab from window to window — the test then plays
+ *  it, emitting its events. */
+export async function installBackend(page, { entries, extraRepos = [], incoming = [], branchComparison, branchHistory = demoHistory, duplicateMatches = {}, duplicateConflicts = {}, clean = false, outgoing = null, behind = 0, files = null, launch = null, failures = {}, tabDrag = false } = {}) {
   const state = structuredClone(demoAppState);
   state.activePath = '/fixtures/workspace';
   state.recent = [state.activePath, ...extraRepos.map((repo) => repo.path)];
@@ -22,7 +24,7 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
   const detail = demoCommitDetail(demoHistory.commits[0].oid);
   // Context-wide: a detached tab opens a window of its own, which the
   // browser preview stands in with a popup that must see the same backend.
-  await page.context().addInitScript(({ state, history, tree, extraRepos, content, stats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing, launch, failures }) => {
+  await page.context().addInitScript(({ state, history, tree, extraRepos, content, stats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing, launch, failures, tabDrag }) => {
     // The open repository is backend state, shared by every window.
     const isOpen = () => localStorage.getItem('test:repository-open') === '1';
     let activeRepoPath = state.activePath;
@@ -88,18 +90,34 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
     // App-owned files (.pigry/…) written during the test are read back as written,
     // so an application can reopen what it just saved.
     const written = new Map();
-    const control = { failures: { ...failures }, calls: [], settled: [], delay: {}, commitFails: false, mcpClis: ['claude', 'codex'], mcpAnswers: {} };
-    control.emit = (event, payload) => {
-      for (const id of eventHandlers.get(event) ?? []) {
-        callbacks.get(id)?.({ event, id, payload });
+    // Other files of the repository a test puts there or an application writes as binary — a PDF, in
+    // particular: `window.testBackend.file(path)` reads one, `.file(path, base64)` puts one there. They
+    // are part of the working tree from then on.
+    const disk = new Map();
+    const control = {
+      failures: { ...failures }, calls: [], settled: [], delay: {}, commitFails: false, mcpClis: ['claude', 'codex'], mcpAnswers: {},
+      file: (path, data) => { if (data === undefined) return disk.get(path); disk.set(path, data); },
+    };
+    // As the runtime delivers an event: to every listener when no window is named, otherwise to
+    // the listeners of that window — and to those listening for everything, in whichever window
+    // they are (which is why a window listens for its own events only).
+    control.emit = (event, payload, target = null) => {
+      for (const [id, own] of eventHandlers.get(event) ?? []) {
+        if (target === null || own === null || own === target) callbacks.get(id)?.({ event, id, payload });
       }
     };
     window.testBackend = control;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
       unregisterListener: (event, id) => eventHandlers.get(event)?.delete(id),
     };
+    // A detached tab has a window of its own, `index.html?tab=…`, which the runtime labels `tab-N`.
+    // Read when asked for: a popup's first document is made before its address is.
+    const detached = () => new URLSearchParams(location.search).has('tab');
     window.__TAURI_INTERNALS__ = {
-      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+      get metadata() {
+        const label = detached() ? 'tab-1' : 'main';
+        return { currentWindow: { label }, currentWebview: { label, windowLabel: label } };
+      },
       transformCallback: (fn) => { callbacks.set(++callbackId, fn); return callbackId; },
       unregisterCallback: id => callbacks.delete(id),
       convertFileSrc: path => path,
@@ -110,8 +128,10 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
         control.settled.push({ cmd, args });
         if (control.failures[cmd]) throw control.failures[cmd];
         if (cmd === 'plugin:event|listen') {
-          const handlers = eventHandlers.get(args.event) ?? new Set();
-          handlers.add(args.handler);
+          // What window the listener is for; a listener for everything has none.
+          const handlers = eventHandlers.get(args.event) ?? new Map();
+          const own = !args.target || args.target.kind === 'Any' ? null : args.target.label;
+          handlers.set(args.handler, own);
           eventHandlers.set(args.event, handlers);
           return args.handler;
         }
@@ -170,6 +190,12 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
           case 'open_tab_window':
             window.open(`${window.location.pathname}?tab=${args.payload}`, '_blank');
             return 'tab-window';
+          // A tab dragged out of its strip: followed only where the pointer can be read, as on
+          // Windows. What it tells the windows is left to the test.
+          case 'begin_tab_drag':
+            if (!tabDrag) throw 'Dragging a tab to another window is not supported on this platform.';
+            return null;
+          case 'resolve_tab_drag': case 'answer_tab_drop': return null;
           case 'plugin:updater|check': return null;
           case 'refresh': return structuredClone(workspace ?? payloadFor(activeRepoPath));
           case 'stage_paths': return setStaged(args?.paths, true);
@@ -199,12 +225,38 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
           case 'get_commit_detail': return { ...detail, oid: args.oid };
           case 'get_file_tree': {
             const extra = repoMap.get(activeRepoPath);
-            return extra ? { ...tree, entries: extra.entries } : tree;
+            const base = extra ? { ...tree, entries: extra.entries } : tree;
+            // What the test or an application wrote is in the tree too (the PDF Editor finds its drafts there).
+            return { ...base, entries: [...new Set([...base.entries, ...disk.keys(), ...[...written.keys()].filter((path) => path.startsWith('.pigry/pdf/'))])] };
           }
           case 'read_worktree_file':
             return written.has(args.path)
               ? { content: written.get(args.path), path: args.path, binary: false, tooLarge: false, language: 'plaintext' }
               : { ...content, path: args.path };
+          case 'read_binary_chunk': {
+            const whole = disk.get(args.path);
+            if (whole === undefined) throw `no such file in the repository: ${args.path}`;
+            // Base64, cut on a multiple of four characters so both pieces stay whole.
+            const padding = whole.endsWith('==') ? 2 : whole.endsWith('=') ? 1 : 0;
+            const size = whole.length * 0.75 - padding;
+            const from = Math.floor((args.offset ?? 0) / 3) * 4;
+            const to = Math.ceil(Math.min(size, (args.offset ?? 0) + args.length) / 3) * 4;
+            return { data: whole.slice(from, to), size };
+          }
+          case 'read_binary_file': {
+            // The file viewers read a whole file at once.
+            const whole = disk.get(args.path) ?? '';
+            return { data: whole, mime: 'application/octet-stream', size: whole.length * 0.75 - (whole.endsWith('==') ? 2 : whole.endsWith('=') ? 1 : 0) };
+          }
+          case 'write_worktree_binary_chunk': {
+            disk.set(args.path, (args.append ? disk.get(args.path) ?? '' : '') + args.data);
+            return null;
+          }
+          case 'finish_worktree_pdf': disk.set(args.path, disk.get(args.partial) ?? ''); disk.delete(args.partial); return null;
+          case 'delete_worktree_file': disk.delete(args.path); written.delete(args.path); return null;
+          case 'delete_worktree_folder':
+            for (const path of [...disk.keys(), ...written.keys()]) if (path.startsWith(args.path)) { disk.delete(path); written.delete(path); }
+            return null;
           case 'write_worktree_file':
             if (String(args.path).startsWith('.pigry/')) written.set(args.path, args.content);
             if (state.repository.commitEdit) {
@@ -379,7 +431,7 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
         }
       },
     };
-  }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, extraRepos, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing, launch, failures });
+  }, { state, history: demoHistory, tree: entries ? { ...demoTree, entries } : demoTree, extraRepos, content: demoFileContent, stats: demoStats, detail, incoming, branchComparison, branchHistory, duplicateMatches, duplicateConflicts, changedFile, outgoing, launch, failures, tabDrag });
 }
 
 /** The repository the new-tab page in front opens its applications in: the user's own workspace

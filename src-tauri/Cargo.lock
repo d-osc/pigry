@@ -3281,6 +3281,7 @@ dependencies = [
  "openssl",
  "pdf-extract",
  "portable-pty",
+ "raw-window-handle",
  "rusqlite",
  "serde",
  "serde_json",

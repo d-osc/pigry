@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { absolutePath, allPaths, baseName, isFolderPath, joinPath, parentDir, uniquePastePath } from '../src/lib/fileClipboard.ts';
+import { absolutePath, allPaths, baseName, folderWorkspace, isFolderPath, joinPath, parentDir, uniquePastePath } from '../src/lib/fileClipboard.ts';
 
 test('names, folders and joins', () => {
   assert.equal(baseName('src/app/a.ts'), 'a.ts');
@@ -37,4 +37,13 @@ test('absolute paths use the separator of the repository root', () => {
   assert.equal(absolutePath('/home/me/app', 'src/a.ts'), '/home/me/app/src/a.ts');
   assert.equal(absolutePath('/home/me/app/', ''), '/home/me/app');
   assert.equal(absolutePath('', 'src/a.ts'), 'src/a.ts');
+});
+
+test('a folder of the tree opens a new tab where it is on disk, except Pigry\'s own .pigry tree', () => {
+  assert.equal(folderWorkspace('C:\\work\\app', 'src/app'), 'C:\\work\\app\\src\\app');
+  assert.equal(folderWorkspace('C:\\work\\app\\', ''), 'C:\\work\\app', 'the repository row');
+  assert.equal(folderWorkspace('/home/me/app', 'docs'), '/home/me/app/docs');
+  assert.equal(folderWorkspace('/home/me/app', '.pigry'), null);
+  assert.equal(folderWorkspace('/home/me/app', '.pigry/pdf/user'), null);
+  assert.equal(folderWorkspace('/home/me/app', '.pigry-notes'), '/home/me/app/.pigry-notes', 'only the .pigry tree');
 });

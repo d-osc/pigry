@@ -196,6 +196,58 @@ test('the tab menu moves a tab to a new window and closes its neighbours', async
   expect(await tabNames(page)).toEqual([EDITOR]);
 });
 
+test('a new-tab page dragged out of the strip opens in a window of its own, with its repository', async ({ page }) => {
+  await openFixture(page);
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await page.keyboard.press('Control+t');
+  await repository(page).selectOption('/fixtures/workspace');
+
+  const popupPromise = page.context().waitForEvent('page');
+  const box = await stripTab(page, 'New tab').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + 260, { steps: 10 });
+  await expect(page.locator('.tab-strip__ghost')).toHaveText('New tab');
+  await page.mouse.up();
+  const popup = await detachedWindow(popupPromise);
+
+  // The new window shows that page alone, on the repository chosen on it before.
+  expect(JSON.parse(tabOf(popup))).toEqual({ newtab: true, workspace: '/fixtures/workspace' });
+  expect(await tabNames(popup)).toEqual(['New tab']);
+  await expect(popup.locator('.home__app')).toHaveCount(applications.length);
+  await expect(repository(popup)).toHaveValue('/fixtures/workspace');
+  // The window it left no longer has it.
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING]);
+
+  // An application launched on that page opens there, in that repository — and nowhere else.
+  await popup.locator('.home__app[data-app="github"]').click();
+  expect(await tabNames(popup)).toEqual([WORKING]);
+  await expect(popup.locator('.nav-item--active .nav-item__label')).toHaveText('Working changes');
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING]);
+});
+
+test('the tab menu moves a new-tab page too, and a window whose only tab it was gets a fresh page', async ({ page }) => {
+  await page.goto('/');
+  expect(await tabNames(page)).toEqual(['New tab']);
+  await repository(page).selectOption('picker');
+
+  const popupPromise = page.context().waitForEvent('page');
+  await stripTab(page, 'New tab').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Move tab to new window' }).click();
+  const popup = await detachedWindow(popupPromise);
+
+  // "Open your workspace…" travels with the page: an application starts on its picker there.
+  expect(JSON.parse(tabOf(popup))).toEqual({ newtab: true, workspace: 'picker' });
+  expect(await tabNames(popup)).toEqual(['New tab']);
+  await expect(repository(popup)).toHaveValue('picker');
+  await popup.locator('.home__app[data-app="editor"]').click();
+  expect(await tabNames(popup)).toEqual([EDITOR]);
+  await expect(popup.getByRole('heading', { name: 'Open your workspace' })).toBeVisible();
+  // The main window never ends up without a tab: a fresh page, without a choice.
+  expect(await tabNames(page)).toEqual(['New tab']);
+  await expect(repository(page)).toHaveValue('user');
+});
+
 test('Ctrl+click opens a Github screen in a tab of its own', async ({ page }) => {
   await openFixture(page);
   await expect(page.locator('.monaco-editor').first()).toBeVisible();

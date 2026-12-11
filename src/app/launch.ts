@@ -29,6 +29,8 @@ const CLI_NAMES = new Map<string, AppId>([
   ['sheet', 'sheet'],
   ['docs', 'docs'],
   ['slides', 'slides'],
+  ['pdf', 'pdf'],
+  ['pdf-editor', 'pdf'],
   ['note', 'notes'],
   ['novel-maker', 'novel'],
   ['restful-api', 'api'],

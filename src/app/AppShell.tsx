@@ -29,6 +29,7 @@ import { TabStrip } from './tabs/TabStrip';
 import { defaultSection, isWorkspaceApp, navForApp, type AppId, type ExtensionAppId } from './tabs/applications';
 import { isAppTab, tabTitle, WORKSPACE_PICKER, type AppTab, type Tab } from './tabs/tabSession';
 import { useAiDock } from './tabs/useAiDock';
+import { useTabDrag } from './tabs/useTabDrag';
 import { useTabSession } from './tabs/useTabSession';
 import type { CanvasSelection, EditorPrompt } from '../screens/explorer/AiAgentPanel';
 import { AiAgentPanel } from '../screens/explorer/AiAgentPanel';
@@ -52,6 +53,7 @@ const AudioScreen = lazy(() => import('../extensions/audioeditor/AudioScreen').t
 const SheetScreen = lazy(() => import('../extensions/sheet/SheetScreen').then((module) => ({ default: module.SheetScreen })));
 const DocsScreen = lazy(() => import('../extensions/docs/DocsScreen').then((module) => ({ default: module.DocsScreen })));
 const SlidesScreen = lazy(() => import('../extensions/slides/SlidesScreen').then((module) => ({ default: module.SlidesScreen })));
+const PdfScreen = lazy(() => import('../extensions/pdf/PdfScreen').then((module) => ({ default: module.PdfScreen })));
 const NotesScreen = lazy(() => import('../extensions/notes/NotesScreen').then((module) => ({ default: module.NotesScreen })));
 const NovelScreen = lazy(() => import('../extensions/novel/NovelScreen').then((module) => ({ default: module.NovelScreen })));
 const ApiScreen = lazy(() => import('../extensions/api/ApiScreen').then((module) => ({ default: module.ApiScreen })));
@@ -71,6 +73,7 @@ const EXTENSION_SCREENS: Record<ExtensionAppId | 'extensions', () => ReactElemen
   sheet: () => <SheetScreen />,
   docs: () => <DocsScreen />,
   slides: () => <SlidesScreen />,
+  pdf: () => <PdfScreen />,
   notes: () => <NotesScreen />,
   novel: () => <NovelScreen />,
   api: () => <ApiScreen />,
@@ -95,6 +98,7 @@ const OPEN_EXTENSION_EVENTS: ReadonlyArray<readonly [string, AppId]> = [
   ['pigry:open-sheet', 'sheet'],
   ['pigry:open-docs', 'docs'],
   ['pigry:open-slides', 'slides'],
+  ['pigry:open-pdf', 'pdf'],
   ['pigry:open-notes', 'notes'],
   ['pigry:open-novel', 'novel'],
   ['pigry:open-api', 'api'],
@@ -306,6 +310,8 @@ interface TabWorkspacePaneProps {
   onChatContextChange: (context: EditorChatContext) => void;
   onOpenAiChat: () => void;
   onUnsavedChange: (count: number) => void;
+  /** The file tree's "Open in New Tab" on a folder, given by its place on disk. */
+  onOpenFolderInNewTab: (folder: string) => void;
   // Github props
   onSectionChange: (section: NavId) => void;
   onOpenGithubScreenApart: (section: NavId) => void;
@@ -435,6 +441,7 @@ function TabWorkspacePane({
   onChatContextChange,
   onOpenAiChat,
   onUnsavedChange,
+  onOpenFolderInNewTab,
   onSectionChange,
   onOpenGithubScreenApart,
   focusCommit,
@@ -498,6 +505,7 @@ function TabWorkspacePane({
                 onChatContextChange={onChatContextChange}
                 onOpenAiChat={onOpenAiChat}
                 onUnsavedChange={onUnsavedChange}
+                onOpenFolderInNewTab={onOpenFolderInNewTab}
               />
             </Suspense>
           </ErrorBoundary>
@@ -623,6 +631,7 @@ function AppShellInner() {
     activate,
     reorder,
     newTab,
+    newTabIn,
     launchApp,
     choosePageWorkspace,
     assignTabRepo,
@@ -635,6 +644,9 @@ function AppShellInner() {
     closeActiveTab,
     detachTab,
     detachActiveTab,
+    canReleaseTab,
+    letTabGo,
+    takeTab,
     onCloseOthers,
     onCloseTabsToTheRight,
     cycleTab,
@@ -642,6 +654,19 @@ function AppShellInner() {
     goHome,
     backToWorkspace,
   } = useTabSession(activePath, { mayCloseEditors, onDetachError, launch: repository.launch });
+  // A tab dragged out of its strip is followed from window to window until it is let go. The strip
+  // and its row of tabs are measured while a dragged tab hovers over this window.
+  const tabStripRef = useRef<HTMLElement | null>(null);
+  const tabTrackRef = useRef<HTMLDivElement | null>(null);
+  const tabDrag = useTabDrag({
+    strip: tabStripRef,
+    track: tabTrackRef,
+    canLeave: canReleaseTab,
+    letGo: letTabGo,
+    take: takeTab,
+    keep: reorder,
+    notify,
+  });
 
   useEffect(() => {
     unsavedByTabRef.current = unsavedByTab;
@@ -1122,6 +1147,7 @@ function AppShellInner() {
                   current[tab.id] === path ? current : { ...current, [tab.id]: path },
                 )
               }
+              onOpenFolderInNewTab={newTabIn}
               onChatContextChange={setEditorContext}
               onOpenAiChat={dock.show}
               onUnsavedChange={(count) =>
@@ -1194,6 +1220,10 @@ function AppShellInner() {
         onToggleAi={dock.toggle}
         onOpenPalette={() => openPalette('quick')}
         onOpenSettings={openSettings}
+        updateVersion={appUpdate.version}
+        drag={tabDrag}
+        stripRef={tabStripRef}
+        trackRef={tabTrackRef}
       />
       <GitMissingBanner />
       <ErrorBoundary>

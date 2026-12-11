@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { installBackend, openFixture } from './backend.mjs';
+import { installBackend, openFixture, repository, stripTabs } from './backend.mjs';
+import { demoTree } from '../../src/lib/demoWorkspace.ts';
 
 /** A small in-memory worktree on top of the test backend, so copy, move and delete really change the tree. */
-async function setup(page) {
+async function setup(page, options = {}) {
   await page.setViewportSize({ width: 1440, height: 860 });
-  await installBackend(page);
+  await installBackend(page, options);
   await openFixture(page);
   await page.evaluate(() => {
     const bridge = window.__TAURI_INTERNALS__;
@@ -42,7 +43,7 @@ async function setup(page) {
       return invoke(cmd, args);
     };
   });
-  await page.locator('.nav-item').filter({ has: page.locator('.nav-item__label', { hasText: /^Explorer$/ }) }).click();
+  // openFixture leaves the Editor of the fixture repository in front.
   await expect(page.locator('.tree-row[data-path="README.md"]')).toBeVisible();
 }
 
@@ -69,13 +70,14 @@ test('a file has VS Code\'s menu: open, open to the side, reveal, cut, copy, pas
   await expect(menu).toHaveCount(0);
 });
 
-test('a folder offers New File, New Folder, terminal, Find in Folder and Paste; empty space has its own menu', async ({ page }) => {
+test('a folder offers Open in New Tab, New File, New Folder, terminal, Find in Folder and Paste; empty space has its own menu', async ({ page }) => {
   await setup(page);
   await row(page, 'src').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'src menu' });
-  for (const name of ['New File', 'New Folder', 'Open in Integrated Terminal', 'Find in Folder…', 'Cut', 'Paste', 'Copy Path', 'Copy Relative Path', 'Rename…', 'Delete']) {
+  for (const name of ['Open in New Tab', 'New File', 'New Folder', 'Open in Integrated Terminal', 'Find in Folder…', 'Cut', 'Paste', 'Copy Path', 'Copy Relative Path', 'Rename…', 'Delete']) {
     await expect(menu.getByRole('menuitem', { name: new RegExp(`^${name}`) }), name).toBeVisible();
   }
+  await expect(menuItems(menu).first()).toContainText('Open in New Tab');
   await expect(menu.getByRole('menuitem', { name: /^Copy(?! (Path|Relative))/ })).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -88,6 +90,58 @@ test('a folder offers New File, New Folder, terminal, Find in Folder and Paste; 
   await expect(blank.getByRole('menuitem', { name: /^Rename/ })).toHaveCount(0);
   await expect(blank.getByRole('menuitem', { name: /^Delete/ })).toHaveCount(0);
   await expect(blank.getByRole('menuitem', { name: /^Cut/ })).toHaveCount(0);
+});
+
+/** The tab strip's names, the tab in front last when it was just opened. */
+const tabNames = (page) => stripTabs(page).evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label')));
+/** The content of the tab in front; the others stay mounted but hidden. */
+const front = (page) => page.locator('.tab-pane:not(.tab-pane--hidden)');
+const openedRepositories = (page) =>
+  page.evaluate(() => window.testBackend.calls.filter((call) => call.cmd === 'open_repository').map((call) => call.args.path));
+
+test('Open in New Tab starts a new tab on the folder, whose applications open in it', async ({ page }) => {
+  await setup(page);
+  const before = await tabNames(page);
+  const opened = await openedRepositories(page);
+  await row(page, 'src/app').click({ button: 'right' });
+  await page.getByRole('menu', { name: 'app menu' }).getByRole('menuitem', { name: 'Open in New Tab' }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // a tab of its own at the end of the strip, in front: the new-tab page, on that folder
+  await expect.poll(() => tabNames(page)).toEqual([...before, 'New tab']);
+  await expect(stripTabs(page).last()).toHaveAttribute('aria-selected', 'true');
+  await expect(repository(page)).toHaveValue('/fixtures/workspace/src/app');
+  await expect(front(page).locator('.home__repo-name')).toHaveText('app');
+  expect(await openedRepositories(page)).toEqual(opened); // nothing is opened before an application is
+
+  // The Editor opened from that page opens in the folder; the page becomes its tab.
+  await front(page).locator('.home__app[data-app="editor"]').click();
+  await expect.poll(() => openedRepositories(page)).toEqual([...opened, '/fixtures/workspace/src/app']);
+  await expect(front(page).locator('.status-bar')).toBeVisible();
+  await expect(front(page).locator('.tree-row[data-path="README.md"]')).toBeVisible();
+  await expect.poll(() => tabNames(page).then((names) => names.length)).toBe(before.length + 1);
+  await expect(stripTabs(page).last()).toHaveAttribute('aria-label', /Editor$/);
+});
+
+test('the repository row opens a new tab on the repository; Pigry\'s own .pigry folder has no tab', async ({ page }) => {
+  await setup(page, { entries: [...demoTree.entries, '.pigry/pdf/user/report.pdf.json'] });
+  const before = await tabNames(page);
+
+  await page.locator('.tree-root').click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Explorer menu' });
+  await expect(menuItems(menu).first()).toContainText('Open in New Tab');
+  await menu.getByRole('menuitem', { name: 'Open in New Tab' }).click();
+  await expect.poll(() => tabNames(page)).toEqual([...before, 'New tab']);
+  await expect(repository(page)).toHaveValue('/fixtures/workspace');
+  await expect(front(page).locator('.home__repo-name')).toHaveText('workspace');
+
+  // back to the Editor: `.pigry` is kept outside the repository, so it is not a place to open a tab on
+  await stripTabs(page).first().click();
+  await row(page, '.pigry/pdf/user').click({ button: 'right' });
+  const own = page.getByRole('menu', { name: 'user menu' });
+  await expect(own.getByRole('menuitem', { name: 'New File' })).toBeVisible();
+  await expect(own.getByRole('menuitem', { name: 'Open in New Tab' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 });
 
 test('Copy Path and Copy Relative Path, Reveal and Find in Folder', async ({ page }) => {

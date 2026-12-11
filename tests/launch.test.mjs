@@ -18,7 +18,7 @@ test('every name of the command line opens its application', () => {
   const named = {
     code: 'editor', git: 'github', chat: 'copilot', diagram: 'diagram', design: 'design', drawing: 'drawing',
     '3d-model': 'model3d', 'game-engine': 'gameengine', 'the-movie': 'the-movie', 'video-editor': 'videoeditor',
-    'audio-editor': 'audioeditor', sheet: 'sheet', docs: 'docs', slides: 'slides', note: 'notes',
+    'audio-editor': 'audioeditor', sheet: 'sheet', docs: 'docs', slides: 'slides', pdf: 'pdf', 'pdf-editor': 'pdf', note: 'notes',
     'novel-maker': 'novel', 'restful-api': 'api', board: 'board', 'e2e-testing': 'e2e', report: 'reports',
   };
   for (const [name, app] of Object.entries(named)) {
@@ -34,7 +34,7 @@ test('every name of the command line opens its application', () => {
   for (const none of ['', 'nope', 'constructor', 'settings', 'extensions', '__proto__']) {
     assert.equal(launchAppId(none), null, none);
   }
-  assert.equal(unknownAppMessage('doc'), 'Unknown application "--doc". These open a repository: code, git, chat, diagram, design, drawing, 3d-model, game-engine, the-movie, video-editor, audio-editor, sheet, docs, slides, note, novel-maker, restful-api, board, e2e-testing, report.');
+  assert.equal(unknownAppMessage('doc'), 'Unknown application "--doc". These open a repository: code, git, chat, diagram, design, drawing, 3d-model, game-engine, the-movie, video-editor, audio-editor, sheet, docs, slides, pdf, pdf-editor, note, novel-maker, restful-api, board, e2e-testing, report.');
 });
 
 test('pigry <folder>: the new-tab page with that repository chosen', () => {

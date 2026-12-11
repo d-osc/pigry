@@ -72,6 +72,7 @@ mod watcher;
 mod wiki;
 mod launch;
 mod mcp_cli;
+mod tab_drag;
 mod tabs;
 
 use std::sync::Mutex;
@@ -235,6 +236,9 @@ pub fn run() {
             commands::browser_cdp,
             browser::browser_prune,
             tabs::open_tab_window,
+            tab_drag::begin_tab_drag,
+            tab_drag::resolve_tab_drag,
+            tab_drag::answer_tab_drop,
             commands::gh_code_scanning_alerts,
             commands::gh_code_alert_dismiss,
             commands::gh_dependabot_alerts,
@@ -272,6 +276,7 @@ pub fn run() {
             commands::write_worktree_file,
             commands::write_worktree_binary,
             commands::write_worktree_binary_chunk,
+            commands::finish_worktree_pdf,
             commands::read_binary_chunk,
             commands::delete_worktree_file,
             commands::rename_worktree_file,

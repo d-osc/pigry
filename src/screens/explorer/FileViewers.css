@@ -120,6 +120,19 @@
   color: var(--accent-text);
 }
 
+/* The PDF preview fills the editor; its button to mark the file up floats over the top right corner. */
+.file-viewer--pdf {
+  position: relative;
+}
+
+.file-viewer__edit-pdf {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  background: var(--bg-panel);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
 /* ---------- Markdown preview — github.com dark (exact colors) ---------- */
 
 .file-viewer--md {

@@ -28,7 +28,7 @@ import {
   revealWorktreePath,
   searchCode,
 } from '../../lib/tauriClient';
-import { absolutePath, allPaths, baseName, isFolderPath, joinPath, parentDir, uniquePastePath } from '../../lib/fileClipboard';
+import { absolutePath, allPaths, baseName, folderWorkspace, isFolderPath, joinPath, parentDir, uniquePastePath } from '../../lib/fileClipboard';
 import { isMac } from '../../lib/platform';
 import { CanvasContextMenu, type CanvasMenuEntry } from '../../app/CanvasContextMenu';
 import type { CodeSearchHit, FileTree as FileTreeData } from '../../types/repository';
@@ -94,6 +94,9 @@ interface ExplorerScreenProps {
   onActiveFileChange?: (path: string | null) => void;
   /** Called once the editor is mounted — queued file requests are released then. */
   onReady?: () => void;
+  /** "Open in New Tab" on a folder: a new tab whose page starts with that folder — given here by
+   * its place on disk — as the repository its applications open in. */
+  onOpenFolderInNewTab?: (folder: string) => void;
 }
 
 function languageTag(path: string): string {
@@ -125,9 +128,10 @@ export function ExplorerScreen({
   onUnsavedChange,
   onActiveFileChange,
   onReady,
+  onOpenFolderInNewTab,
 }: ExplorerScreenProps) {
   const terminalRef = useRef<TerminalPanelHandle>(null);
-  const { repository, stage, unstage, discard, notify } = useRepository();
+  const { repository, state, stage, unstage, discard, notify } = useRepository();
   const [treeError, setTreeError] = useState<string | null>(null);
   const [treeAttempt, setTreeAttempt] = useState(0);
   const [tree, setTree] = useState<FileTreeData | null>(null);
@@ -1162,7 +1166,8 @@ export function ExplorerScreen({
     filterInputRef.current?.focus();
   }, []);
 
-  /** The entries of the right-click menu, in VS Code's order and with its shortcuts. */
+  /** The entries of the right-click menu, in VS Code's order and with its shortcuts; on a folder
+   * also Pigry's Open in New Tab. */
   const menuEntries = (target: { kind: 'file' | 'folder'; path: string }): CanvasMenuEntry[] => {
     const { kind, path } = target;
     const isRoot = kind === 'folder' && path === '';
@@ -1177,6 +1182,11 @@ export function ExplorerScreen({
         { label: 'Open to the Side', shortcut: `${MOD}+Enter`, onSelect: () => handleOpenToSide(path) },
       );
     } else {
+      // A folder of a server workspace is not a folder of this machine, and `.pigry` is not on disk in the repository.
+      const workspace = state?.sshWorkspace ? null : folderWorkspace(repository?.localPath ?? '', path);
+      if (workspace && onOpenFolderInNewTab) {
+        list.push({ label: 'Open in New Tab', onSelect: () => onOpenFolderInNewTab(workspace) });
+      }
       list.push(
         { label: 'New File', onSelect: () => void handleCreateFile(false, path) },
         { label: 'New Folder', onSelect: () => void handleCreateFile(true, path) },

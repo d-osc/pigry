@@ -925,12 +925,36 @@ export async function writeWorktreeBinary(path: string, dataBase64: string): Pro
 
 /** Largest file the chunked audio reader and writer accept (matches the backend limit). */
 export const MAX_AUDIO_FILE_BYTES = 500_000_000;
+/** Largest PDF the backend saves. */
+export const MAX_PDF_FILE_BYTES = 200_000_000;
 const CHUNK_RAW = 6 * 1024 * 1024;
 
 function bytesToBase64(bytes: Uint8Array): string {
   let out = '';
   for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(out);
+}
+
+/** Writes a PDF (up to 200 MB) anywhere in the worktree, in 6 MB pieces. The pieces go to a file beside the target and
+ * replace it in one step at the end, so a save that fails halfway leaves the original as it was. */
+export async function writeWorktreePdf(path: string, bytes: Uint8Array, onProgress?: (fraction: number) => void): Promise<void> {
+  if (!isTauri()) return;
+  if (bytes.length > MAX_PDF_FILE_BYTES) throw new Error(`file too large (over ${MAX_PDF_FILE_BYTES / 1_000_000} MB)`);
+  const target = path.trim();
+  const partial = `${target.replace(/\.pdf$/i, '')}.pigry-save.pdf`;
+  try {
+    let offset = 0;
+    do {
+      const end = Math.min(bytes.length, offset + CHUNK_RAW);
+      await invoke('write_worktree_binary_chunk', { path: partial, data: bytesToBase64(bytes.subarray(offset, end)), append: offset > 0 });
+      offset = end;
+      onProgress?.(bytes.length ? offset / bytes.length : 1);
+    } while (offset < bytes.length);
+    await invoke('finish_worktree_pdf', { partial, path: target });
+  } catch (error) {
+    await deleteWorktreeFile(partial).catch(() => undefined);
+    throw error;
+  }
 }
 
 /** Writes a large binary (up to 500 MB for audio under .pigry/audio/) in 6 MB pieces so no single call carries the whole file. */

@@ -1574,6 +1574,20 @@ pub async fn write_worktree_binary_chunk(
     git_state::write_worktree_binary_chunk(&repo_path, &path, &data, append)
 }
 
+/// Completes a PDF save: moves the file the pieces were written to over its target in one step.
+#[tauri::command]
+pub async fn finish_worktree_pdf(
+    state: State<'_, Mutex<AppState>>,
+    partial: String,
+    path: String,
+) -> Result<(), String> {
+    let repo_path = {
+        let state = state.lock().map_err(|e| e.to_string())?;
+        repo_path_for(&state, &path)?
+    };
+    git_state::finish_worktree_pdf(&repo_path, &partial, &path)
+}
+
 #[tauri::command]
 pub async fn read_binary_chunk(
     state: State<'_, Mutex<AppState>>,

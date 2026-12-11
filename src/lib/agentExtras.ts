@@ -426,6 +426,14 @@ const WORKSPACE_AGENT_SPECS: Record<WorkspaceNavId, Omit<BuiltinSpec, 'name' | '
     tools: [...SLIDES_TOOL_NAMES, 'read_file', 'list_files', 'read_image', 'agent_lookup', 'agent_contacts'],
     skills: ['slides-editor', 'slides-design-principles', 'slides-review-checklist'],
   },
+  pdf: {
+    username: 'pdf',
+    role: 'PDF assistant',
+    description: 'Works with the PDFs of the workspace next to the PDF Editor — reads the text of their pages, summarizes and reviews a document page by page, drafts the wording of annotations, and advises which pages to turn, reorder, extract or merge and how to save the result.',
+    emoji: '📕',
+    tools: ['read_file', 'list_files', 'read_pdf', 'read_image', 'search_code', 'agent_lookup', 'agent_contacts'],
+    skills: ['file-navigation', 'docs-writing', 'docs-review-and-suggestions'],
+  },
   notes: {
     username: 'notes',
     role: 'Notes assistant',
@@ -860,6 +868,15 @@ const WORKSPACE_BASE_AGENT_SPECS: Record<WorkspaceNavId, [WorkspaceBaseAgentSpec
     emoji: '✍️',
     tools: ['list_files', 'read_file', 'read_word', 'read_image', 'web_search', ...DOCS_TOOL_NAMES],
     skills: ['docs-editor', 'docs-plain-language', 'docs-structure-and-formatting', 'docs-document-types', 'docs-review-and-suggestions', 'docs-tables-figures-and-citations', 'docs-accessibility'],
+  }],
+  pdf: [{
+    username: 'pdf-reviewer',
+    name: 'Document Reviewer',
+    role: 'PDF reviewer and annotation editor',
+    description: 'Reviews a PDF the way a meticulous editor marks up a proof: reads the whole document first, then gives every finding with its page number — structure and order, unclear or inconsistent wording, missing headings, references and dates that do not match, figures and tables that need a caption — writes each annotation as the short note that would go on the page, proposes which pages to turn, reorder, extract or merge, and checks the text of the pages with read_pdf before and after.',
+    emoji: '🔖',
+    tools: ['list_files', 'read_file', 'read_pdf', 'read_image', 'web_search'],
+    skills: ['file-navigation', 'docs-writing', 'docs-plain-language', 'docs-structure-and-formatting', 'docs-review-and-suggestions'],
   }],
   'the-movie': [{
     username: 'film-director',

@@ -4,7 +4,7 @@
  * visible and which application tabs have been opened (and therefore stay
  * mounted in the background, keeping their state).
  */
-import { applications, defaultSection, isWorkspaceApp, sectionLabel, SINGLETON_APPS, type AppId } from './applications.ts';
+import { applications, defaultSection, isSingleton, isWorkspaceApp, sectionLabel, SINGLETON_APPS, type AppId } from './applications.ts';
 import type { NavId } from '../navigation.ts';
 
 /** A tab showing one application, narrowed to one of its screens. */
@@ -34,6 +34,12 @@ export interface NewTabPage {
 }
 
 export type Tab = AppTab | NewTabPage;
+
+/** The new-tab page a folder is opened in (a row of the file tree, "Open in New Tab"): the
+ * applications launched from that page open in the folder. */
+export function folderTabPage(folder: string, nextId: () => string): NewTabPage {
+  return { id: nextId(), kind: 'newtab', workspace: folder };
+}
 
 /** What a window opened from the command line asks for. */
 export interface LaunchIntent {
@@ -215,6 +221,26 @@ export function moveTab(session: TabSession, id: string, toIndex: number): TabSe
   return { ...session, tabs };
 }
 
+/** The strip with `tab` at `index` — the right end unless given — shown there and then. */
+export function insertTab(session: TabSession, tab: Tab, index?: number | null): TabSession {
+  const at =
+    index === undefined || index === null ? session.tabs.length : Math.max(0, Math.min(index, session.tabs.length));
+  return showing(session, [...session.tabs.slice(0, at), tab, ...session.tabs.slice(at)], tab.id);
+}
+
+/** Space between two tabs in the strip (px); the stylesheet spaces them the same way. */
+export const TAB_GAP = 3;
+
+/** Where a tab dropped at viewport `x` lands among `count` tabs that start at `trackLeft` and are
+ * `tabWidth` wide: before the first of them, between two, or after the last. */
+export function dropIndex(count: number, trackLeft: number, tabWidth: number, x: number): number {
+  let index = 0;
+  for (let position = 0; position < count; position++) {
+    if (x > trackLeft + position * (tabWidth + TAB_GAP) + tabWidth / 2) index = position + 1;
+  }
+  return index;
+}
+
 /** Closes every tab to the right of `id`, which stays. It also becomes the
  * visible tab when the visible one was closed. */
 export function closeTabsAfter(session: TabSession, id: string): TabSession {
@@ -333,11 +359,19 @@ function appLabel(app: AppId): string {
 
 // ---- Persistence and detached windows -------------------------------------
 
-/** The parts of a tab that are worth sending between sessions and windows. */
+/** The parts of an application tab that are worth sending between sessions and windows. */
 export interface TabPayload {
   app: AppId;
   section?: string;
   repoPath?: string;
+}
+
+/** The new-tab page as the window it is moved to receives it: the repository
+ * its applications open in — a folder, `WORKSPACE_PICKER`, or none for the
+ * user's own workspace. */
+interface PagePayload {
+  newtab: true;
+  workspace?: string;
 }
 
 function payloadOf(tab: AppTab): TabPayload {
@@ -408,14 +442,29 @@ export function restoreSession(raw: string | null, nextId: () => string): TabSes
   return sessionOf(restored, wanted?.id);
 }
 
-/** The `tab=` query value that boots a detached window on `tab`. */
-export function encodeTabPayload(tab: AppTab): string {
-  return encodeURIComponent(JSON.stringify(payloadOf(tab)));
+/** The `tab=` query value that boots a detached window on `tab`: an
+ * application tab, or the new-tab page with the repository it has chosen. */
+export function encodeTabPayload(tab: Tab): string {
+  const value = isAppTab(tab)
+    ? payloadOf(tab)
+    : { newtab: true, ...(tab.workspace !== undefined ? { workspace: tab.workspace } : {}) };
+  return encodeURIComponent(JSON.stringify(value));
+}
+
+/** A new-tab page's payload, read from a value that carries the `newtab` key:
+ * `{ newtab: true, workspace? }`. One that is not a page, or claims an
+ * application too, is refused; a repository that is not a non-empty string is
+ * dropped — the page opens on the user's own workspace, like one without a choice. */
+function pageFrom(value: object, nextId: () => string): NewTabPage | null {
+  const { newtab, workspace } = value as Partial<PagePayload>;
+  if (newtab !== true || 'app' in value) return null;
+  const repo = typeof workspace === 'string' && workspace.length > 0 ? { workspace } : {};
+  return { id: nextId(), kind: 'newtab', ...repo };
 }
 
 /** The tab a detached window was opened for, from its `tab=` query value.
  * Null when the value is missing or not a tab this build knows. */
-export function decodeTabPayload(payload: string | null, nextId: () => string): AppTab | null {
+export function decodeTabPayload(payload: string | null, nextId: () => string): Tab | null {
   if (!payload) return null;
   let value: unknown;
   try {
@@ -423,6 +472,25 @@ export function decodeTabPayload(payload: string | null, nextId: () => string): 
   } catch {
     return null;
   }
-  const decoded = payloadFrom(value);
-  return decoded ? tabFrom(decoded, nextId) : null;
+  if (typeof value === 'object' && value !== null && 'newtab' in value) return pageFrom(value, nextId);
+  const app = payloadFrom(value);
+  return app ? tabFrom(app, nextId) : null;
+}
+
+/** The strip with the tab a drag from another window let go over it: read from `payload` (a
+ * detached window's `tab=` value) and put at `index`, the right end unless given. An application
+ * the window already has, when it keeps a single tab, is not dropped a second time: the session
+ * comes back as it is. */
+export function dropTab(
+  session: TabSession,
+  payload: string | null,
+  index: number | null,
+  nextId: () => string,
+): TabSession {
+  const tab = decodeTabPayload(payload, nextId);
+  if (!tab) return session;
+  if (isAppTab(tab) && isSingleton(tab.app) && session.tabs.some((item) => isAppTab(item) && item.app === tab.app)) {
+    return session;
+  }
+  return insertTab(session, tab, index);
 }

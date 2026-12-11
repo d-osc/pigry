@@ -46,3 +46,11 @@ export function absolutePath(root: string, relative: string): string {
   const base = root.replace(/[\\/]+$/, '');
   return relative ? `${base}${separator}${relative.split('/').join(separator)}` : base;
 }
+
+/** Where a new tab opened on `folder` (a folder of the tree) starts: the folder's place on disk,
+ * the repository its applications open in. Null for what is not a folder of the repository on
+ * disk — Pigry's own `.pigry` tree, which the backend keeps outside it. */
+export function folderWorkspace(root: string, folder: string): string | null {
+  if (folder === '.pigry' || folder.startsWith('.pigry/')) return null;
+  return absolutePath(root, folder);
+}

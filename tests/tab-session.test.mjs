@@ -6,8 +6,12 @@ import {
   closeTab,
   closeTabsAfter,
   decodeTabPayload,
+  dropIndex,
+  dropTab,
   encodeTabPayload,
   firstSession,
+  folderTabPage,
+  insertTab,
   moveTab,
   openTab,
   replaceTab,
@@ -18,6 +22,7 @@ import {
   setPageWorkspace,
   setSection,
   setTabRepo,
+  TAB_GAP,
   tabTitle,
   WORKSPACE_PICKER,
 } from '../src/app/tabs/tabSession.ts';
@@ -199,6 +204,51 @@ test('a detached window boots from the encoded tab and rejects anything else', (
   }
 });
 
+test('a new-tab page moves to its own window with the repository it has chosen', () => {
+  // No choice is the user's own workspace: nothing to carry.
+  const bare = decodeTabPayload(encodeTabPayload(page()), counter());
+  assert.deepEqual(bare, { id: bare.id, kind: 'newtab' });
+  assert.equal(encodeTabPayload({ id: 'x', kind: 'newtab' }), encodeURIComponent('{"newtab":true}'));
+
+  // A folder chosen on the page, or "Open your workspace…", opens with it.
+  const chosen = decodeTabPayload(encodeTabPayload({ id: 'x', kind: 'newtab', workspace: '/repos/alpha' }), counter());
+  assert.deepEqual([chosen.kind, chosen.workspace], ['newtab', '/repos/alpha']);
+  const picker = decodeTabPayload(encodeTabPayload({ id: 'x', kind: 'newtab', workspace: WORKSPACE_PICKER }), counter());
+  assert.deepEqual([picker.kind, picker.workspace], ['newtab', WORKSPACE_PICKER]);
+
+  // Only percent-encoded: a backslash in a Windows path stays inside the query value.
+  assert.equal(/^[A-Za-z0-9\-_.!~*'()%&=]+$/.test(encodeTabPayload({ id: 'x', kind: 'newtab', workspace: 'C:\\work\\repo' })), true);
+  assert.equal(
+    decodeTabPayload(encodeTabPayload({ id: 'x', kind: 'newtab', workspace: 'C:\\work\\repo' }), counter()).workspace,
+    'C:\\work\\repo',
+  );
+
+  const of = (value) => encodeURIComponent(JSON.stringify(value));
+  // A repository that is not a non-empty string is dropped: the page opens on the user's own workspace.
+  for (const loose of [{ newtab: true, workspace: '' }, { newtab: true, workspace: 5 }, { newtab: true, workspace: null }]) {
+    assert.deepEqual(decodeTabPayload(of(loose), counter()), { id: 't1', kind: 'newtab' }, JSON.stringify(loose));
+  }
+
+  // Not a tab this build knows.
+  for (const bad of [{}, { newtab: 'yes' }, { newtab: 1 }, { newtab: true, app: 'editor' }, [true], 'newtab']) {
+    assert.equal(decodeTabPayload(of(bad), counter()), null, JSON.stringify(bad));
+  }
+});
+
+test('a folder opened in a new tab starts that tab on the folder, at the end of the strip and in front', () => {
+  const first = editor();
+  let session = sessionOf([first], first.id);
+  session = open(session, folderTabPage('C:\\work\\app\\src', ids));
+  const opened = session.tabs.at(-1);
+  assert.deepEqual(opened, { id: opened.id, kind: 'newtab', workspace: 'C:\\work\\app\\src' });
+  assert.equal(session.activeId, opened.id);
+  assert.equal(tabTitle(opened), 'New tab');
+  // It is not saved with the session, and moves to a window of its own with the folder.
+  assert.deepEqual(restoreSession(serializeSession(session), counter()).tabs.map((tab) => tab.app), ['editor']);
+  const moved = decodeTabPayload(encodeTabPayload(opened), counter());
+  assert.deepEqual([moved.kind, moved.workspace], ['newtab', 'C:\\work\\app\\src']);
+});
+
 test('each tab keeps and persists its own repository path independently', () => {
   const first = { ...editor(), needsWorkspace: true };
   const second = { ...editor(), needsWorkspace: true };
@@ -245,4 +295,61 @@ test('a new-tab page keeps the repository its applications open in', () => {
   assert.equal(chosen.activeId, session.activeId);
   assert.deepEqual(chosen.mounted, session.mounted);
   assert.deepEqual(restoreSession(serializeSession(chosen), counter()).tabs.map(tab => tab.app), ['editor']);
+});
+
+test('a tab dropped on a strip lands where the pointer is, counted among the tabs that stay', () => {
+  // Tabs 100 wide, 3 apart, the first starting at x = 50.
+  const centre = (position) => 50 + position * (100 + TAB_GAP) + 50;
+  assert.equal(dropIndex(0, 50, 100, 400), 0);
+  assert.equal(dropIndex(3, 50, 100, -20), 0);
+  assert.equal(dropIndex(3, 50, 100, centre(0)), 0);
+  assert.equal(dropIndex(3, 50, 100, centre(0) + 1), 1);
+  assert.equal(dropIndex(3, 50, 100, centre(1) + 20), 2);
+  assert.equal(dropIndex(3, 50, 100, centre(2)), 2);
+  assert.equal(dropIndex(3, 50, 100, centre(2) + 1), 3);
+  assert.equal(dropIndex(3, 50, 100, 900), 3);
+});
+
+test('a tab goes into a strip at a given place — the end unless given — and is shown there', () => {
+  const [first, second] = [editor(), github()];
+  const session = activateTab(sessionOf([first, second]), first.id);
+  const page = { id: 'p', kind: 'newtab' };
+  const inserted = insertTab(session, page, 1);
+  assert.deepEqual(inserted.tabs.map(tab => tab.id), [first.id, 'p', second.id]);
+  // The tab is in front; everything shown before stays mounted.
+  assert.deepEqual([inserted.activeId, inserted.mounted], ['p', [second.id, first.id, 'p']]);
+  assert.equal(insertTab(session, page).tabs.at(-1).id, 'p');
+  assert.equal(insertTab(session, page, 9).tabs.at(-1).id, 'p');
+  assert.equal(insertTab(session, page, -1).tabs[0].id, 'p');
+  assert.equal(insertTab(session, page, null).tabs.length, 3);
+});
+
+test('a tab let go over another window lands in that window where the pointer was', () => {
+  const [first, second] = [editor(), github('pull-requests')];
+  const session = activateTab(sessionOf([first, second]), first.id);
+  const payload = encodeURIComponent(JSON.stringify({ app: 'github', section: 'wiki', repoPath: '/repos/alpha' }));
+  const dropped = dropTab(session, payload, 1, counter());
+  assert.deepEqual(dropped.tabs.map(tab => [tab.app, tab.section]), [['editor', undefined], ['github', 'wiki'], ['github', 'pull-requests']]);
+  assert.deepEqual([dropped.tabs[1].repoPath, dropped.activeId], ['/repos/alpha', dropped.tabs[1].id]);
+  assert.deepEqual(dropped.mounted, [second.id, first.id, dropped.tabs[1].id]);
+  // The right end by default, and whichever end a place outside the strip means.
+  assert.equal(dropTab(session, payload, null, counter()).tabs[2].section, 'wiki');
+  assert.equal(dropTab(session, payload, 99, counter()).tabs[2].section, 'wiki');
+  assert.equal(dropTab(session, payload, -5, counter()).tabs[0].section, 'wiki');
+  // The new-tab page travels too, with the repository chosen on it.
+  const page = dropTab(session, encodeURIComponent('{"newtab":true,"workspace":"/repos/alpha"}'), 0, counter());
+  assert.deepEqual(page.tabs[0], { id: page.tabs[0].id, kind: 'newtab', workspace: '/repos/alpha' });
+});
+
+test('a window does not take what is not a tab, nor a second tab of an application that keeps one', () => {
+  const session = sessionOf([editor()]);
+  assert.equal(dropTab(session, null, null, counter()), session);
+  assert.equal(dropTab(session, '', null, counter()), session);
+  assert.equal(dropTab(session, '%7B%22app%22%3A%22nope%22%7D', null, counter()), session);
+  assert.equal(dropTab(session, encodeURIComponent(JSON.stringify({ app: 'editor' })), null, counter()), session);
+  // Github keeps several tabs.
+  const two = open(sessionOf([github('pull-requests')]), github('wiki'));
+  const three = dropTab(two, encodeURIComponent(JSON.stringify({ app: 'github', section: 'wiki' })), null, counter());
+  assert.equal(three.tabs.length, 3);
+  assert.notEqual(three, two);
 });

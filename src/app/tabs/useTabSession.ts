@@ -15,8 +15,10 @@ import {
   closeTab as withoutTab,
   closeTabsAfter,
   decodeTabPayload,
+  dropTab,
   encodeTabPayload,
   fillMissingRepo,
+  folderTabPage,
   firstSession as freshSession,
   isAppTab,
   launchSession,
@@ -51,9 +53,10 @@ const nextTabId = () => `tab-${++tabSeq}`;
 
 const launcherPage = (): Tab => ({ id: nextTabId(), kind: 'newtab' });
 
-/** The application tab a detached window was opened for (`?tab=` in its
- * URL); null in the main window. */
-function detachedTab(): AppTab | null {
+/** The tab a detached window was opened for (`?tab=` in its URL): an
+ * application tab, or the new-tab page with its repository; null in the main
+ * window. */
+function detachedTab(): Tab | null {
   return decodeTabPayload(new URLSearchParams(window.location.search).get('tab'), nextTabId);
 }
 
@@ -79,10 +82,10 @@ function startScreen(): NavId {
 
 const firstSession = (repoPath?: string | null) => freshSession(startScreen(), nextTabId, repoPath);
 
-function initialSession(detached: AppTab | null, activePath: string | null): TabSession {
+function initialSession(detached: Tab | null, activePath: string | null): TabSession {
   if (detached) {
     const withRepo =
-      isWorkspaceApp(detached.app) && !detached.repoPath && activePath
+      isAppTab(detached) && isWorkspaceApp(detached.app) && !detached.repoPath && activePath
         ? { ...detached, repoPath: activePath }
         : detached;
     return sessionOf([withRepo]);
@@ -197,6 +200,12 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
    * one, as a browser's "+" always opens a tab. */
   const newTab = useCallback(() => {
     setSession((current) => openTab(current, launcherPage()));
+  }, []);
+
+  /** A new tab opened on a folder — the file tree's "Open in New Tab": its page starts with
+   * that folder as the repository its applications open in. */
+  const newTabIn = useCallback((folder: string) => {
+    setSession((current) => openTab(current, folderTabPage(folder, nextTabId)));
   }, []);
 
   /** The repository a new-tab page opens its applications in; undefined is the user's own workspace. */
@@ -376,13 +385,14 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
     if (activeId !== null) closeTab(activeId);
   }, [activeId, closeTab]);
 
-  /** Moves a tab to a window of its own. Desktop windows come from the Rust
-   * side; the browser preview stands one in with a new browser tab. */
+  /** Moves a tab to a window of its own — an application's, or the new-tab
+   * page with the repository it has chosen. Desktop windows come from the
+   * Rust side; the browser preview stands one in with a new browser tab. */
   const detachTab = useCallback(
     async (id: string, at?: ScreenPoint) => {
       const tab = tabById(session, id);
-      if (!tab || !isAppTab(tab)) return;
-      if (tab.app === 'editor' && !mayCloseEditors([tab.id])) return;
+      if (!tab) return;
+      if (isAppTab(tab) && tab.app === 'editor' && !mayCloseEditors([tab.id])) return;
       const payload = encodeTabPayload(tab);
       if (isTauri()) {
         try {
@@ -402,6 +412,36 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
   const detachActiveTab = useCallback(() => {
     if (activeId !== null) void detachTab(activeId);
   }, [activeId, detachTab]);
+
+  /** Whether tab `id` may leave this window for another one: the Editor asks about unsaved files. */
+  const canReleaseTab = useCallback(
+    (id: string): boolean => {
+      const tab = tabById(session, id);
+      return tab !== undefined && !(isAppTab(tab) && tab.app === 'editor' && !mayCloseEditors([tab.id]));
+    },
+    [mayCloseEditors, session],
+  );
+
+  /** Tab `id` leaves this window for good: another window took it, or the window it was given is
+   * open — so nothing of it is kept for a way back. */
+  const letTabGo = useCallback(
+    (id: string) => {
+      setSession((current) => keepWindowFilled(withoutTab(current, id)));
+    },
+    [keepWindowFilled],
+  );
+
+  /** A tab let go over this window by a drag from another one lands at `index`. False when this
+   * window cannot take it — it already has the one tab an application keeps. */
+  const takeTab = useCallback(
+    (payload: string, index: number | null): boolean => {
+      const next = dropTab(session, payload, index, nextTabId);
+      if (next === session) return false;
+      setSession(next);
+      return true;
+    },
+    [session],
+  );
 
   const onCloseOthers = useCallback(
     (keep: string) => {
@@ -475,6 +515,7 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
     activate,
     reorder,
     newTab,
+    newTabIn,
     launchApp,
     choosePageWorkspace,
     assignTabRepo,
@@ -487,6 +528,9 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
     closeActiveTab,
     detachTab,
     detachActiveTab,
+    canReleaseTab,
+    letTabGo,
+    takeTab,
     onCloseOthers,
     onCloseTabsToTheRight,
     cycleTab,

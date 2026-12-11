@@ -2,9 +2,10 @@
  * previews, PDFs and Office documents. Text files stay in Monaco; these
  * render when the extension routes away from the code editor. */
 import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, FilePenLine } from 'lucide-react';
 import { openPathExternal } from '../../lib/tauriClient';
 import { renderMarkdown } from '../../lib/markdown';
+import { requestOpenPdf } from '../../extensions/pdf/pdfStore';
 import './FileViewers.css';
 
 export type ViewerKind =
@@ -106,8 +107,12 @@ function PdfViewer({ bin, path }: { bin: BinaryContent; path: string }) {
   // Revoke on unmount so blob URLs don't pile up.
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   return (
-    <div className="file-viewer file-viewer--fill">
+    <div className="file-viewer file-viewer--fill file-viewer--pdf">
       <iframe src={url} title={path} className="file-viewer__frame" />
+      <button type="button" className="file-viewer__open-ext file-viewer__edit-pdf" onClick={() => requestOpenPdf(path)}>
+        <FilePenLine size={11} strokeWidth={1.5} />
+        Edit in PDF Editor
+      </button>
     </div>
   );
 }

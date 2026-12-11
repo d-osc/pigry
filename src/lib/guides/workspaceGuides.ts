@@ -1,7 +1,7 @@
 import type { MenuGuide } from '../menuGuides.types.ts';
 
 /** Guides for the menus where files, designs and tests are made: Explorer, Diagram, Design, Board, E2E Testing, Reports, Copilot. */
-export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawing' | 'model3d' | 'gameengine' | 'the-movie' | 'videoeditor' | 'audioeditor' | 'sheet' | 'docs' | 'slides' | 'notes' | 'novel' | 'api' | 'board' | 'e2e' | 'reports' | 'ai-agent' | 'extensions', MenuGuide> = {
+export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawing' | 'model3d' | 'gameengine' | 'the-movie' | 'videoeditor' | 'audioeditor' | 'sheet' | 'docs' | 'slides' | 'pdf' | 'notes' | 'novel' | 'api' | 'board' | 'e2e' | 'reports' | 'ai-agent' | 'extensions', MenuGuide> = {
   extensions: {
     summary: "The Extension Store: search the packs of agents and skills Pigry offers and install them. What you installed is managed in Settings.",
     overview: [
@@ -56,7 +56,8 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
       { title: "File tree and search", text: "Open folders, search files by name, and press Ctrl/Cmd+P anywhere to jump to a file. The tree refreshes when files change on disk." },
       { title: "Editor with tabs", text: "Each file opens in its own tab with syntax highlighting. Save with Ctrl/Cmd+S. Unsaved files are marked, and Pigry asks before you close or disconnect with unsaved edits." },
       { title: "Drag a tab to split the editor", text: "Drag a file tab along its strip to move it to another place. Drop it on the left or right third of an editor and it opens in a group of its own beside that editor; drop it on the middle third, or on another group's tab strip, and it joins that group. Up to three groups fit side by side, each with its own tabs, and the group left empty closes. Ctrl/Cmd+\\ splits the focused editor to the right, and the group buttons at the end of the strip split or close a group." },
-      { title: "Right-click menu like VS Code", text: "Right-click a file for Open, Open to the Side, Reveal in File Explorer, Cut, Copy, Paste, Copy Path, Copy Relative Path, Rename and Delete. Right-click a folder for New File, New Folder, Open in Integrated Terminal, Find in Folder and the same clipboard entries; empty space and the repository row have their own menu. The shortcuts work on a focused row: F2 renames, Delete deletes, Ctrl/Cmd+C, X and V copy, cut and paste, Ctrl/Cmd+Enter opens to the side. New File and New Folder start with the name box open." },
+      { title: "Right-click menu like VS Code", text: "Right-click a file for Open, Open to the Side, Reveal in File Explorer, Cut, Copy, Paste, Copy Path, Copy Relative Path, Rename and Delete. Right-click a folder for Open in New Tab, New File, New Folder, Open in Integrated Terminal, Find in Folder and the same clipboard entries; empty space and the repository row have their own menu. The shortcuts work on a focused row: F2 renames, Delete deletes, Ctrl/Cmd+C, X and V copy, cut and paste, Ctrl/Cmd+Enter opens to the side. New File and New Folder start with the name box open." },
+      { title: "Open a folder in a new tab", text: "Right-click a folder in the Files tree and choose Open in New Tab: the new tab starts with that folder selected as the repository its applications open in, and the Editor, Github or an extension you open from it starts in the folder's repository. Pick another repository at the top of the page first to change it." },
       { title: "Integrated terminal", text: "Toggle it with Ctrl/Cmd+` and open another shell with Ctrl/Cmd+Shift+`. Copy and paste work with Ctrl+C/V when text is selected, and Ctrl+F searches the output." },
       { title: "AI Agent panel", text: "Ask questions about the code, request a change, or have an agent run a command. Mention an agent with @, attach a skill with #, and use several agents at once by tagging more than one." },
       { title: "Agent management", text: "From the panel you can add your own agents, choose tools and skills for each one, connect MCP servers, add hooks, and see how much of the model's context is used." },
@@ -556,6 +557,49 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
     ],
     agents: { default: "slides", base: "presenter" },
     shots: [{ file: "slides.jpg", caption: "The Slides menu: menu bar and toolbar, the filmstrip, a pitch-deck slide with a highlighted chart selected on the canvas, the speaker notes, the Motion panel with the slide's animations, and the AI Agent panel." }],
+  },
+  pdf: {
+    summary: "Mark up PDFs and arrange their pages — text in Thai and English, highlights, pen strokes, shapes, arrows and images over the pages, a list of thumbnails with rotate, reorder, duplicate, delete, blank and merged pages, and saving a PDF with everything drawn in.",
+    overview: [
+      "The PDF Editor works on a copy. Opening a PDF of the workspace makes a draft under .pigry/pdf/user/<name>.pdf.json that keeps its marks as objects, with a copy of the file in <name>.sources/, so the original stays as it is until you save. Every change is written to the draft by itself (the status bar says Draft saved), and the Drafts list of the start page brings a document back with its marks.",
+      "The screen has the menu bar (File, Edit, Page, View, the saved state, Save and Save as), the tool bar (Select, Pan, Text, Highlight, Pen, Rectangle, Ellipse, Line, Arrow, Image, then what the tool draws: size, bold and colour, line width, fill), the page list with thumbnails on the left (drag to reorder, Ctrl-click to pick several, hover a page for rotate, duplicate and delete), the pages with a number under each, the status bar (rotate, page x of y, zoom, fit) and the properties of what is selected on the right.",
+      "Save writes a PDF with the marks drawn into its pages: the file with the most pages is edited in place, so its outlines, links and form fields survive, and pages that come from other files are copied in. The first Save asks where to put it and proposes <name>-edited.pdf next to the original; Save as writes another file. In the browser preview, which has no workspace, the file is downloaded.",
+    ],
+    features: [
+      { title: "Marks", text: "Text (T) wraps inside its box and takes Thai and English with the bundled Sarabun font; Highlight (L) multiplies with the page as a highlighter does; Pen (P) draws freehand strokes; Rectangle (R) and Ellipse (O) take an outline, a width and a fill (Shift keeps them square or round); Line (U) and Arrow (A) snap to 45° with Shift; Image (I) places a PNG or JPEG, no wider or taller than half the page." },
+      { title: "Select, move and change", text: "With Select (V), click a mark and Shift-click to add more, drag on empty paper to take several, drag to move them, use the handles to resize (an image keeps its proportions) and double-click text to change it on the page. The properties give the position and size, the text, its size, bold and alignment, the colours, the fill, the line width and the stacking order (bring forward, send backward, to the front, to the back)." },
+      { title: "Pages", text: "Turn a page a quarter either way (Page menu, the status bar or a thumbnail) — its marks turn with it; duplicate it, delete it, add a blank page of the same size after it, put every page of another PDF after it, move it earlier or later or drag it in the list, and take pages out into a document of their own. Click a thumbnail to go to its page; Ctrl-click picks pages for the page commands." },
+      { title: "Undo, clipboard and keys", text: "Every change is one step: Ctrl+Z and Ctrl+Shift+Z. Copy, cut and paste marks (Ctrl+C, Ctrl+X, Ctrl+V), duplicate them (Ctrl+D), select every mark of a page (Ctrl+A), nudge with the arrow keys (Shift for ten points); Esc steps back to the Select tool. V H T L P R O U A I pick a tool and ? lists every shortcut." },
+      { title: "Zoom and view", text: "Ctrl+wheel zooms around the pointer, Ctrl+= and Ctrl+- zoom, Ctrl+0 is 100 %, Ctrl+Shift+1 fits the width and Ctrl+Shift+2 the page (Ctrl+1…9 switch the tabs of the app). Space held, the middle mouse button or the Pan tool (H) moves the pages; PageUp and PageDown go from page to page; the page list can be hidden." },
+      { title: "Opening files", text: "Open a PDF from the start page (every PDF of the workspace is listed) or File ▸ Open; File ▸ Open a PDF from this computer copies a file from outside the repository into a draft; New document starts from a blank A4, Letter, Legal, A3 or A5 page. In a file viewer, Edit in PDF Editor opens that PDF here, and `pigry --pdf <folder>` opens the editor from the command line." },
+      { title: "Agents", text: "The PDF assistant (@pdf) and the Document Reviewer (@pdf-reviewer) read the PDFs of the workspace with read_pdf, summarize and review them page by page, write the wording of annotations and advise which pages to turn, reorder, extract or merge. They do not change the drafts: the marks are made in the editor." },
+    ],
+    tutorial: [
+      { title: "Open a PDF", text: "Open the PDF Editor from the Extensions group and click a PDF under PDFs in this workspace, or Import PDF… for a file of your computer. Its first page opens with the page list on the left." },
+      { title: "Highlight", text: "Press L and drag across a sentence: the highlight multiplies with the text under it. Pick another colour in the tool bar and drag again." },
+      { title: "Add text", text: "Press T and click where the text should start. Type, then press Ctrl+Enter or click beside the box; drag the box to move it and pull a side handle to make it wider, so the text wraps differently." },
+      { title: "Draw and point", text: "Press R and drag a rectangle around a figure (Shift keeps it square). Press A and drag from the tail to the head for an arrow." },
+      { title: "Change a mark", text: "Press V, click the rectangle and change its colour, line width and fill in the properties on the right. Fill in the tool bar switches between an outline and a filled shape." },
+      { title: "Arrange the pages", text: "Drag the third thumbnail onto the first to move that page. Hover a thumbnail and press its rotate button. Page ▸ Blank page after this page adds one after the page in view; Page ▸ Pages from another PDF after this page… appends every page of another file." },
+      { title: "Take a change back", text: "Press Ctrl+Z for the last change and Ctrl+Shift+Z to bring it back." },
+      { title: "Save", text: "Press Ctrl+S, keep <name>-edited.pdf or type another path from the root of the workspace, and press Save. The marks are drawn into the pages of the new file; the original is untouched." },
+    ],
+    tips: [
+      "Save proposes <name>-edited.pdf so the original stays intact; type the original's own name to update that file in place.",
+      "The tool bar shows what the tool draws — or what the one mark that is selected has: pick the colour once, then every mark of that kind is drawn the same way.",
+      "Ctrl-click thumbnails to pick several pages, then turn or delete them together with the buttons of the page list.",
+      "A draft is opened again from the Drafts list of the start page, or by clicking its PDF in the list of the workspace.",
+      "Press ? for every shortcut of the editor.",
+    ],
+    cautions: [
+      "The editor adds to a PDF: it does not change the text that is already in one, fill form fields or retouch its pictures. Text you add is a layer of its own.",
+      "A saved PDF is flat: its marks are part of the pages and cannot be moved in another editor. Keep working from the draft in the PDF Editor to change them.",
+      "A PDF that needs a password is shown with it, but its pages are saved as pictures, because the library that writes the file does not decrypt; text on those pages cannot be selected afterwards.",
+      "A draft is a copy: a PDF that changes on disk after the draft was made is not read into it. Remove the draft to start again from the file as it is now.",
+      "Drafts live in .pigry/pdf/, the private project storage, as the files of the other editors do; removing a draft removes its copies and images with it.",
+    ],
+    agents: { default: "pdf", base: "pdf-reviewer" },
+    shots: [{ file: "pdf.jpg", caption: "The PDF Editor: menu bar and tool bar, the page list, a report page with a highlight, a text box and an arrow over it, the status bar, and the properties of the selected mark." }],
   },
   notes: {
     summary: "Notes and lists the Google Keep way — a board of colourful cards with checklists, labels, images, reminders, pinned, archived and trashed notes, search and filters, and drag to reorder.",

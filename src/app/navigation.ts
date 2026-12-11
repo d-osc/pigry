@@ -44,6 +44,7 @@ import {
   ClipboardList,
   Undo2,
   Store,
+  FileSignature,
 } from 'lucide-react';
 
 /** Every screen the shell can show. `explorer` is the Editor application,
@@ -63,6 +64,7 @@ export type NavId =
   | 'sheet'
   | 'docs'
   | 'slides'
+  | 'pdf'
   | 'notes'
   | 'novel'
   | 'api'
@@ -132,6 +134,7 @@ export const workspaceNav: NavItem[] = [
   { id: 'sheet', label: 'Sheet', icon: Sheet, group: 'extension' },
   { id: 'docs', label: 'Docs', icon: FileText, group: 'extension' },
   { id: 'slides', label: 'Slides', icon: Presentation, group: 'extension' },
+  { id: 'pdf', label: 'PDF Editor', icon: FileSignature, group: 'extension' },
   { id: 'notes', label: 'Notes', icon: Lightbulb, group: 'extension' },
   { id: 'novel', label: 'Novel Maker', icon: BookOpenText, group: 'extension' },
   { id: 'api', label: 'RESTful API', icon: Webhook, group: 'extension' },
