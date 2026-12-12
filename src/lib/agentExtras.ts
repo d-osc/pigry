@@ -73,7 +73,7 @@ export interface AgentEntry {
 const AGENTS_KEY = 'pigry:agents';
 
 /** The workspace agent teams — offered in the Add agent form. */
-export const AGENT_TEAMS = [...workspaceNav.map(({ label }) => label), 'Browser'];
+export const AGENT_TEAMS = [...workspaceNav.map(({ label }) => label)];
 
 /** Default team for an agent created while `screen` is the active menu. */
 export function teamForScreen(screen: string | null | undefined): string | undefined {
@@ -359,8 +359,8 @@ const WORKSPACE_AGENT_SPECS: Record<WorkspaceNavId, Omit<BuiltinSpec, 'name' | '
     role: 'E2E test assistant',
     description: 'Writes, runs and debugs Cypress-style end-to-end specs in the E2E Testing menu — selectors, network stubs, assertions — and explains failures from the command log, code frame and screenshots.',
     emoji: '🧪',
-    tools: [...E2E_TOOL_NAMES, 'browser_e2e', 'browser_screenshot', 'read_file', 'list_files', 'search_code', 'write_file', 'agent_lookup', 'agent_contacts'],
-    skills: ['cypress-e2e-testing', 'flaky-test-prevention', 'test-design-techniques'],
+    tools: [...E2E_TOOL_NAMES, 'browser_app', 'browser_e2e', 'browser_screenshot', 'read_file', 'list_files', 'search_code', 'write_file', 'agent_lookup', 'agent_contacts'],
+    skills: ['browser-app', 'cypress-e2e-testing', 'flaky-test-prevention', 'test-design-techniques'],
   },
   reports: {
     username: 'reports',
@@ -369,6 +369,14 @@ const WORKSPACE_AGENT_SPECS: Record<WorkspaceNavId, Omit<BuiltinSpec, 'name' | '
     emoji: '📑',
     tools: ['read_file', 'list_files', 'search_code', 'write_file', 'read_diff', 'agent_lookup', 'agent_contacts'],
     skills: ['docs-writing', 'file-navigation'],
+  },
+  browser: {
+    username: 'browser',
+    role: 'Web assistant',
+    description: 'Works with the pages open in the Browser application — opens and reads them, fills forms, looks things up, takes pictures — and does quick web research.',
+    emoji: '🌐',
+    tools: ['browser_app', 'browser_panel', 'browser_e2e', 'browser_screenshot', 'browser_pdf', 'browser_network_requests', 'web_search', 'agent_lookup', 'agent_contacts'],
+    skills: ['browser-app', 'web-research', 'docs-writing'],
   },
   board: {
     username: 'board',
@@ -631,7 +639,7 @@ const WORKSPACE_AGENT_SPECS: Record<WorkspaceNavId, Omit<BuiltinSpec, 'name' | '
     role: 'General assistant',
     description: 'General-purpose assistant for the Copilot chat.',
     emoji: '✨',
-    skills: ['workspace-tool-use', 'web-research', 'docs-writing'],
+    skills: ['workspace-tool-use', 'browser-app', 'web-research', 'docs-writing'],
   },
   'pull-requests': {
     username: 'pull-requests',
@@ -721,8 +729,8 @@ const QA_BASE_AGENT: WorkspaceBaseAgentSpec = {
   role: 'Software tester',
   description: 'Verifies software against its requirements, writes Markdown test cases, writes and runs Cypress-style end-to-end specs with screenshots, network and video evidence, and checks CSS, layout and themes.',
   emoji: '🧪',
-  tools: [...DEVELOPMENT_FILES, 'run_command', 'browser_e2e', 'browser_screenshot', ...E2E_TOOL_NAMES],
-  skills: ['cypress-e2e-testing', 'qa-test-cases-and-e2e', 'qa-css-style-testing', 'run-tests'],
+  tools: [...DEVELOPMENT_FILES, 'run_command', 'browser_app', 'browser_e2e', 'browser_screenshot', ...E2E_TOOL_NAMES],
+  skills: ['browser-app', 'cypress-e2e-testing', 'qa-test-cases-and-e2e', 'qa-css-style-testing', 'run-tests'],
 };
 
 const DEVELOPMENT_BASE_AGENTS: WorkspaceBaseAgentSpec[] = [
@@ -740,10 +748,10 @@ const DEVELOPMENT_BASE_AGENTS: WorkspaceBaseAgentSpec[] = [
     username: 'coder',
     name: 'Coder',
     role: 'Software developer',
-    description: 'Implements features and fixes in repository code, verifies the changes, and reports what was edited.',
+    description: 'Implements features and fixes in repository code, verifies the changes — in the Browser application for what has a page — and reports what was edited.',
     emoji: '💻',
-    tools: [...DEVELOPMENT_FILES, 'run_command'],
-    skills: ['code-implementation', 'reading-unfamiliar-code', 'clean-code-principles', 'error-handling-and-api-design', 'testing-strategy-and-tdd', 'performance-and-complexity', 'secure-coding-practices'],
+    tools: [...DEVELOPMENT_FILES, 'run_command', 'browser_app'],
+    skills: ['code-implementation', 'reading-unfamiliar-code', 'clean-code-principles', 'error-handling-and-api-design', 'testing-strategy-and-tdd', 'performance-and-complexity', 'secure-coding-practices', 'browser-app'],
   },
   {
     username: 'debugger',
@@ -796,6 +804,15 @@ const WORKSPACE_BASE_AGENT_SPECS: Record<WorkspaceNavId, [WorkspaceBaseAgentSpec
     emoji: '🧾',
     tools: ['read_file', 'list_files', 'search_code', 'read_diff', 'read_history', 'git_status', 'agent_lookup', 'agent_contacts'],
     skills: ['docs-writing', 'code-review', 'history-analysis'],
+  }],
+  browser: [{
+    username: 'web-researcher',
+    name: 'Web Researcher',
+    role: 'Web researcher',
+    description: 'Looks a question up on the web from several angles, opens what was found and answers with the sources named — what is confirmed, what is disputed and what stayed unknown.',
+    emoji: '🔎',
+    tools: ['web_search', 'agent_lookup', 'agent_contacts'],
+    skills: ['web-research'],
   }],
   gameengine: [{
     username: 'gamedev',
@@ -1173,17 +1190,6 @@ const BUILTIN_AGENT_SPECS: BuiltinSpec[] = [
     team: label,
     tier: 'default',
   })),
-  {
-    username: 'browser',
-    name: 'Browser',
-    team: 'Browser',
-    role: 'Web assistant',
-    description: 'Assists around the page open in the floating browser — lookups, page summaries and quick web research.',
-    tier: 'default',
-    emoji: '🌐',
-    tools: ['browser_panel', 'browser_e2e', 'browser_screenshot', 'browser_pdf', 'browser_network_requests', 'web_search', 'agent_lookup', 'agent_contacts'],
-    skills: ['web-research', 'docs-writing'],
-  },
   ...workspaceNav.flatMap(({ id, label }) =>
     WORKSPACE_BASE_AGENT_SPECS[id].map((spec): BuiltinSpec => ({
       ...spec,

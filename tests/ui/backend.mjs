@@ -96,6 +96,8 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
     const disk = new Map();
     const control = {
       failures: { ...failures }, calls: [], settled: [], delay: {}, commitFails: false, mcpClis: ['claude', 'codex'], mcpAnswers: {},
+      // The pages of the Browser application, by id: the address their webview is at and whether it is shown.
+      pages: new Map(),
       file: (path, data) => { if (data === undefined) return disk.get(path); disk.set(path, data); },
     };
     // As the runtime delivers an event: to every listener when no window is named, otherwise to
@@ -105,6 +107,137 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
       for (const [id, own] of eventHandlers.get(event) ?? []) {
         if (target === null || own === null || own === target) callbacks.get(id)?.({ event, id, payload });
       }
+    };
+    // What an agent does with a page of the Browser (browser_agent_*): the page a tool works with is
+    // an iframe of this page, standing where the engine's webview would be — the site the test gave
+    // (agentSite), served for every address. What the engine would be asked is done there as it
+    // would be: a script is run in the document, input is made the page's events with what the page
+    // does by itself, and the dialogs of the page are answered for the agent while it works with it.
+    const agent = { site: null, calls: [], console: [], network: [], dialogs: [], cookies: [], files: [], emulation: {}, nodes: 0 };
+    control.agent = agent;
+    const agentFrame = () => document.querySelector('iframe[data-agent-site]');
+    const agentLoad = (url) => new Promise((done) => {
+      let frame = agentFrame();
+      if (!frame) {
+        frame = document.createElement('iframe');
+        frame.setAttribute('data-agent-site', '');
+        frame.style.cssText = 'position:fixed;left:-4000px;top:0;width:800px;height:600px;border:0';
+        document.body.appendChild(frame);
+      }
+      frame.onload = () => {
+        const there = frame.contentWindow;
+        // What the page prints is kept for the agent's console — once per console: a page loaded
+        // again gets a new one, and what the hook put on its window does not carry over.
+        for (const name of ['log', 'info', 'warn', 'error']) {
+          if (there.console[name].__agent) continue;
+          const own = there.console[name].bind(there.console);
+          const kept = (...parts) => { own(...parts); agent.console.push(`[${name === 'info' ? 'log' : name}] ${parts.map(String).join(' ')}`); };
+          kept.__agent = true;
+          there.console[name] = kept;
+        }
+        // The agent works with the page: the document that came is answered for it too.
+        if (agent.calls.some((call) => call.method === 'attach' && !agent.calls.some((other) => other.method === 'release' && other.params.id === call.params.id))) agentDialogs(agentFrame(), true);
+        done(null);
+      };
+      frame.src = `/__agent_site__/?${encodeURIComponent(url)}`;
+    });
+    // As the engine answers a dialog while the agent works with the page (answer_dialog, in browser_agent.rs).
+    const agentAnswer = (name, message) => {
+      const armed = agent.dialogs.length ? agent.dialogs[0] : null;
+      if (armed && !armed.all) agent.dialogs.shift();
+      const accept = armed ? armed.accept : name === 'alert';
+      const text = armed ? armed.text : '';
+      agent.console.push(`[dialog] ${name}: ${message}`);
+      agent.console.push(`[dialog] →${name === 'prompt' && accept ? ` answered ${JSON.stringify(text)}` : accept ? ' OK' : ' dismissed'}`);
+      return name === 'confirm' ? accept : name === 'prompt' ? (accept ? text : null) : undefined;
+    };
+    const agentDialogs = (frame, on) => {
+      const there = frame.contentWindow;
+      if (on) {
+        there.__dialogs = { alert: there.alert, confirm: there.confirm, prompt: there.prompt };
+        there.alert = (message) => agentAnswer('alert', String(message));
+        there.confirm = (message) => agentAnswer('confirm', String(message));
+        there.prompt = (message) => agentAnswer('prompt', String(message));
+      } else if (there.__dialogs) {
+        Object.assign(there, there.__dialogs);
+        delete there.__dialogs;
+      }
+    };
+    // Plays input on the page as the engine would, with what the page then does by itself: a press
+    // gives the focus, a click on a submit button sends its form (the click's own doing), Enter in
+    // a field the same, Tab moves the focus, and text goes in where the caret is.
+    const agentPlay = (events) => {
+      const frame = agentFrame();
+      if (!frame) throw 'the page could not be reached';
+      const there = frame.contentWindow;
+      const doc = there.document;
+      const mouse = (type, event, extra = {}) => new MouseEvent(type, {
+        bubbles: true, cancelable: true, view: there, clientX: event.x, clientY: event.y,
+        button: event.button === 'right' ? 2 : event.button === 'middle' ? 1 : 0, ...extra,
+      });
+      const submit = (form) => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      const focusables = () => [...doc.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')];
+      for (const event of events) {
+        if (['move', 'down', 'up', 'wheel'].includes(event.t)) {
+          const under = doc.elementFromPoint(event.x, event.y);
+          if (!under) continue;
+          if (event.t === 'wheel') doc.scrollingElement.scrollBy(event.dx ?? 0, event.dy ?? 600);
+          else if (event.t === 'down') {
+            under.dispatchEvent(mouse('mousedown', event));
+            if (under.focus) under.focus({ preventScroll: true });
+          } else if (event.t === 'up') {
+            under.dispatchEvent(mouse('mouseup', event));
+            if (event.button !== 'right' && event.button !== 'middle' && event.clicks !== 2) under.dispatchEvent(mouse('click', event, { detail: 1 }));
+          } else under.dispatchEvent(mouse('mousemove', event));
+        } else if (event.t === 'keydown' || event.t === 'keyup') {
+          const target = doc.activeElement ?? doc.body;
+          target.dispatchEvent(new KeyboardEvent(event.t, {
+            key: event.key, code: event.code, bubbles: true, cancelable: true,
+            ctrlKey: Boolean(event.mods & 2), altKey: Boolean(event.mods & 1), shiftKey: Boolean(event.mods & 8), metaKey: Boolean(event.mods & 4),
+          }));
+          if (event.t === 'keyup') continue;
+          if (event.key === 'Enter' && target.form) submit(target.form);
+          if (event.key === 'Tab') {
+            const all = focusables();
+            const at = all.indexOf(doc.activeElement);
+            (all[at + (event.mods & 8 ? -1 : 1)] ?? all[0])?.focus();
+          }
+        } else if (event.t === 'text') {
+          const target = doc.activeElement;
+          if (target && typeof target.setRangeText === 'function') {
+            target.setRangeText(event.text, target.selectionStart ?? target.value.length, target.selectionEnd ?? target.value.length, 'end');
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }
+      }
+      return events.length;
+    };
+    // Asks the engine's protocol of the page, and answers as the engine does (as JSON).
+    const agentCall = async (method, call) => {
+      const frame = agentFrame();
+      if (!frame) throw 'the page could not be reached';
+      const there = frame.contentWindow;
+      if (method === 'Runtime.evaluate') {
+        try {
+          const value = await there.eval(call.expression);
+          // What the engine holds for the tool is an element: it is known by an id, not by value.
+          if (value instanceof there.Element) return JSON.stringify({ result: { type: 'object', subtype: 'node', objectId: `node-${agent.nodes += 1}` } });
+          return JSON.stringify({ result: { type: value === null ? 'object' : typeof value, value } });
+        } catch (error) {
+          return JSON.stringify({ exceptionDetails: { text: 'Uncaught', exception: { description: String(error?.stack ?? error) } } });
+        }
+      }
+      // A picture of one pixel, and the least there is of a PDF.
+      if (method === 'Page.captureScreenshot') return JSON.stringify({ data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' });
+      if (method === 'Page.printToPDF') return JSON.stringify({ data: 'JVBERi0xLjQ=' });
+      if (method === 'Page.getLayoutMetrics') return JSON.stringify({ contentSize: { width: 800, height: 600 } });
+      if (method === 'Network.getCookies') return JSON.stringify({ cookies: agent.cookies });
+      if (method === 'Network.setCookie') agent.cookies.push({ name: call.name, value: call.value ?? '', domain: 'site.test', path: '/' });
+      if (method === 'Network.deleteCookies') agent.cookies = agent.cookies.filter((cookie) => cookie.name !== call.name);
+      if (method === 'Network.clearBrowserCookies') agent.cookies = [];
+      if (method === 'DOM.setFileInputFiles') agent.files = call.files;
+      if (method.startsWith('Emulation.')) agent.emulation[method] = call;
+      return '{}';
     };
     window.testBackend = control;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
@@ -426,6 +559,65 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
             return answer ?? { ok: true, output: `${call[1] === 'remove' ? 'Removed' : 'Added'} MCP server ${name}` };
           }
           case 'detect_zcode_glm': return null;
+          // The Browser application: the webview of a page is a record here. What a page would
+          // tell the window is left to the test, which emits `browser-event`; `browser_eval_read`
+          // answers `control.pageAnswer`, or nothing.
+          case 'browser_create': control.pages.set(args.id, { url: args.url, visible: args.visible }); return agent.site && args.url ? agentLoad(args.url) : null;
+          case 'browser_position': return null;
+          case 'browser_set_visible': if (control.pages.has(args.id)) control.pages.get(args.id).visible = args.visible; return null;
+          case 'browser_navigate': if (control.pages.has(args.id)) control.pages.get(args.id).url = args.url; return agent.site ? agentLoad(args.url) : null;
+          case 'browser_stop': return null;
+          case 'browser_close': control.pages.delete(args.id); return null;
+          case 'browser_prune': control.pages.clear(); return null;
+          case 'browser_eval': return null;
+          // What a page answers the Browser is the test's (control.pageAnswer); a script of the
+          // agent's tool is run where that agent's page stands.
+          case 'browser_eval_read': {
+            if (agent.site && /^\(function \(ask\)/.test(args.js)) {
+              const frame = agentFrame();
+              if (!frame) throw 'the page did not answer';
+              return frame.contentWindow.eval(args.js);
+            }
+            return control.pageAnswer ?? 'null';
+          }
+          case 'browser_url': return control.pages.get(args.id)?.url ?? '';
+          case 'browser_inspect': return false;
+          case 'browser_focus': return null;
+          case 'browser_focus_host': return null;
+          case 'browser_clear_data': control.cleared = (control.cleared ?? 0) + 1; return null;
+          // An agent at a page of the Browser (see `agent`, above).
+          case 'browser_agent_attach': {
+            if (!agentFrame()) throw `browser webview '${args.id}' not found`;
+            agent.calls.push({ method: 'attach', params: args });
+            agentDialogs(agentFrame(), true);
+            return null;
+          }
+          case 'browser_agent_release':
+            agent.calls.push({ method: args.forget ? 'forget' : 'release', params: args });
+            if (agentFrame()) agentDialogs(agentFrame(), false);
+            return null;
+          case 'browser_agent_call':
+            agent.calls.push({ method: args.method, params: JSON.parse(args.params) });
+            return agentCall(args.method, JSON.parse(args.params));
+          case 'browser_agent_input':
+            return agentPlay(JSON.parse(args.events));
+          case 'browser_agent_trace': {
+            if (!agent.calls.some((call) => call.method === 'attach')) throw 'the agent has not worked with this page';
+            const kept = args.kind === 'console' ? agent.console : agent.network;
+            return JSON.stringify({ entries: kept.slice(args.since ?? 0), next: kept.length, missed: 0 });
+          }
+          case 'browser_agent_dialog': {
+            if (!agent.calls.some((call) => call.method === 'attach')) throw 'the agent has not worked with this page';
+            if (args.clear) agent.dialogs = [];
+            else agent.dialogs.push({ accept: args.accept ?? true, text: args.text ?? '', all: args.all ?? false });
+            return JSON.stringify(agent.dialogs);
+          }
+          case 'browser_agent_save':
+            agent.calls.push({ method: `save ${args.kind}`, params: args });
+            return JSON.stringify({
+              relative: args.saveAs ?? `.pigry/devtools/${args.kind === 'pdf' ? 'page' : 'shot'}-1.${args.kind === 'pdf' ? 'pdf' : 'png'}`,
+              ...(args.withData ? { data: args.kind === 'pdf' ? 'JVBERi0xLjQ=' : 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' } : {}),
+            });
           case 'validation_ready': return null;
           default: return [];
         }
@@ -472,6 +664,13 @@ export async function pickWorkspace(page) {
   await page.locator('.tab-pane:not(.tab-pane--hidden) .workspace-picker').waitFor({ state: 'detached' });
   // The application mounts once the tab's repository has loaded, with its status bar.
   await page.locator('.tab-pane:not(.tab-pane--hidden) .status-bar').waitFor();
+}
+
+/** The page an agent's Browser tool works with in this test: served to the Browser for every
+ *  address it opens, in an iframe of the application's page where the engine's webview would be. */
+export async function agentSite(page, html) {
+  await page.route('**/__agent_site__/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+  await page.evaluate(() => { window.testBackend.agent.site = true; });
 }
 
 export async function showApp(page, app) {

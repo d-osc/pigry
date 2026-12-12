@@ -45,6 +45,7 @@ import {
   Undo2,
   Store,
   FileSignature,
+  Globe,
 } from 'lucide-react';
 
 /** Every screen the shell can show. `explorer` is the Editor application,
@@ -71,6 +72,7 @@ export type NavId =
   | 'board'
   | 'e2e'
   | 'reports'
+  | 'browser'
   | 'commit-graph'
   | 'working-changes'
   | 'merge-branch'
@@ -141,6 +143,7 @@ export const workspaceNav: NavItem[] = [
   { id: 'board', label: 'Board', icon: StickyNote, group: 'extension' },
   { id: 'e2e', label: 'E2E Testing', icon: FlaskConical, group: 'extension' },
   { id: 'reports', label: 'Reports', icon: ClipboardList, group: 'extension' },
+  { id: 'browser', label: 'Browser', icon: Globe, group: 'extension' },
   { id: 'ai-agent', label: 'Copilot', icon: Sparkles },
   { id: 'working-changes', label: 'Working changes', icon: FileDiff },
   { id: 'push-commits', label: 'Push Commits', icon: ArrowUpCircle },

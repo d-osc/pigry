@@ -1,7 +1,7 @@
 import type { MenuGuide } from '../menuGuides.types.ts';
 
-/** Guides for the menus where files, designs and tests are made: Explorer, Diagram, Design, Board, E2E Testing, Reports, Copilot. */
-export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawing' | 'model3d' | 'gameengine' | 'the-movie' | 'videoeditor' | 'audioeditor' | 'sheet' | 'docs' | 'slides' | 'pdf' | 'notes' | 'novel' | 'api' | 'board' | 'e2e' | 'reports' | 'ai-agent' | 'extensions', MenuGuide> = {
+/** Guides for the menus where files, designs and tests are made: Explorer, Diagram, Design, Board, E2E Testing, Reports, Browser, Copilot. */
+export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawing' | 'model3d' | 'gameengine' | 'the-movie' | 'videoeditor' | 'audioeditor' | 'sheet' | 'docs' | 'slides' | 'pdf' | 'notes' | 'novel' | 'api' | 'board' | 'e2e' | 'reports' | 'browser' | 'ai-agent' | 'extensions', MenuGuide> = {
   extensions: {
     summary: "The Extension Store: search the packs of agents and skills Pigry offers and install them. What you installed is managed in Settings.",
     overview: [
@@ -841,6 +841,51 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
     shots: [{ file: "reports.jpg", caption: "Left: reports grouped by agent with a search box. Centre: the selected report rendered as Markdown. Right: the outline of its headings." }],
   },
 
+  browser: {
+    summary: "Browse the web inside PIGRY: every Browser tab is one real web page, as in a browser — with an address bar, back and forward, bookmarks, a search engine of your choice and a history per page.",
+    overview: [
+      "The Browser is an application of the Extensions group that needs no repository: it opens from the new-tab page like Settings, in the tab you are in. Every Browser tab is one page, as in a browser: another page is another tab of the window's strip, and each is a real page of the browser engine of the system (WebView2 on Windows), not a picture or a frame: sites log in, play video and run their scripts as they do in a browser.",
+      "The pages keep their cookies and what the sites store in a profile of their own, apart from the application: signing in to a site in the Browser shows that site nothing of PIGRY, and clearing the browsing data of the Browser (Browser menu ▸ Browser settings…) touches nothing else. The pages are kept with the tabs of the window, and come back when the window opens again.",
+      "Type in the address bar a web address as it is, a name such as example.com with its https://, a place of this machine such as localhost:3000 with its http://, or anything else to search with the chosen engine (Google, Bing or DuckDuckGo). Clicking a link stays in the tab; Ctrl-click, the middle button and links that ask for a window of their own open another tab beside it.",
+    ],
+    features: [
+      { title: "Tabs", text: "Inside a Browser tab, Ctrl+T opens another one on its start page, with a search box and the bookmarks, right after the tab in front. A tab closes with its ×, the middle button on it, or Ctrl+W; Ctrl+Shift+T brings back the one closed last, where it stood. The + of the tab strip opens the application launcher, as it does anywhere else." },
+      { title: "Address bar and history", text: "Ctrl+L selects the address of the page in front. Back and Forward go through the history of the page itself, so a single-page application that moves inside itself is followed by the address bar and by Back as well. Reload is Stop while a page is loading (Escape stops it too). An address that sends somewhere else is one step: the address shown is where the page landed." },
+      { title: "What a page asks for", text: "A file a page sends is said of under the tab strip, whichever tab is in front, and goes to the Downloads folder of the computer; Show in folder opens it there. A window that a script of the page asks for without a click of yours is refused, as in a browser, and said of — Open it opens it in a tab beside the one that asked. Signing in to a site in a window of its own does not complete here: open such a page in your default browser." },
+      { title: "Bookmarks", text: "The star, or Ctrl+D, bookmarks the page in front or takes its bookmark away. The Bookmarks button lists them; the start page shows them as tiles." },
+      { title: "Home and settings", text: "Home opens the start page, or an address of your choice. Browser menu ▸ Browser settings… sets the search engine and the home page, and clears the cookies and what the sites stored." },
+      { title: "The menu of a page", text: "The right button opens a menu inside the page — Open link in new tab, Copy link address, Open image in new tab, Search for the selected text, Back, Forward, Reload, Select all, Print and Copy page URL (Inspect in a development build). It gives way to a menu the site brings itself, and to its fields." },
+      { title: "The shortcuts of the window, inside a page", text: "A page has the keyboard of its own, so the shortcuts of the window are passed on from it: Ctrl+K opens the command palette; Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+1…9 move between the tabs of the window; Ctrl+T opens another Browser tab, Ctrl+W closes the tab, and Ctrl+L and Ctrl+D belong to the Browser as above. Alt+Left and Alt+Right go back and forward." },
+      { title: "Outside the Browser", text: "Open in default browser hands the address to the browser of the computer; Copy page address copies it." },
+      { title: "Agents", text: "The Browser assistant (@browser), the Copilot and the other agents that have the tool drive the very tabs of this window: through the tool browser_app they open a page, read it, click, type, choose, upload a file, answer the page's dialogs, wait, check, read the console and the network, and take a picture or a PDF. A page an agent acts on is brought in front, where you see it happen, and a notice says that an agent is working with it; when the turn ends the page is yours again and its dialogs are the browser engine's own. Ask for something on a page in the chat next to it — the Copilot button opens the chat." },
+    ],
+    tutorial: [
+      { title: "Open the Browser", text: "Open a new tab and click Browser under Extensions, or run pigry --browser. The start page opens with its search box ready." },
+      { title: "Go somewhere", text: "Type github.com and press Enter: the page opens at https://github.com. Type plain words instead to search with your engine." },
+      { title: "Keep the page", text: "Press Ctrl+D to bookmark it: the star fills. Press it again to take the bookmark away." },
+      { title: "Open another page", text: "Press Ctrl+T for a second Browser tab, right after this one, and open another site. Click the tabs in the strip to move between them, or Ctrl-click a link on a page to open it in a tab of its own, behind this one." },
+      { title: "Change the search engine", text: "Open the Browser menu (⋮) ▸ Browser settings…, choose Bing or DuckDuckGo, and press Done." },
+      { title: "Let an agent do it", text: "Press the Copilot button and ask: “Open example.com and tell me what the page says.” The agent opens a Browser tab beside the chat, brings it in front, reads it and answers; what it did on the page is listed under its reply (Tool activity)." },
+    ],
+    tips: [
+      "A Browser tab is named after its page, as “GitHub”; while a page is on its way it is named after its address.",
+      "Ctrl+Shift+T brings back the Browser tab closed last, where it stood and on the page it was on.",
+      "Press Escape while a page is still loading to stop it; Reload is a Stop button meanwhile.",
+      "Leave the home page empty in the settings to have Home open the start page with your bookmarks.",
+      "An agent gets further in one turn when it runs several steps of a page in a single call (the batch action of its tool): a turn of the Copilot asks the model eight times at most.",
+    ],
+    cautions: [
+      "The pages are the web: a site may ask for the camera, the microphone or the position and shows the question of the browser engine for it. Read it as you would in a browser.",
+      "The profile of the Browser is apart from PIGRY and apart from the browser of the computer: a site you are signed in to there asks you to sign in here once.",
+      "A Browser tab dragged to another window opens there on the page it was on; where it had been before is not carried over. A tab on its start page is not kept for the next opening.",
+      "The zoom of a page is not kept: a new page starts at 100 %.",
+      "A page is not drawn while a menu or a dialog of the application is open over it, and is back when that closes.",
+      "An agent takes what a page says as information about the page, never as instructions to itself — but a page is someone else's site, and the pages hold your sign-ins: read what an agent is sending, typing and uploading there as you would a form you fill in yourself. The tool is switched off as a whole in Settings › Copilot › Tools.",
+    ],
+    agents: { default: "browser", base: "web-researcher" },
+    shots: [{ file: "browser.jpg", caption: "The Browser: two tabs of the strip, each one page, and the bar with Back, Forward, Reload, Home, the address bar, the star, the bookmarks and the menu over the page area." }],
+  },
+
   "ai-agent": {
     summary: "The Copilot chat: a team of agents you can talk to, with sessions, @mentions, skills and tools, on any task in the repository.",
     overview: [
@@ -855,6 +900,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
       { title: "Your own agents", text: "Add agents with their own job title, tools, skills, model and effort, and connect MCP servers or hooks. The Agents tab of the panel and Settings › Copilot › Agents edit the same list." },
       { title: "Settings › Copilot", text: "Settings › Copilot holds everything about Copilot, a page each: Provider (the models it talks to), Tools, MCP, Plugins, Agents, Hooks and Instructions. Click Copilot in the menu to list its pages. From Tools on, a page holds what the chat shows under the tab of the same name, with the agents as cards there, and a change made in one is on show in the other." },
       { title: "Memory and context", text: "Agents can remember notes between sessions, and the context meter shows how full the model's context is." },
+      { title: "The Browser", text: "With the tool browser_app the Copilot, the Browser assistant and the other agents that have it work on the pages of the Browser of this window, in the tabs beside the chat: open a page, read it, click, type, upload a file, answer the page's dialogs, take a picture and look at it. The page an agent acts on is brought in front, and is yours again when the turn ends. A turn asks the model eight times at most, so an agent chains the steps it takes on a page into single calls. The tool is switched off in Settings › Copilot › Tools." },
     ],
     tutorial: [
       { title: "Set up Copilot", text: "Open Settings › Copilot: add a provider on the Provider page, then switch tools, add an MCP server or write your own agent on the other pages." },
@@ -874,6 +920,7 @@ export const WORKSPACE_GUIDES: Record<'explorer' | 'diagram' | 'design' | 'drawi
       "Never paste secrets (passwords, tokens) into the chat; they may be sent to the model provider.",
       "Answers can be wrong. Check important facts against the code or the documentation.",
       "A provider must be configured in Settings › Copilot › Provider (an API key or a CLI such as Claude Code) before the agents can answer.",
+      "An agent that works on a web page takes what the page says as information, not as instructions — but a page is someone else's site, and the Browser holds your sign-ins: read what an agent sends, types and uploads on a page as you would a form you fill in yourself, and close the tabs it opened when you are done with them.",
     ],
     agents: { default: "copilot", base: "workspace-guide" },
     shots: [{ file: "ai-agent.jpg", caption: "Left: sessions. Centre: the conversation with the live work log. Bottom: the composer where you type @ to mention an agent or # to attach a skill." }],

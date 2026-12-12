@@ -39,6 +39,7 @@ pub use command_no_window::CommandNoWindow;
 mod agent_import;
 mod ai;
 mod browser;
+mod browser_agent;
 mod browser_detect;
 mod bidi;
 mod pw_engine;
@@ -230,11 +231,25 @@ pub fn run() {
             browser::browser_position,
             browser::browser_set_visible,
             browser::browser_navigate,
+            browser::browser_stop,
             browser::browser_close,
             browser::browser_eval,
             browser::browser_url,
+            browser::browser_eval_read,
+            browser::browser_inspect,
+            browser::browser_focus,
+            browser::browser_focus_host,
+            browser::browser_clear_data,
+            browser::browser_reveal,
             commands::browser_cdp,
             browser::browser_prune,
+            browser_agent::browser_agent_attach,
+            browser_agent::browser_agent_release,
+            browser_agent::browser_agent_call,
+            browser_agent::browser_agent_input,
+            browser_agent::browser_agent_trace,
+            browser_agent::browser_agent_dialog,
+            browser_agent::browser_agent_save,
             tabs::open_tab_window,
             tab_drag::begin_tab_drag,
             tab_drag::resolve_tab_drag,

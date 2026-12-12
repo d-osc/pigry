@@ -7,6 +7,12 @@
 import { applications, defaultSection, isSingleton, isWorkspaceApp, sectionLabel, SINGLETON_APPS, type AppId } from './applications.ts';
 import type { NavId } from '../navigation.ts';
 
+/** What a Browser tab shows: where its page is, and what it is called. */
+export interface TabPage {
+  url: string;
+  title: string;
+}
+
 /** A tab showing one application, narrowed to one of its screens. */
 export interface AppTab {
   id: string;
@@ -18,6 +24,14 @@ export interface AppTab {
   /** True for a freshly launched Editor or Github tab until the user picks a
    * workspace inside it. Not persisted across restarts. */
   needsWorkspace?: boolean;
+  /** The page a Browser tab shows — absent while it is on its start page. Each Browser tab is
+   * one page, as in a browser; the screen of the tab keeps this current. */
+  page?: TabPage;
+}
+
+/** A Browser tab — on `url` (called `title`), or on its start page when there is no address. */
+export function browserTab(id: string, url = '', title = ''): AppTab {
+  return { id, kind: 'app', app: 'browser', ...(url ? { page: { url, title } } : {}) };
 }
 
 /** The new-tab page's choice that leaves the repository to its application, which then opens on
@@ -228,6 +242,46 @@ export function insertTab(session: TabSession, tab: Tab, index?: number | null):
   return showing(session, [...session.tabs.slice(0, at), tab, ...session.tabs.slice(at)], tab.id);
 }
 
+/** The strip with `tab` right after the tab `afterId` — at the right end when it names none —
+ * and in front itself, unless `behind`: then the tab in front stays there, and the new one is
+ * only mounted, and its page made, once it is shown. */
+export function openBeside(session: TabSession, tab: Tab, afterId: string | null, behind = false): TabSession {
+  const after = session.tabs.findIndex((item) => item.id === afterId);
+  const at = after < 0 ? session.tabs.length : after + 1;
+  const tabs = [...session.tabs.slice(0, at), tab, ...session.tabs.slice(at)];
+  return behind ? { ...session, tabs } : showing(session, tabs, tab.id);
+}
+
+/** A tab that was closed, and where it stood in the strip. */
+export interface ClosedTab {
+  tab: AppTab;
+  index: number;
+}
+
+/** The Browser tabs that were in `before` and are not in `after` — closed, to be opened again —
+ * each with its place. Those in `leaving` went to a window of their own, and are not closed. */
+export function closedPages(before: TabSession, after: TabSession, leaving: ReadonlySet<string> = new Set()): ClosedTab[] {
+  const still = new Set(after.tabs.map((tab) => tab.id));
+  return before.tabs.flatMap((tab, index) =>
+    isAppTab(tab) && tab.app === 'browser' && !still.has(tab.id) && !leaving.has(tab.id) ? [{ tab, index }] : [],
+  );
+}
+
+/** The strip with the tab `closed` opened again where it stood — at the right end when the strip
+ * has grown shorter — as the tab `id`, in front. */
+export function reopenTab(session: TabSession, closed: ClosedTab, id: string): TabSession {
+  return insertTab(session, { ...closed.tab, id }, closed.index);
+}
+
+/** The Browser tab `id` keeps `page` — what it shows; null puts it on its start page. */
+export function setTabPage(session: TabSession, id: string, page: TabPage | null): TabSession {
+  const target = session.tabs.find((tab): tab is AppTab => tab.id === id && isAppTab(tab) && tab.app === 'browser');
+  if (!target) return session;
+  const kept = page?.url ? page : undefined;
+  if (target.page?.url === kept?.url && (target.page?.title ?? '') === (kept?.title ?? '')) return session;
+  return { ...session, tabs: session.tabs.map((tab) => (tab.id === id ? { ...target, page: kept } : tab)) };
+}
+
 /** Space between two tabs in the strip (px); the stylesheet spaces them the same way. */
 export const TAB_GAP = 3;
 
@@ -340,17 +394,32 @@ export function tabById(session: TabSession, id: string | null): Tab | undefined
   return session.tabs.find((tab) => tab.id === id);
 }
 
-/** Strip title, like a browser's page title: the screen or file first, then the application. */
+/** Strip title, like a browser's page title: the screen, the file or the page first, then the
+ * application. A Browser tab is one page, as in a browser: it is called after its page alone. */
 export function tabTitle(tab: Tab, activeFile: string | null = null): string {
   if (!isAppTab(tab)) return 'New tab';
   const app = tab.app;
   if (tab.needsWorkspace) return appLabel(app);
+  if (app === 'browser') return browserTitle(tab.page);
   if (app === 'editor' && activeFile) {
     const name = activeFile.split('/').pop()?.split('\\').pop() || activeFile;
     return `${name} – ${appLabel(app)}`;
   }
   const section = sectionLabel(app, tab.section);
   return section ? `${section} – ${appLabel(app)}` : appLabel(app);
+}
+
+/** What a Browser tab is called in the strip: what its page calls itself, else the place it is
+ * at or setting out for, else "New page". */
+function browserTitle(page: TabPage | undefined): string {
+  if (!page?.url) return 'New page';
+  const title = page.title.trim();
+  if (title) return title;
+  try {
+    return new URL(page.url).host || 'New page';
+  } catch {
+    return 'New page';
+  }
 }
 
 function appLabel(app: AppId): string {
@@ -364,6 +433,8 @@ export interface TabPayload {
   app: AppId;
   section?: string;
   repoPath?: string;
+  /** A Browser tab's page, where it has an address. */
+  page?: TabPage;
 }
 
 /** The new-tab page as the window it is moved to receives it: the repository
@@ -379,6 +450,7 @@ function payloadOf(tab: AppTab): TabPayload {
     app: tab.app,
     ...(tab.section !== undefined ? { section: tab.section } : {}),
     ...(tab.repoPath ? { repoPath: tab.repoPath } : {}),
+    ...(tab.page?.url ? { page: { url: tab.page.url, title: tab.page.title } } : {}),
   };
 }
 
@@ -386,16 +458,26 @@ function isKnownApp(value: unknown): value is AppId {
   return typeof value === 'string' && applications.some((candidate) => candidate.id === value);
 }
 
+/** A Browser tab's page as it was written: only an address of the web is a page. */
+function tabPageFrom(value: unknown): TabPage | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { url, title } = value as Partial<TabPage>;
+  if (typeof url !== 'string' || !/^https?:\/\/\S+$/i.test(url.trim())) return undefined;
+  return { url: url.trim(), title: typeof title === 'string' ? title : '' };
+}
+
 /** Reads one stored tab. Unknown applications are rejected; a screen this
  * build does not know falls back to the application's first one. */
 function payloadFrom(value: unknown): TabPayload | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { app, section, repoPath } = value as Partial<TabPayload>;
+  const { app, section, repoPath, page } = value as Partial<TabPayload>;
   if (!isKnownApp(app)) return null;
   const repo = typeof repoPath === 'string' && repoPath.length > 0 ? { repoPath } : {};
-  if (section === undefined) return { app, ...repo };
+  const shown = app === 'browser' ? tabPageFrom(page) : undefined;
+  const withPage = shown ? { page: shown } : {};
+  if (section === undefined) return { app, ...repo, ...withPage };
   const known = applications.find((candidate) => candidate.id === app)?.sections?.some((item) => item.id === section);
-  return known ? { app, section, ...repo } : { app, ...repo };
+  return known ? { app, section, ...repo, ...withPage } : { app, ...repo, ...withPage };
 }
 
 function tabFrom(payload: TabPayload, nextId: () => string): AppTab {
@@ -405,16 +487,18 @@ function tabFrom(payload: TabPayload, nextId: () => string): AppTab {
     app: payload.app,
     ...(payload.section ? { section: payload.section } : {}),
     ...(payload.repoPath ? { repoPath: payload.repoPath } : {}),
+    ...(payload.page ? { page: payload.page } : {}),
   };
 }
 
 /** What survives a restart: which applications were open, on which screen,
- * which repository each tab held, and which tab was visible. The new-tab
- * page is not worth restoring. */
+ * which repository each tab held, where each Browser tab's page was, and which
+ * tab was visible. The new-tab page and a Browser tab on its start page are not
+ * worth restoring. */
 export function serializeSession(session: TabSession): string {
-  const tabs = session.tabs.filter(isAppTab).map(payloadOf);
-  const active = session.tabs.filter(isAppTab).findIndex((tab) => tab.id === session.activeId);
-  return JSON.stringify({ version: 1, active, tabs });
+  const tabs = session.tabs.filter((tab): tab is AppTab => isAppTab(tab) && !(tab.app === 'browser' && !tab.page?.url));
+  const active = tabs.findIndex((tab) => tab.id === session.activeId);
+  return JSON.stringify({ version: 1, active, tabs: tabs.map(payloadOf) });
 }
 
 /** Rebuilds a stored session with fresh tab ids from `nextId`. Unknown
@@ -440,6 +524,15 @@ export function restoreSession(raw: string | null, nextId: () => string): TabSes
   if (restored.length === 0) return null;
   const wanted = typeof active === 'number' && Number.isInteger(active) ? restored[active] : undefined;
   return sessionOf(restored, wanted?.id);
+}
+
+/** The stored session when every tab in it is of an application that needs no repository — the
+ * Browser's pages, Settings, the Extension Store: such a window opens on them at once, before any
+ * repository is opened. Null when there is none, or one of its tabs waits for a repository. */
+export function restoreSessionWithoutRepository(raw: string | null, nextId: () => string): TabSession | null {
+  const restored = restoreSession(raw, nextId);
+  if (!restored || !restored.tabs.some(isAppTab)) return null;
+  return restored.tabs.every((tab) => !isAppTab(tab) || !isWorkspaceApp(tab.app)) ? restored : null;
 }
 
 /** The `tab=` query value that boots a detached window on `tab`: an

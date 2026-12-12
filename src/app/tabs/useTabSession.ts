@@ -4,16 +4,18 @@
  * All changes are pure transitions of the previous session, so they are safe
  * to apply from anywhere — event handlers, effects or after an `await`.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { NavId } from '../navigation';
 import { isTauri } from '../../lib/tauriClient';
 import { appForNav, defaultSection, isWorkspaceApp, SINGLETON_APPS, type AppId } from './applications';
 import {
   activateTab,
+  browserTab,
   closeOtherTabs,
   closeTab as withoutTab,
   closeTabsAfter,
+  closedPages,
   decodeTabPayload,
   dropTab,
   encodeTabPayload,
@@ -24,20 +26,26 @@ import {
   launchSession,
   markWorkspaceReady as clearNeedsWorkspace,
   moveTab,
+  openBeside,
   openTab,
   replaceTab,
+  reopenTab,
   reusableTab,
   sessionOf,
   setPageWorkspace,
   setSection,
+  setTabPage,
   setTabRepo,
   serializeSession,
   restoreSession,
+  restoreSessionWithoutRepository,
   tabById,
   activeTab,
   type AppTab,
+  type ClosedTab,
   type LaunchIntent,
   type Tab,
+  type TabPage,
   type TabSession,
 } from './tabSession';
 import type { ScreenPoint } from './WindowControls';
@@ -47,6 +55,8 @@ import { closeWindow } from './windowActions';
  * windows are not saved — they exist only as long as their tab does. */
 const SESSION_KEY = 'pigry:tabs';
 const OPEN_OPTIONS = { singletons: SINGLETON_APPS };
+/** Pages of the Browser closed before that can be opened again, at most. */
+const KEPT_CLOSED_PAGES = 20;
 
 let tabSeq = 0;
 const nextTabId = () => `tab-${++tabSeq}`;
@@ -90,7 +100,9 @@ function initialSession(detached: Tab | null, activePath: string | null): TabSes
         : detached;
     return sessionOf([withRepo]);
   }
-  if (activePath === null) return sessionOf([launcherPage()]);
+  // Until a repository is opened there is the launcher page — unless what was saved waits for
+  // none: a window of the Browser's pages opens on them at once.
+  if (activePath === null) return restoreSessionWithoutRepository(readSavedSession(), nextTabId) ?? sessionOf([launcherPage()]);
   const restored = restoreSession(readSavedSession(), nextTabId);
   return restored ? fillMissingRepo(restored, activePath) : firstSession(activePath);
 }
@@ -178,14 +190,53 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
   }
 
   const hasWorkspaceRepo = bootstrapped || appTabs.some((tab) => Boolean(tab.repoPath));
+  // The Browser's pages need no repository: a window of them is kept all the same.
+  const hasPages = appTabs.some((tab) => tab.app === 'browser');
   useEffect(() => {
-    if (!isMainWindow || !hasApps || !hasWorkspaceRepo) return;
+    if (!isMainWindow || !hasApps || !(hasWorkspaceRepo || hasPages)) return;
     try {
       localStorage.setItem(SESSION_KEY, serializeSession(session));
     } catch {
       // storage unavailable — the session lasts until the window closes
     }
-  }, [session, hasApps, isMainWindow, hasWorkspaceRepo]);
+  }, [session, hasApps, hasPages, isMainWindow, hasWorkspaceRepo]);
+
+  // ---- The Browser's pages ------------------------------------------------------------------
+  // Pages closed before that can be opened again, the last one last. Those that left for a
+  // window of their own are not closed, and are not kept.
+  const closed = useRef<ClosedTab[]>([]);
+  const leaving = useRef(new Set<string>());
+  const seen = useRef(session);
+  useEffect(() => {
+    const gone = closedPages(seen.current, session, leaving.current);
+    seen.current = session;
+    for (const id of leaving.current) {
+      if (!session.tabs.some((tab) => tab.id === id)) leaving.current.delete(id);
+    }
+    if (gone.length > 0) closed.current = [...closed.current, ...gone].slice(-KEPT_CLOSED_PAGES);
+  }, [session]);
+
+  /** Opens `url` in a Browser tab of its own right after the tab `from` — its start page when
+   * there is no address. In front, or behind the tab in front. */
+  const openBrowserPage = useCallback((from: string, url: string, behind: boolean) => {
+    setSession((current) => openBeside(current, browserTab(nextTabId(), url), from, behind));
+  }, []);
+
+  /** Keeps what the Browser tab `id` shows: where its page is and what it is called. */
+  const keepTabPage = useCallback((id: string, page: TabPage | null) => {
+    setSession((current) => setTabPage(current, id, page));
+  }, []);
+
+  /** Whether a page closed before can be opened again. */
+  const hasClosedPage = useCallback(() => closed.current.length > 0, []);
+
+  /** Opens the page closed last where it stood, in front. */
+  const reopenClosedPage = useCallback(() => {
+    const last = closed.current[closed.current.length - 1];
+    if (!last) return;
+    closed.current = closed.current.slice(0, -1);
+    setSession((current) => reopenTab(current, last, nextTabId()));
+  }, []);
 
   const activate = useCallback((id: string) => {
     setSession((current) => activateTab(current, id));
@@ -394,10 +445,13 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
       if (!tab) return;
       if (isAppTab(tab) && tab.app === 'editor' && !mayCloseEditors([tab.id])) return;
       const payload = encodeTabPayload(tab);
+      // The tab goes to a window of its own: it is not a page closed, when it goes.
+      leaving.current.add(id);
       if (isTauri()) {
         try {
           await invoke('open_tab_window', { payload, x: at?.x ?? null, y: at?.y ?? null, width: null, height: null });
         } catch (error) {
+          leaving.current.delete(id);
           onDetachError(error instanceof Error ? error.message : String(error));
           return;
         }
@@ -426,6 +480,7 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
    * open — so nothing of it is kept for a way back. */
   const letTabGo = useCallback(
     (id: string) => {
+      leaving.current.add(id);
       setSession((current) => keepWindowFilled(withoutTab(current, id)));
     },
     [keepWindowFilled],
@@ -537,5 +592,9 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
     selectTabAt,
     goHome,
     backToWorkspace,
+    openBrowserPage,
+    keepTabPage,
+    hasClosedPage,
+    reopenClosedPage,
   };
 }

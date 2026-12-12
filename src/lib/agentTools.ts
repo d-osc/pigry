@@ -65,6 +65,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   { id: 'browser-screenshot', name: 'browser_screenshot', group: 'Web', description: 'Screenshot the live page shown in the in-app browser panel (PNG, saved to disk)' },
   { id: 'browser-pdf', name: 'browser_pdf', group: 'Web', description: 'Save the live page shown in the in-app browser panel as PDF' },
   { id: 'browser-network', name: 'browser_network_requests', group: 'Web', description: 'List network requests captured from the in-app browser panel page' },
+  { id: 'app-browser', name: 'browser_app', group: 'Web', description: 'Drive the Browser application itself — its tabs beside the chat: open and read pages, click, type, upload, answer dialogs, screenshots, console and network' },
   // Documents (text extraction for the agent)
   { id: 'doc-pdf', name: 'read_pdf', group: 'Files', description: 'Extract the text of a PDF in the working tree' },
   { id: 'doc-word', name: 'read_word', group: 'Files', description: 'Extract the text of a .docx Word document' },

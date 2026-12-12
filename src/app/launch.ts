@@ -13,7 +13,8 @@ export interface LaunchRequest {
   app: string | null;
 }
 
-/** `--<name>` of every application that opens on a repository. */
+/** `--<name>` of every application that opens from the command line: on a repository — except
+ * the Browser, which needs none. */
 const CLI_NAMES = new Map<string, AppId>([
   ['code', 'editor'],
   ['git', 'github'],
@@ -37,6 +38,7 @@ const CLI_NAMES = new Map<string, AppId>([
   ['board', 'board'],
   ['e2e-testing', 'e2e'],
   ['report', 'reports'],
+  ['browser', 'browser'],
 ]);
 
 /** Other spellings of the names above. */
@@ -62,5 +64,5 @@ export function launchNames(): string {
 
 /** The message of a command line that named no application there is. */
 export function unknownAppMessage(name: string): string {
-  return `Unknown application "--${name}". These open a repository: ${launchNames()}.`;
+  return `Unknown application "--${name}". The applications are: ${launchNames()}.`;
 }

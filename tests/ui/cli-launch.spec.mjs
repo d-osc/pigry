@@ -108,6 +108,27 @@ test('pigry --<application> without a folder: the application opens in the userâ
   expect(await callsOf(page, 'ensure_user_workspace')).toHaveLength(1);
 });
 
+test('pigry --<application> without a folder on a window whose pages come back from last time: they come back, and the application is not opened later over a new tab', async ({ page }) => {
+  await installBackend(page, { launch: { folder: null, app: 'diagram' } });
+  await page.addInitScript(() => {
+    const tabs = [{ app: 'browser', page: { url: 'https://example.com/', title: 'Example Domain' } }];
+    localStorage.setItem('pigry:tabs', JSON.stringify({ version: 1, active: 0, tabs }));
+  });
+  await page.goto('/');
+  // The page kept is what the window starts on; nothing opens for the command line.
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Example Domain');
+  expect(await tabNames(page)).toEqual(['Example Domain']);
+
+  // A new tab of the strip is the new-tab page, and stays one: what the command line asked
+  // for is not kept until a new-tab page happens to be in front.
+  await page.getByRole('button', { name: 'New tab', exact: true }).click();
+  await expect(await tabNames(page)).toEqual(['Example Domain', 'New tab']);
+  await expect(page.locator('.home__app').first()).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await tabNames(page)).toEqual(['Example Domain', 'New tab']);
+  expect(await callsOf(page, 'ensure_user_workspace')).toHaveLength(0);
+});
+
 test('a name that is no application says so; the folder opens as if none was named', async ({ page }) => {
   await installBackend(page, { launch: { folder: FIXTURE, app: 'nope' } });
   await page.goto('/');

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   activateTab,
+  browserTab,
+  closedPages,
   closeOtherTabs,
   closeTab,
   closeTabsAfter,
@@ -13,14 +15,18 @@ import {
   folderTabPage,
   insertTab,
   moveTab,
+  openBeside,
   openTab,
   replaceTab,
+  reopenTab,
   restoreSession,
+  restoreSessionWithoutRepository,
   reusableTab,
   serializeSession,
   sessionOf,
   setPageWorkspace,
   setSection,
+  setTabPage,
   setTabRepo,
   TAB_GAP,
   tabTitle,
@@ -352,4 +358,108 @@ test('a window does not take what is not a tab, nor a second tab of an applicati
   const three = dropTab(two, encodeURIComponent(JSON.stringify({ app: 'github', section: 'wiki' })), null, counter());
   assert.equal(three.tabs.length, 3);
   assert.notEqual(three, two);
+});
+
+// ---- the Browser: a tab is a page ------------------------------------------------
+
+const web = (url, title = '') => ({ id: ids(), kind: 'app', app: 'browser', ...(url ? { page: { url, title } } : {}) });
+
+test('a Browser tab is named after its page alone: what it calls itself, else where it is, else "New page"', () => {
+  assert.equal(tabTitle(browserTab('b1')), 'New page');
+  assert.equal(tabTitle(browserTab('b1', 'https://example.com/')), 'example.com');
+  assert.equal(tabTitle(browserTab('b1', 'https://github.com/d-osc/pigry', '  GitHub · d-osc/pigry  ')), 'GitHub · d-osc/pigry');
+  assert.equal(tabTitle(browserTab('b1', 'http://localhost:3000/app')), 'localhost:3000');
+});
+
+test('the Browser keeps several tabs, each one page, and one opens beside the tab that asked for it', () => {
+  const [code, first, pulls] = [editor(), web('https://example.com/', 'Example Domain'), github('pull-requests')];
+  const session = activateTab(sessionOf([code, first, pulls]), first.id);
+  const inFront = openBeside(session, web('https://example.com/docs'), first.id);
+  assert.deepEqual(inFront.tabs.map((tab) => tab.id), [code.id, first.id, inFront.tabs[2].id, pulls.id]);
+  assert.equal(inFront.activeId, inFront.tabs[2].id);
+  // Behind: the tab in front stays there, and the new one is mounted only once it is shown.
+  const behind = openBeside(session, web('https://example.com/docs'), first.id, true);
+  assert.deepEqual(behind.tabs.map((tab) => tab.id), [code.id, first.id, behind.tabs[2].id, pulls.id]);
+  assert.equal(behind.activeId, first.id);
+  assert.equal(behind.mounted, session.mounted, 'nothing is mounted for a tab that stays behind');
+  // The tab that asked is gone: the right end.
+  assert.equal(openBeside(session, web(), 'gone').tabs[3].kind, 'app');
+  // Unlike an application that keeps one tab a window, the Browser opens as many as asked.
+  assert.equal(open(session, web()).tabs.length, 4);
+});
+
+test('a Browser tab keeps what its page shows as the page moves, and lets it go on its start page', () => {
+  const tab = web();
+  const session = sessionOf([tab]);
+  const loading = setTabPage(session, tab.id, { url: 'https://a.test/', title: '' });
+  assert.deepEqual(loading.tabs[0].page, { url: 'https://a.test/', title: '' });
+  assert.equal(setTabPage(loading, tab.id, { url: 'https://a.test/', title: '' }), loading, 'the same page kept again changes nothing');
+  const named = setTabPage(loading, tab.id, { url: 'https://a.test/', title: 'A' });
+  assert.equal(tabTitle(named.tabs[0]), 'A');
+  assert.equal(setTabPage(named, tab.id, null).tabs[0].page, undefined);
+  assert.equal(setTabPage(session, 'nope', null), session);
+  const code = sessionOf([editor()]);
+  assert.equal(setTabPage(code, code.tabs[0].id, { url: 'https://a.test/', title: '' }), code, 'only a Browser tab keeps a page');
+});
+
+test('what survives a restart says where each Browser page was; a Browser tab on its start page does not survive', () => {
+  const [start, one, two, launcher] = [web(), web('https://a.test/', 'A'), web('https://b.test/'), page()];
+  const session = activateTab(sessionOf([start, one, launcher, two]), two.id);
+  const raw = serializeSession(session);
+  assert.deepEqual(JSON.parse(raw), {
+    version: 1,
+    active: 1,
+    tabs: [
+      { app: 'browser', page: { url: 'https://a.test/', title: 'A' } },
+      { app: 'browser', page: { url: 'https://b.test/', title: '' } },
+    ],
+  });
+  const restored = restoreSession(raw, counter());
+  assert.equal(restored.activeId, restored.tabs[1].id);
+  assert.deepEqual(titles(restored), ['A', 'b.test']);
+});
+
+test('a Browser page moves to another window with where it is, into a window that has a Browser tab of its own', () => {
+  const session = sessionOf([web('https://example.com/', 'Example Domain')]);
+  const payload = encodeTabPayload(web('https://example.com/docs', 'Example documentation'));
+  const dropped = dropTab(session, payload, null, counter());
+  assert.equal(dropped.tabs.length, 2);
+  assert.deepEqual(dropped.tabs[1].page, { url: 'https://example.com/docs', title: 'Example documentation' });
+  assert.equal(tabTitle(dropped.tabs[1]), 'Example documentation');
+  // A start page travels as a Browser tab without a page; what is not of the web is not a page.
+  assert.equal(decodeTabPayload(encodeTabPayload(web()), counter()).page, undefined);
+  const notWeb = decodeTabPayload(encodeURIComponent(JSON.stringify({ app: 'browser', page: { url: 'javascript:alert(1)', title: 'x' } })), counter());
+  assert.equal(notWeb.app, 'browser');
+  assert.equal(notWeb.page, undefined);
+});
+
+test('a window of tabs that need no repository opens on them at once; one with a tab that waits for a repository waits', () => {
+  const raw = serializeSession(sessionOf([web('https://a.test/', 'A'), settings()]));
+  const atOnce = restoreSessionWithoutRepository(raw, counter());
+  assert.deepEqual(atOnce.tabs.map((tab) => tab.app), ['browser', 'settings']);
+  assert.equal(restoreSessionWithoutRepository(serializeSession(sessionOf([web('https://a.test/'), editor()])), counter()), null);
+  assert.equal(restoreSessionWithoutRepository('{"version":1,"active":0,"tabs":[]}', counter()), null);
+  assert.equal(restoreSessionWithoutRepository(null, counter()), null);
+  assert.equal(restoreSessionWithoutRepository('junk', counter()), null);
+});
+
+test('pages closed before are remembered with their place, and the last one comes back there', () => {
+  const [first, code, last] = [web('https://a.test/', 'A'), editor(), web('https://c.test/', 'C')];
+  const session = sessionOf([first, code, last]);
+  const after = closeTab(session, last.id);
+  assert.deepEqual(closedPages(session, after).map(({ tab, index }) => [tab.page.title, index]), [['C', 2]]);
+  // An Editor tab closing is not a page closed; nor is a tab on its way to a window of its own.
+  const fewer = closeTab(after, code.id);
+  assert.deepEqual(closedPages(after, fewer), []);
+  const [moved] = closedPages(fewer, closeTab(fewer, first.id), new Set([first.id]));
+  assert.equal(moved, undefined);
+  const [closed] = closedPages(session, after);
+  const back = reopenTab(sessionOf([editor()]), closed, 'again');
+  assert.deepEqual(back.tabs.map((tab) => tab.id), [back.tabs[0].id, 'again']);
+  assert.equal(back.activeId, 'again');
+  assert.equal(tabTitle(back.tabs[1]), 'C');
+  // Where it stood when there is room for it.
+  const inPlace = reopenTab(sessionOf([editor(), editor(), editor()]), closed, 'again');
+  assert.deepEqual(inPlace.tabs.map((tab) => tab.id), [inPlace.tabs[0].id, inPlace.tabs[1].id, 'again', inPlace.tabs[3].id]);
+  assert.equal(inPlace.activeId, 'again');
 });

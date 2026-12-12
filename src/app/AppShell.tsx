@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Undo2 } from 'lucide-react';
 import { useAppUpdate } from '../hooks/useAppUpdate';
@@ -35,6 +35,9 @@ import type { CanvasSelection, EditorPrompt } from '../screens/explorer/AiAgentP
 import { AiAgentPanel } from '../screens/explorer/AiAgentPanel';
 import type { EditorChatContext } from '../screens/explorer/ExplorerScreen';
 import { useRepository, RepositoryProvider, type RepositoryContextValue } from '../hooks/useRepository';
+import { browserPrune } from '../lib/browserWebview';
+import { BrowserNoticeBar, type BrowserNotice } from '../extensions/browser/BrowserNotice';
+import { browserBridge } from '../extensions/browser/agentBridge';
 import './AppShell.css';
 
 const AppSettingsScreen = lazy(() => import('../screens/settings/AppSettingsScreen').then((module) => ({ default: module.AppSettingsScreen })));
@@ -60,8 +63,11 @@ const ApiScreen = lazy(() => import('../extensions/api/ApiScreen').then((module)
 const BoardScreen = lazy(() => import('../extensions/board/BoardScreen').then((module) => ({ default: module.BoardScreen })));
 const E2eScreen = lazy(() => import('../extensions/e2e/E2eScreen').then((module) => ({ default: module.E2eScreen })));
 const ReportsScreen = lazy(() => import('../extensions/reports/ReportsScreen').then((module) => ({ default: module.ReportsScreen })));
+const BrowserScreen = lazy(() => import('../extensions/browser/BrowserScreen').then((module) => ({ default: module.BrowserScreen })));
 
-const EXTENSION_SCREENS: Record<ExtensionAppId | 'extensions', () => ReactElement> = {
+/** The applications an extension contributes — the only screens that run without a repository
+ * (the Browser among them: it needs its tab, and the shell draws it itself below). */
+const EXTENSION_SCREENS: Record<Exclude<ExtensionAppId, 'browser'> | 'extensions', () => ReactElement> = {
   diagram: () => <DiagramScreen />,
   design: () => <DesignScreen />,
   drawing: () => <DrawingScreen />,
@@ -104,6 +110,7 @@ const OPEN_EXTENSION_EVENTS: ReadonlyArray<readonly [string, AppId]> = [
   ['pigry:open-api', 'api'],
   ['pigry:open-board', 'board'],
   ['pigry:open-e2e', 'e2e'],
+  ['pigry:open-browser', 'browser'],
 ];
 
 const NO_CHAT_CONTEXT: EditorChatContext = { selection: null, historySelection: null };
@@ -152,6 +159,9 @@ function ErrorBanner({ screen, onNavigate }: { screen: NavId | null; onNavigate:
     </div>
   );
 }
+
+/** Whether the webviews the Browser left behind before this page of the application was swept. */
+let swept = false;
 
 /** Shown when the external git CLI isn't installed/on PATH — local
  * operations shell out to the user's own git, so nothing works without it. */
@@ -653,7 +663,43 @@ function AppShellInner() {
     selectTabAt,
     goHome,
     backToWorkspace,
+    openBrowserPage,
+    keepTabPage,
+    hasClosedPage,
+    reopenClosedPage,
   } = useTabSession(activePath, { mayCloseEditors, onDetachError, launch: repository.launch });
+  // What a reload of the application's own page left behind — the webviews of the Browser tabs
+  // there were before, which nobody closes or moves — is swept once here, before any Browser tab
+  // is mounted: its screen loads apart, and makes its webview after.
+  useLayoutEffect(() => {
+    // Once for every page of the application (a development build mounts twice over).
+    if (swept) return;
+    swept = true;
+    void browserPrune([]).catch(() => undefined);
+  }, []);
+  // What the Browser has to say is said once, for the window — under its strip — whichever tab
+  // is in front: a page behind asks for a file as well as one in front.
+  const [browserNotice, setBrowserNotice] = useState<BrowserNotice | null>(null);
+  const tellBrowser = useCallback((text: string, action?: BrowserNotice['action']) => {
+    setBrowserNotice((last) => ({ id: (last?.id ?? 0) + 1, text, action }));
+  }, []);
+  const dismissBrowserNotice = useCallback(() => setBrowserNotice(null), []);
+  // What the agent's Browser tool needs of this window (agentBridge.ts): which Browser tabs there
+  // are, and how one is opened, shown and closed — the shell owns them.
+  const browserTabs = useMemo(() => appTabs.filter((tab) => tab.app === 'browser'), [appTabs]);
+  useEffect(
+    () =>
+      browserBridge.registerSource({
+        tabs: () => browserTabs.map((tab) => ({ tab: tab.id, url: tab.page?.url ?? '', title: tab.page?.title ?? '', inFront: tab.id === session.activeId })),
+        beside: () => session.activeId ?? '',
+        count: () => session.tabs.length,
+        open: openBrowserPage,
+        activate,
+        close: closeTab,
+        tell: tellBrowser,
+      }),
+    [browserTabs, session.activeId, session.tabs.length, openBrowserPage, activate, closeTab, tellBrowser],
+  );
   // A tab dragged out of its strip is followed from window to window until it is let go. The strip
   // and its row of tabs are measured while a dragged tab hovers over this window.
   const tabStripRef = useRef<HTMLElement | null>(null);
@@ -714,12 +760,18 @@ function AppShellInner() {
   // `pigry --<application>` without a folder: the application opens from the new-tab page like one
   // clicked there — in the user's own workspace, or, when the folder given could not be opened, on
   // "Open your workspace". A folder that did open is the tab session's (see `useTabSession`).
-  const launchRequested = useRef(false);
+  // It is for the new-tab page a window starts on. A window that starts on the tabs it kept shows
+  // them, and the application is not kept in wait: it would open over the first new-tab page to
+  // come in front after all, a new tab or the one that takes over when the last tab closes.
+  const launchSettled = useRef(false);
   useEffect(() => {
     const intent = repository.launch;
-    if (intent === null || intent.app === null || intent.folder !== null || launchRequested.current) return;
-    if (active?.kind !== 'newtab') return;
-    launchRequested.current = true;
+    if (intent === null || intent.app === null || intent.folder !== null || launchSettled.current) return;
+    if (active?.kind !== 'newtab') {
+      launchSettled.current = true;
+      return;
+    }
+    launchSettled.current = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- once, for the launch the command line asked for
     void launchFromPage(intent.app, active.id, intent.failed ? WORKSPACE_PICKER : undefined);
   }, [active, repository.launch, launchFromPage]);
@@ -898,6 +950,18 @@ function AppShellInner() {
     };
   }, [launchApp, navigateScreen, openSettings, openFile, jumpToCommit]);
 
+  /** A shortcut of the application pressed inside a page of the Browser: the webviews of its
+   * pages have a keyboard of their own, so the window does not see the key itself. */
+  const browserShortcut = useCallback(
+    (name: string) => {
+      if (name === 'ctrl+k') openPalette('quick');
+      else if (name === 'ctrl+tab') cycleTab(1);
+      else if (name === 'ctrl+shift+tab') cycleTab(-1);
+      else if (/^ctrl+[1-9]$/.test(name)) selectTabAt(Number(name.slice(5)) - 1);
+    },
+    [openPalette, cycleTab, selectTabAt],
+  );
+
   useEffect(() => {
     if (!repository.state || readyReported.current) return;
     readyReported.current = true;
@@ -1066,7 +1130,7 @@ function AppShellInner() {
 
     if (isWorkspaceApp(tab.app)) {
       const workspaceTab = tab;
-      const extensionRenderer = tab.app in EXTENSION_SCREENS ? EXTENSION_SCREENS[tab.app as ExtensionAppId] : undefined;
+      const extensionRenderer = tab.app in EXTENSION_SCREENS ? EXTENSION_SCREENS[tab.app as keyof typeof EXTENSION_SCREENS] : undefined;
       // Copilot: the chat panel at the full width of its tab, its header button leaving the
       // page like the Back button of Settings. An extension: its own screen.
       const renderApp =
@@ -1167,7 +1231,7 @@ function AppShellInner() {
       );
     }
 
-    // Settings and the Extension Store: no repository of their own.
+    // Settings, the Extension Store and the Browser: no repository of their own.
     const extensionRenderer = tab.app === 'extensions' ? EXTENSION_SCREENS.extensions : undefined;
     return (
       <section
@@ -1175,6 +1239,24 @@ function AppShellInner() {
         className={`tab-pane${isActive ? '' : ' tab-pane--hidden'}`}
         aria-hidden={!isActive}
       >
+        {tab.app === 'browser' && (
+          <ErrorBoundary key={`browser:${tab.id}`}>
+            <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
+              <BrowserScreen
+                tabId={tab.id}
+                kept={tab.page}
+                inFront={isActive}
+                onClose={() => closeTab(tab.id)}
+                onAppShortcut={browserShortcut}
+                onOpenPage={(url, behind) => openBrowserPage(tab.id, url, behind)}
+                canReopen={hasClosedPage}
+                onReopen={reopenClosedPage}
+                onKeepPage={(page) => keepTabPage(tab.id, page)}
+                onTell={tellBrowser}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
         {tab.app === 'settings' && (
           <ErrorBoundary key={`settings:${tab.id}:${settingsSection ?? 'default'}`}>
             <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
@@ -1226,6 +1308,7 @@ function AppShellInner() {
         trackRef={tabTrackRef}
       />
       <GitMissingBanner />
+      <BrowserNoticeBar notice={browserNotice} onDismiss={dismissBrowserNotice} />
       <ErrorBoundary>
         <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
           {activeApp?.app !== 'editor' && activeApp?.app !== 'github' && (

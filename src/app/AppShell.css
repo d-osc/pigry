@@ -212,3 +212,21 @@
   color: var(--orange);
   font-weight: 600;
 }
+
+/* What the Browser has to say — a file a page sent, a window a script asked for — under the
+   strip, for the whole window: a page behind the tab in front asks as well as one in front. */
+.browser-notice {
+  display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; flex-shrink: 0;
+  background: var(--accent-tint-1); border-bottom: 1px solid var(--border); color: var(--text-primary); font-size: var(--fs-xs);
+}
+.browser-notice > span { flex: 1; min-width: 0; }
+.browser-notice__btn {
+  height: 26px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card);
+  color: var(--text-primary); font-size: var(--fs-xs); white-space: nowrap; cursor: pointer;
+}
+.browser-notice__btn:hover { border-color: var(--accent-tint-3); }
+.browser-notice__close {
+  display: grid; place-items: center; width: 26px; height: 26px; flex-shrink: 0; padding: 0; border: none; border-radius: var(--radius-sm);
+  background: none; color: var(--text-muted); cursor: pointer;
+}
+.browser-notice__close:hover { background: var(--bg-card); color: var(--text-primary); }

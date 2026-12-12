@@ -19,7 +19,8 @@ export type ExtensionAppId =
   | 'api'
   | 'board'
   | 'e2e'
-  | 'reports';
+  | 'reports'
+  | 'browser';
 
 /** The applications a tab can show. Copilot is the AI chat at full width; on
  * every other tab the same chat is the side panel next to whatever is open. */
@@ -225,6 +226,13 @@ export const applications: readonly AppDefinition[] = [
     builtinExtension: true,
   },
   {
+    id: 'browser',
+    label: 'Browser',
+    description: 'Browse the web: every tab is a page, with bookmarks and history.',
+    category: 'extension',
+    builtinExtension: true,
+  },
+  {
     id: 'extensions',
     label: 'Extension Store',
     description: 'Browse, install and manage built-in and community extensions.',
@@ -241,15 +249,16 @@ export function isAppId(value: unknown): value is AppId {
 }
 
 /** At most one tab per window — every single-screen application keeps state
- * (open files, canvas, settings section) that makes no sense twice in one window. */
+ * (open files, canvas, settings section) that makes no sense twice in one window.
+ * The Browser is not among them: each of its tabs is one page, as in a browser. */
 export const SINGLETON_APPS: readonly AppId[] = applications
-  .filter((app) => !app.sections?.length)
+  .filter((app) => !app.sections?.length && app.id !== 'browser')
   .map((app) => app.id);
 
 /** Applications that work in a repository of their own, picked per tab on "Open your
- * workspace" (Local, Server or User). Settings and the Extension Store need none. */
+ * workspace" (Local, Server or User). Settings, the Extension Store and the Browser need none. */
 export function isWorkspaceApp(app: AppId): boolean {
-  return app !== 'settings' && app !== 'extensions';
+  return app !== 'settings' && app !== 'extensions' && app !== 'browser';
 }
 
 export function isSingleton(app: AppId): boolean {

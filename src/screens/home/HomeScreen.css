@@ -353,6 +353,10 @@
   color: var(--red);
 }
 
+.home__app-icon--browser {
+  color: var(--cyan);
+}
+
 /* The application already has a tab. */
 .home__app-open {
   position: absolute;

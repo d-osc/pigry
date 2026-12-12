@@ -538,7 +538,7 @@ pub async fn devtools_network(limit: usize) -> Result<String> {
 /// Only files with the given extension (`png`, `json`, `webm`) under the
 /// repository's `.pigry/` folder are allowed, so a model-chosen path can never
 /// write elsewhere in the workspace.
-fn evidence_path(repo_path: &Path, save_as: &str, ext: &str) -> Result<std::path::PathBuf> {
+pub(crate) fn evidence_path(repo_path: &Path, save_as: &str, ext: &str) -> Result<std::path::PathBuf> {
     let rel = save_as.trim().replace('\\', "/");
     let safe = rel.starts_with(".pigry/")
         && rel.to_ascii_lowercase().ends_with(&format!(".{ext}"))
