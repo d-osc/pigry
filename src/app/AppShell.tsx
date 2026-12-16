@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Undo2 } from 'lucide-react';
 import { useAppUpdate } from '../hooks/useAppUpdate';
@@ -27,7 +27,7 @@ import { AiDock } from './tabs/AiDock';
 import { CanvasPublishProvider, CanvasTabProvider } from './tabs/chatCanvas';
 import { TabStrip } from './tabs/TabStrip';
 import { defaultSection, isWorkspaceApp, navForApp, type AppId, type ExtensionAppId } from './tabs/applications';
-import { isAppTab, tabTitle, WORKSPACE_PICKER, type AppTab, type Tab } from './tabs/tabSession';
+import { isAppTab, pageWorkspace, tabTitle, WORKSPACE_COMPUTER, WORKSPACE_PICKER, type AppTab, type Tab } from './tabs/tabSession';
 import { useAiDock } from './tabs/useAiDock';
 import { useTabDrag } from './tabs/useTabDrag';
 import { useTabSession } from './tabs/useTabSession';
@@ -364,21 +364,26 @@ function CopilotPage({
   );
 }
 
-/** "Switch repository" dialog over a tab that already holds a repository: the picker of
- * the provider around it, portalled past the app, which steps back until it closes. */
+/** The workspace picker as a dialog: "Switch repository" over a tab that already holds a
+ * repository, or the new-tab page's own for "Connect to a server…". It is the picker of the
+ * provider around it, portalled past the app, which steps back until it closes. */
 function RepoSwitchDialog({
   app,
+  title = 'Switch repository',
   tabId,
   workspaceType,
   onWorkspaceTypeChange,
   onWorkspaceReady,
   onClose,
 }: {
-  app: AppId;
+  /** The application hosting the picker; none over the new-tab page. */
+  app?: AppId;
+  title?: string;
   tabId: string;
   workspaceType: WorkspaceType;
   onWorkspaceTypeChange: (type: WorkspaceType) => void;
-  onWorkspaceReady: () => void;
+  /** With the folder chosen — `ssh://…` for one on a server. */
+  onWorkspaceReady: (workspace: string) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -413,7 +418,7 @@ function RepoSwitchDialog({
         <Suspense fallback={<div className="screen-loading" role="status">Loading…</div>}>
           <WorkspacePicker
             app={app}
-            title="Switch repository"
+            title={title}
             workspaceType={workspaceType}
             onWorkspaceTypeChange={onWorkspaceTypeChange}
             onWorkspaceReady={onWorkspaceReady}
@@ -588,6 +593,8 @@ function AppShellInner() {
   const [seedPayloads, setSeedPayloads] = useState<Record<string, AppStatePayload>>({});
   const readyReported = useRef(false);
   const [homeWorkspace, setHomeWorkspace] = useState<WorkspaceType>('local');
+  // The new-tab page whose "Connect to a server…" dialog is open.
+  const [serverPickFor, setServerPickFor] = useState<string | null>(null);
   // The tab whose repository picker is open, so it stays with that tab when another one
   // comes to the front — or ANY_TAB, when the SSH command asked from elsewhere.
   const [pickingWorkspaceFor, setPickingWorkspaceFor] = useState<typeof ANY_TAB | string | null>(null);
@@ -667,7 +674,13 @@ function AppShellInner() {
     keepTabPage,
     hasClosedPage,
     reopenClosedPage,
-  } = useTabSession(activePath, { mayCloseEditors, onDetachError, launch: repository.launch });
+  } = useTabSession(activePath, {
+    mayCloseEditors,
+    onDetachError,
+    launch: repository.launch,
+    // A repository the page's dialog opens is the page's choice: the window does not start on it.
+    pagePickFor: serverPickFor,
+  });
   // What a reload of the application's own page left behind — the webviews of the Browser tabs
   // there were before, which nobody closes or moves — is swept once here, before any Browser tab
   // is mounted: its screen loads apart, and makes its webview after.
@@ -723,8 +736,11 @@ function AppShellInner() {
   const launching = useRef(false);
 
   /** Opens an application from the new-tab page `from`, in the repository chosen there: the user's
-   * own workspace, created when it is missing, until another one is picked. `WORKSPACE_PICKER` starts
-   * the application on "Open your workspace" instead, to choose the repository inside it.
+   * own workspace, created when it is missing, until another one is picked — `WORKSPACE_COMPUTER`
+   * chooses the computer account's, created the same way. `WORKSPACE_PICKER` starts the
+   * application on "Open your workspace" instead, at its Local side, to choose the repository
+   * inside it. A folder on a server — connected from the page's dialog — is not opened again: the
+   * application starts from the workspace still open in the window.
    * The repository is opened like one picked there — the backend keeps it as the active one — and a
    * repository that cannot be opened leaves the choice to the application's picker. */
   const launchFromPage = useCallback(
@@ -733,13 +749,25 @@ function AppShellInner() {
       if (isWorkspaceApp(app) && choice !== WORKSPACE_PICKER) {
         // The browser preview has no backend to create or open a workspace: its applications show the demo workspace.
         if (!isTauri()) repoPath = repository.state?.activePath ?? undefined;
-        else {
+        else if (choice?.startsWith('ssh://')) {
+          // A folder on a server is open only while it is still the window's workspace, from the
+          // dialog that connected to it: the application starts from that state. Once another
+          // repository has taken its place, it opens on "Open your workspace" at its Server side.
+          if (repository.state?.activePath === choice) repoPath = choice;
+          else {
+            notify('That server workspace is no longer connected. Connect to it again.', 'error');
+            setHomeWorkspace('server');
+          }
+        } else {
           // One at a time: a second click while the repository opens opens nothing.
           if (launching.current) return;
           launching.current = true;
           setLaunchingFrom(from);
           try {
-            const folder = choice === undefined ? await ensureUserWorkspace() : choice;
+            let folder: string;
+            if (choice === WORKSPACE_COMPUTER) folder = await ensureUserWorkspace('computer');
+            else if (choice === undefined) folder = await ensureUserWorkspace();
+            else folder = choice;
             await openRepository(folder);
             repoPath = folder;
           } catch (failure) {
@@ -752,10 +780,21 @@ function AppShellInner() {
           }
         }
       }
+      // "Open your workspace" starts the application on the Local side of its picker.
+      if (choice === WORKSPACE_PICKER) setHomeWorkspace('local');
       launchApp(app, undefined, from, repoPath);
     },
     [launchApp, notify, repository.state?.activePath],
   );
+
+  /** "Connect to a server…" of a new-tab page: the workspace picker comes up as a dialog over the
+   * page, at its Server side. The folder chosen there — on the server, or elsewhere in the picker —
+   * becomes the page's choice, and the page stays to choose the application that opens in it. */
+  const connectServerFrom = useCallback((from: string) => {
+    setHomeWorkspace('server');
+    setServerPickFor(from);
+  }, []);
+  const closeServerPick = useCallback(() => setServerPickFor(null), []);
 
   // `pigry --<application>` without a folder: the application opens from the new-tab page like one
   // clicked there — in the user's own workspace, or, when the folder given could not be opened, on
@@ -1110,20 +1149,40 @@ function AppShellInner() {
     const isActive = tab.id === session.activeId;
     if (tab.kind === 'newtab') {
       if (!isActive) return null;
+      const workspace = pageWorkspace(tab);
       return (
-        <section key={tab.id} className="tab-pane" aria-label="New tab">
-          <HomeScreen
-            onBackToWorkspace={appTabs.length > 0 ? backToWorkspace : undefined}
-            onOpenApp={(app) => void launchFromPage(app, tab.id, tab.workspace)}
-            openApps={appTabs.map((item) => item.app)}
-            onStartChat={(request) => startChat(request, tab.id, tab.workspace)}
-            workspace={tab.workspace}
-            recent={repository.state?.recent}
-            busy={launchingFrom === tab.id}
-            onWorkspaceChange={(workspace) => choosePageWorkspace(tab.id, workspace)}
-            onChooseFolder={() => void choosePageFolder(tab.id)}
-          />
-        </section>
+        <Fragment key={tab.id}>
+          <section className="tab-pane" aria-label="New tab">
+            <HomeScreen
+              onBackToWorkspace={appTabs.length > 0 ? backToWorkspace : undefined}
+              onOpenApp={(app) => void launchFromPage(app, tab.id, workspace)}
+              openApps={appTabs.map((item) => item.app)}
+              onStartChat={(request) => startChat(request, tab.id, workspace)}
+              workspace={workspace}
+              recent={repository.state?.recent}
+              busy={launchingFrom === tab.id}
+              onWorkspaceChange={(workspace) => choosePageWorkspace(tab.id, workspace)}
+              onChooseFolder={() => void choosePageFolder(tab.id)}
+              onConnectServer={() => connectServerFrom(tab.id)}
+            />
+          </section>
+          {/* The page keeps its place under the dialog: closing it without a workspace changes nothing. */}
+          {serverPickFor === tab.id && (
+            <RepoSwitchDialog
+              key={tab.id}
+              title={homeWorkspace === 'server' ? 'Connect to a server' : 'Open your workspace'}
+              tabId={tab.id}
+              workspaceType={homeWorkspace}
+              onWorkspaceTypeChange={setHomeWorkspace}
+              onWorkspaceReady={(chosen) => {
+                // The page keeps the repository for the application picked on it.
+                choosePageWorkspace(tab.id, chosen);
+                setServerPickFor(null);
+              }}
+              onClose={closeServerPick}
+            />
+          )}
+        </Fragment>
       );
     }
     if (!session.mounted.includes(tab.id)) return null;

@@ -470,3 +470,11 @@
   line-height: 1.5;
   color: var(--text-muted);
 }
+
+/* "My computer" under Local: the computer account's workspace, beside the user's own under User.
+   A section of that side, as the recent repositories below it are. */
+.workspace-computer {
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}

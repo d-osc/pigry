@@ -26,6 +26,8 @@ interface HomeScreenProps {
   onWorkspaceChange: (workspace: string | undefined) => void;
   /** "Choose folder…" of the repository select. */
   onChooseFolder: () => void;
+  /** "Connect to a server…" of the repository select. */
+  onConnectServer: () => void;
 }
 
 /**
@@ -44,6 +46,7 @@ export function HomeScreen({
   busy = false,
   onWorkspaceChange,
   onChooseFolder,
+  onConnectServer,
 }: HomeScreenProps) {
   const disabledMenus = useDisabledMenus();
 
@@ -94,6 +97,7 @@ export function HomeScreen({
               busy={busy}
               onChange={onWorkspaceChange}
               onChooseFolder={onChooseFolder}
+              onConnectServer={onConnectServer}
             />
             {onBackToWorkspace && (
               <button

@@ -38,13 +38,28 @@ export function browserTab(id: string, url = '', title = ''): AppTab {
  * "Open your workspace": open or clone a repository, connect a server, or the user's own workspace. */
 export const WORKSPACE_PICKER = 'picker';
 
+/** The new-tab page's choice of the computer account's own workspace, `~/.pigry/users/<OS
+ * account>/workspace`, beside the signed-in user's — which the page keeps no choice for. */
+export const WORKSPACE_COMPUTER = 'computer';
+
+/** "Connect to a server…" of a new-tab page's repository select. It acts at once — the workspace
+ * picker comes up as a dialog over the page, at its Server side — so no page keeps it as its
+ * choice; one that still does, from when it was kept, opens on the user's own workspace. */
+export const WORKSPACE_SERVER = 'server';
+
 /** The launcher page a new tab starts on. */
 export interface NewTabPage {
   id: string;
   kind: 'newtab';
   /** Repository its applications open in: a folder, `WORKSPACE_PICKER` to choose inside the
-   * application — or none, the default, for the user's own workspace. */
+   * application, `WORKSPACE_COMPUTER` for the computer account's own workspace — or none, the
+   * default, for the user's own workspace. */
   workspace?: string;
+}
+
+/** The repository the applications of new-tab page `tab` open in. */
+export function pageWorkspace(tab: NewTabPage): string | undefined {
+  return tab.workspace === WORKSPACE_SERVER ? undefined : tab.workspace;
 }
 
 export type Tab = AppTab | NewTabPage;
@@ -438,8 +453,8 @@ export interface TabPayload {
 }
 
 /** The new-tab page as the window it is moved to receives it: the repository
- * its applications open in — a folder, `WORKSPACE_PICKER`, or none for the
- * user's own workspace. */
+ * its applications open in — a folder, `WORKSPACE_PICKER`, `WORKSPACE_COMPUTER`, or none for
+ * the user's own workspace. */
 interface PagePayload {
   newtab: true;
   workspace?: string;

@@ -116,6 +116,9 @@ interface TabSessionOptions {
   /** A window opened from the command line (`pigry [<folder>] [--<application>]`): what it
    * asks for, once the backend has read the command line. */
   launch?: LaunchIntent | null;
+  /** The new-tab page whose workspace dialog is open, if any: a repository opened meanwhile is
+   * that page's choice. */
+  pagePickFor?: string | null;
 }
 
 export function useTabSession(activePath: string | null, options: TabSessionOptions) {
@@ -157,9 +160,15 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
   // Once bootstrapped, each tab owns its own `repoPath` independently.
   const [seenPath, setSeenPath] = useState(activePath);
   const [bootstrapped, setBootstrapped] = useState(activePath !== null);
+  // A repository opened while a new-tab page's workspace dialog is open is that page's choice, not
+  // the window's first one — for as long as it is the window's.
+  const [pageHolds, setPageHolds] = useState<string | null>(null);
   if (activePath !== seenPath) {
     setSeenPath(activePath);
-    if (activePath !== null) {
+    const heldByPage =
+      activePath !== null && (options.pagePickFor != null || pageHolds === activePath);
+    setPageHolds(heldByPage ? activePath : null);
+    if (activePath !== null && !heldByPage) {
       if (!isMainWindow) {
         // Detached window whose payload lacked a repoPath inherits the open repo once.
         setSession((current) => fillMissingRepo(current, activePath));

@@ -45,15 +45,22 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
         },
       };
     };
+    // The Pigry user's folders are named by the gh login (test:gh-login in localStorage); the
+    // computer account of the test machine is `tester`, with a workspace of its own.
     const userProfile = () => {
       const login = localStorage.getItem('test:gh-login');
       const username = login ? login.toLowerCase() : 'tester';
       const storagePath = `/home/tester/.pigry/users/${username}`;
-      return { login, username, storagePath, workspacePath: `${storagePath}/workspace` };
+      const computerStoragePath = '/home/tester/.pigry/users/tester';
+      return {
+        login, username, storagePath, workspacePath: `${storagePath}/workspace`,
+        computerUsername: 'tester', computerStoragePath, computerWorkspacePath: `${computerStoragePath}/workspace`,
+      };
     };
-    // The user's workspace is a repository of its own, like one on disk from its first use on.
-    const userWorkspace = userProfile().workspacePath;
-    if (!repoMap.has(userWorkspace)) repoMap.set(userWorkspace, { path: userWorkspace, name: 'workspace', entries: ['README.md'] });
+    // Each of the two is a repository of its own, like one on disk from its first use on.
+    for (const path of [userProfile().workspacePath, userProfile().computerWorkspacePath]) {
+      if (!repoMap.has(path)) repoMap.set(path, { path, name: 'workspace', entries: ['README.md'] });
+    }
     let sshConnection = null;
     let sshPath = null;
     let workspace = null;
@@ -404,7 +411,9 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
           // The Pigry user: the gh login (test:gh-login in localStorage) names ~/.pigry/users/<username>.
           case 'user_profile': return userProfile();
           case 'ensure_user_workspace': {
-            const path = userProfile().workspacePath;
+            // `owner` is 'computer' for the computer account's workspace, else the user's own.
+            const user = userProfile();
+            const path = args.owner === 'computer' ? user.computerWorkspacePath : user.workspacePath;
             if (!repoMap.has(path)) repoMap.set(path, { path, name: 'workspace', entries: ['README.md'] });
             return path;
           }

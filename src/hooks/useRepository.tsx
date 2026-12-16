@@ -63,9 +63,10 @@ export interface RepositoryContextValue {
   /** Mirrors an active tab's payload into the outer shell context (for Copilot / palette). */
   syncState: (payload: AppStatePayload) => void;
   openRepository: (path: string) => Promise<boolean | void>;
-  openSshWorkspace: (id: number, isCurrent: () => boolean) => Promise<boolean>;
+  /** These three give the folder they opened (`ssh://…` for a server's), or false when none did. */
+  openSshWorkspace: (id: number, isCurrent: () => boolean) => Promise<string | false>;
   closeRepository: () => Promise<boolean>;
-  pickRepository: () => Promise<boolean | void>;
+  pickRepository: () => Promise<string | false>;
   refresh: () => Promise<boolean | void>;
   stage: (paths: string[]) => Promise<boolean | void>;
   unstage: (paths: string[]) => Promise<boolean | void>;
@@ -81,7 +82,7 @@ export interface RepositoryContextValue {
     selectedOld: number[],
     selectedNew: number[],
   ) => Promise<boolean | void>;
-  cloneRepo: (url: string, target: string) => Promise<boolean | void>;
+  cloneRepo: (url: string, target: string) => Promise<string | false>;
   rebaseOnto: (base: string) => Promise<boolean | void>;
   interactiveRebase: (base: string, steps: RebaseStep[]) => Promise<boolean | void>;
   resetCommit: (branch: string, headOid: string, target: string, mode: client.ResetMode) => Promise<boolean>;
@@ -425,6 +426,20 @@ export function RepositoryProvider({
     [isScoped, notifyAndLog, stateGate],
   );
 
+  /** `run` an opening, giving the folder it ended at — what a repository picker reports as the
+   * workspace chosen — or false when nothing opened. */
+  const runToPath = useCallback(
+    async (action: () => Promise<AppStatePayload | null>, successMsg?: string) => {
+      let path = '';
+      const ok = await run(action, (payload) => {
+        path = payload?.activePath ?? '';
+        return payload;
+      }, successMsg, true);
+      return ok && path ? path : false;
+    },
+    [run],
+  );
+
   const runNet = useCallback(
     async (action: () => Promise<client.NetResultLike>) => {
       if (operationInFlight.current) return false;
@@ -484,7 +499,7 @@ export function RepositoryProvider({
       syncState,
       openRepository: (path) => run(() => client.openRepository(path), (p) => p, 'Repository opened', true),
       openSshWorkspace: (id, isCurrent) =>
-        run(
+        runToPath(
           async () => {
             try {
               return await client.openSshWorkspace(id);
@@ -493,24 +508,12 @@ export function RepositoryProvider({
               return null;
             }
           },
-          (payload) => payload,
           'Server workspace opened',
-          true,
         ),
       closeRepository: () => run(() => client.closeRepository(), (payload) => payload, undefined, true),
       pickRepository: async () => {
         if (!client.isTauri()) return false;
-        let picked = false;
-        const ok = await run(
-          () => client.pickRepository(),
-          (p) => {
-            picked = p !== null;
-            return p;
-          },
-          'Repository opened',
-          true,
-        );
-        return ok && picked;
+        return runToPath(() => client.pickRepository(), 'Repository opened');
       },
       refresh: () => run(() => client.refresh(), (p) => p),
       stage: (paths) =>
@@ -535,7 +538,7 @@ export function RepositoryProvider({
           (p) => p,
           side === 'staged' ? 'Selected lines unstaged' : 'Selected lines staged',
         ),
-      cloneRepo: (url, target) => run(() => client.cloneRepo(url, target), (p) => p, 'Repository cloned', true),
+      cloneRepo: (url, target) => runToPath(() => client.cloneRepo(url, target), 'Repository cloned'),
       rebaseOnto: (base) => run(() => client.rebaseOnto(base), (p) => p, `Rebased onto ${base}`),
       interactiveRebase: (base, steps) =>
         run(
@@ -592,7 +595,7 @@ export function RepositoryProvider({
       dropUnpushed: (headOid, oid) => runUnpushed(() => client.dropUnpushedCommit(headOid, oid)),
       redoUnpushed: (headOid, restore) => runUnpushed(() => client.redoUnpushedChange(headOid, restore)),
     }),
-    [mode, state, busy, error, netSummary, toasts, launch, run, runNet, runUnpushed, notifyAndLog, notifications, clearNotifications, syncState],
+    [mode, state, busy, error, netSummary, toasts, launch, run, runToPath, runNet, runUnpushed, notifyAndLog, notifications, clearNotifications, syncState],
   );
 
   return <RepositoryContext.Provider value={value}>{children}</RepositoryContext.Provider>;

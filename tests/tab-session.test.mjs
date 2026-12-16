@@ -17,6 +17,7 @@ import {
   moveTab,
   openBeside,
   openTab,
+  pageWorkspace,
   replaceTab,
   reopenTab,
   restoreSession,
@@ -31,6 +32,7 @@ import {
   TAB_GAP,
   tabTitle,
   WORKSPACE_PICKER,
+  WORKSPACE_SERVER,
 } from '../src/app/tabs/tabSession.ts';
 import { SINGLETON_APPS } from '../src/app/tabs/applications.ts';
 
@@ -301,6 +303,16 @@ test('a new-tab page keeps the repository its applications open in', () => {
   assert.equal(chosen.activeId, session.activeId);
   assert.deepEqual(chosen.mounted, session.mounted);
   assert.deepEqual(restoreSession(serializeSession(chosen), counter()).tabs.map(tab => tab.app), ['editor']);
+});
+
+test('"Connect to a server…" is no choice a page keeps', () => {
+  // What the applications of a page open in: the folder, the picker, the computer account's workspace.
+  assert.equal(pageWorkspace(page()), undefined);
+  assert.equal(pageWorkspace({ ...page(), workspace: '/repos/alpha' }), '/repos/alpha');
+  assert.equal(pageWorkspace({ ...page(), workspace: WORKSPACE_PICKER }), WORKSPACE_PICKER);
+  assert.equal(pageWorkspace({ ...page(), workspace: 'computer' }), 'computer');
+  // It connects at once; a page that still holds it, from before it did, opens on the default.
+  assert.equal(pageWorkspace({ ...page(), workspace: WORKSPACE_SERVER }), undefined);
 });
 
 test('a tab dropped on a strip lands where the pointer is, counted among the tabs that stay', () => {

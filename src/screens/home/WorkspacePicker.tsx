@@ -6,6 +6,7 @@ import {
   FolderOpen,
   GitBranch,
   History,
+  Monitor,
   Server,
   UserRound,
   X,
@@ -14,7 +15,14 @@ import { AppIcon } from '../../app/tabs/AppIcon';
 import { appById, type AppId } from '../../app/tabs/applications';
 import { useRepository } from '../../hooks/useRepository';
 import { SshWorkspace } from './SshWorkspace';
-import { ensureUserWorkspace, isUserWorkspace, useUserProfile } from '../../lib/userProfile';
+import {
+  computerWorkspaceLabel,
+  ensureUserWorkspace,
+  isComputerWorkspace,
+  isUserWorkspace,
+  useUserProfile,
+  userWorkspaceLabel,
+} from '../../lib/userProfile';
 import { readCachedProfile } from '../../lib/ghProfile';
 import './WorkspacePicker.css';
 
@@ -23,14 +31,15 @@ import './WorkspacePicker.css';
 export type WorkspaceType = 'local' | 'server' | 'user';
 
 interface WorkspacePickerProps {
-  /** Application hosting this workspace picker. */
-  app: AppId;
+  /** Application hosting this workspace picker; none when it is the new-tab page's own. */
+  app?: AppId;
   /** Heading of the card. */
   title?: string;
   workspaceType?: WorkspaceType;
   onWorkspaceTypeChange?: (type: WorkspaceType) => void;
-  /** Called once the user picks or confirms a workspace in this tab. */
-  onWorkspaceReady?: () => void;
+  /** Called once the user picks or confirms a workspace in this tab, with its folder — `ssh://…`
+   * for one on a server. */
+  onWorkspaceReady?: (workspace: string) => void;
   /** Turns the card into a dialog over a tab that already holds a repository. */
   onClose?: () => void;
 }
@@ -43,7 +52,8 @@ function joinPath(folder: string, name: string): string {
 
 /**
  * Repository picker shown inside Editor and Github until a workspace is chosen
- * for that tab — or, as a dialog, when switching repositories / connecting over SSH.
+ * for that tab — or, as a dialog, when switching repositories, or over the
+ * new-tab page for its "Connect to a server…".
  */
 export function WorkspacePicker({
   app,
@@ -64,30 +74,41 @@ export function WorkspacePicker({
   const cachedGh = readCachedProfile();
   const ghUser = profile?.login && cachedGh?.login === profile.login ? cachedGh : null;
   const [openingUser, setOpeningUser] = useState(false);
+  const [openingComputer, setOpeningComputer] = useState(false);
 
   const recent = state?.recent ?? [];
   const activePath = state?.activePath ?? null;
-  const appDef = appById(app);
+  const appDef = app ? appById(app) : undefined;
 
   const repoName = (path: string) => {
-    if (isUserWorkspace(path, profile)) return `My workspace (${profile?.username})`;
+    if (isUserWorkspace(path, profile)) return userWorkspaceLabel(profile);
+    if (isComputerWorkspace(path, profile)) return computerWorkspaceLabel(profile);
     const parts = path.split(/[\\/]/).filter(Boolean);
     return parts[parts.length - 1] ?? path;
   };
 
   const userOpen = isUserWorkspace(activePath, profile);
+  const computerOpen = isComputerWorkspace(activePath, profile);
+  // The computer account's workspace is offered under Local — unless it is the one User offers:
+  // no account is signed in, or the one that is is named like the computer's.
+  const userIsComputer = profile?.login === null || isComputerWorkspace(profile?.workspacePath, profile);
+
+  // The workspace already open is the one to go on with.
+  const keep = (path: string | null) => {
+    if (path) onWorkspaceReady?.(path);
+    onClose?.();
+  };
 
   // The user's own workspace opens like any repository; it is created on first use.
   const handleOpenUser = async () => {
     if (userOpen) {
-      onWorkspaceReady?.();
-      onClose?.();
+      keep(activePath);
       return;
     }
     setOpeningUser(true);
     try {
       const path = await ensureUserWorkspace();
-      if (await openRepository(path)) onWorkspaceReady?.();
+      if (await openRepository(path)) onWorkspaceReady?.(path);
     } catch (failure) {
       notify(failure instanceof Error ? failure.message : String(failure), 'error');
     } finally {
@@ -95,25 +116,41 @@ export function WorkspacePicker({
     }
   };
 
+  // The computer account's workspace opens the same way, and is created on first use too.
+  const handleOpenComputer = async () => {
+    if (computerOpen) {
+      keep(activePath);
+      return;
+    }
+    setOpeningComputer(true);
+    try {
+      const path = await ensureUserWorkspace('computer');
+      if (await openRepository(path)) onWorkspaceReady?.(path);
+    } catch (failure) {
+      notify(failure instanceof Error ? failure.message : String(failure), 'error');
+    } finally {
+      setOpeningComputer(false);
+    }
+  };
+
   const handlePick = async () => {
-    const ok = await pickRepository();
-    if (ok) onWorkspaceReady?.();
+    const picked = await pickRepository();
+    if (picked) onWorkspaceReady?.(picked);
   };
 
   const handleClone = async () => {
     if (!cloneUrl || !cloneTarget) return;
-    const ok = await cloneRepo(cloneUrl, cloneTarget);
-    if (ok) onWorkspaceReady?.();
+    const cloned = await cloneRepo(cloneUrl, cloneTarget);
+    if (cloned) onWorkspaceReady?.(cloned);
   };
 
   const handleOpenRecent = async (path: string, isOpen: boolean) => {
     if (isOpen) {
-      onWorkspaceReady?.();
-      onClose?.();
+      keep(path);
       return;
     }
     const ok = await openRepository(path);
-    if (ok) onWorkspaceReady?.();
+    if (ok) onWorkspaceReady?.(path);
   };
 
   return (
@@ -127,10 +164,12 @@ export function WorkspacePicker({
         <div className={`home__card${workspaceType === 'server' ? ' home__card--server' : ''}`}>
           <div className="home__card-top">
             <div className="home__card-heading">
-              <span className="home__eyebrow workspace-picker__app">
-                <AppIcon app={app} size={13} />
-                {appDef.label.toUpperCase()}
-              </span>
+              {app && appDef && (
+                <span className="home__eyebrow workspace-picker__app">
+                  <AppIcon app={app} size={13} />
+                  {appDef.label.toUpperCase()}
+                </span>
+              )}
               <h2 id={onClose ? titleId : undefined}>{title}</h2>
               <p>
                 {workspaceType === 'local'
@@ -222,7 +261,7 @@ export function WorkspacePicker({
                   type="button"
                   className="primary-button"
                   onClick={() => void handleOpenUser()}
-                  disabled={busy || openingUser || !profile}
+                  disabled={busy || openingUser || openingComputer || !profile}
                 >
                   <UserRound size={13} strokeWidth={1.5} />
                   {userOpen ? 'Keep my workspace' : 'Open my workspace'} <ArrowUpRight size={15} />
@@ -252,6 +291,38 @@ export function WorkspacePicker({
                   Clone repository
                 </button>
               </div>
+
+              {/* "My computer", under Local as the user's own workspace is under User — unless that is
+                  this one: no account of the user's is signed in, or it is named like the computer's. */}
+              {profile && !userIsComputer && (
+                <div className="workspace-user workspace-computer">
+                  <p className="home__recent-heading">
+                    <Monitor size={11} strokeWidth={1.5} />
+                    My computer
+                  </p>
+                  <dl className="workspace-user__paths">
+                    <dt>Account</dt>
+                    <dd>{profile.computerUsername}</dd>
+                    <dt>Workspace</dt>
+                    <dd title={profile.computerWorkspacePath}>{profile.computerWorkspacePath}</dd>
+                    <dt>Data</dt>
+                    <dd title={joinPath(profile.computerStoragePath, 'data')}>
+                      {joinPath(profile.computerStoragePath, 'data')}
+                    </dd>
+                  </dl>
+                  <div className="home__actions">
+                    <button
+                      type="button"
+                      className="outline-button"
+                      onClick={() => void handleOpenComputer()}
+                      disabled={busy || openingComputer || openingUser}
+                    >
+                      <Monitor size={13} strokeWidth={1.5} />
+                      {computerOpen ? 'Keep my computer' : 'Open my computer'} <ArrowUpRight size={15} />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {cloneOpen && (
                 <div className="home__clone">
