@@ -4,7 +4,6 @@ import {
   ChevronRight,
   FilePlus2,
   FoldVertical,
-  FolderOpen,
   FolderPlus,
   RefreshCw,
   ReplaceAll,
@@ -15,6 +14,7 @@ import {
 import { useRepository } from '../../hooks/useRepository';
 import { useIgnoredDirectoryEntries } from '../../hooks/useIgnoredDirectoryEntries';
 import { ResizeHandle } from '../../app/ResizeHandle';
+import { AppIcon } from '../../app/tabs/AppIcon';
 import {
   getFileTree,
   worktreeAbsolutePath,
@@ -97,6 +97,8 @@ interface ExplorerScreenProps {
   /** "Open in New Tab" on a folder: a new tab whose page starts with that folder — given here by
    * its place on disk — as the repository its applications open in. */
   onOpenFolderInNewTab?: (folder: string) => void;
+  /** Github for this editor tab's repository, from its mark at the end of the file tabs. */
+  onOpenGithub?: () => void;
 }
 
 function languageTag(path: string): string {
@@ -129,6 +131,7 @@ export function ExplorerScreen({
   onActiveFileChange,
   onReady,
   onOpenFolderInNewTab,
+  onOpenGithub,
 }: ExplorerScreenProps) {
   const terminalRef = useRef<TerminalPanelHandle>(null);
   const { repository, state, stage, unstage, discard, notify } = useRepository();
@@ -1670,13 +1673,16 @@ export function ExplorerScreen({
                         <span className="explorer-tabs__drop" />
                       )}
                       {index === groups.length - 1 && (
-                        <span
-                          className="explorer-tabs__repo"
-                          title={`Root folder · branch ${repository?.currentBranch ?? ''}`}
+                        <button
+                          type="button"
+                          className="explorer-tabs__github"
+                          aria-label={`Open Github for ${repoName}`}
+                          title={`Github · ${repoName}`}
+                          disabled={!onOpenGithub}
+                          onClick={onOpenGithub}
                         >
-                          <FolderOpen size={12} strokeWidth={1.25} />
-                          {repoName}
-                        </span>
+                          <AppIcon app="github" size={13} />
+                        </button>
                       )}
                       <span className="explorer-tabs__spacer" />
                       {groups.length < MAX_EDITOR_GROUPS && (

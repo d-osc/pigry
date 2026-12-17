@@ -265,6 +265,30 @@ test('Ctrl+click opens a Github screen in a tab of its own', async ({ page }) =>
   await expect(selectedTab(page)).toHaveAttribute('aria-label', 'Pull requests – Github');
 });
 
+test('the GitHub mark after the Editor file tabs opens Github for that repository in a tab of its own', async ({ page }) => {
+  await installBackend(page, {
+    extraRepos: [{ path: '/fixtures/second-repo', name: 'second-repo', entries: ['beta.rs'] }],
+  });
+  await openFixture(page);
+  // A second Editor, on a repository that no Github tab is open on.
+  await launchFromNewTab(page, 'editor', '/fixtures/second-repo');
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/second-repo');
+  const mark = visiblePane(page).getByRole('button', { name: 'Open Github for second-repo' });
+  await expect(mark).toBeVisible();
+  await mark.click();
+  // A Github tab beside it, on the same repository.
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, EDITOR, WORKING]);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/second-repo');
+
+  // With the Github tab of that repository open, the mark only brings it in front.
+  await stripTabs(page).nth(2).click();
+  await expect(visiblePane(page).locator('.status-bar')).toContainText('/fixtures/second-repo');
+  await mark.click();
+  expect(await tabNames(page)).toEqual([EDITOR, WORKING, EDITOR, WORKING]);
+  await expect(selectedTab(page)).toHaveAttribute('aria-label', WORKING);
+});
+
 test('the AI chat docks beside the tabs, resizes and expands', async ({ page }) => {
   await openFixture(page);
   await expect(page.locator('.monaco-editor').first()).toBeVisible();

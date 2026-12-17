@@ -366,17 +366,25 @@
   background: var(--bg-code-alt);
 }
 
-.explorer-tabs__repo {
-  margin-left: auto;
+/* Github of this repository, after the file tabs: its mark — a tab of its own on it. */
+.explorer-tabs__github {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  justify-content: center;
+  width: 28px;
+  flex-shrink: 0;
+  margin-left: 3px;
+  border-radius: var(--frame-radius) var(--frame-radius) 0 0;
   color: var(--text-muted);
+}
+
+.explorer-tabs__github:hover {
+  color: var(--text-primary);
+  background: var(--tab-hover);
+}
+
+.explorer-tabs__github:disabled {
+  visibility: hidden;
 }
 
 .explorer-screen__placeholder {

@@ -409,6 +409,29 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
     });
   }, []);
 
+  /** Github for a repository, asked from the Editor's header: the Github tab of that repository,
+   * whichever screen it is on — or a new one beside the tab in front. */
+  const openGithubOf = useCallback((repoPath: string) => {
+    setSession((current) => {
+      const existing = current.tabs.find(
+        (tab) => isAppTab(tab) && tab.app === 'github' && tab.repoPath === repoPath,
+      );
+      if (existing) return activateTab(current, existing.id);
+      const screen = defaultSection('github');
+      return openTab(
+        current,
+        {
+          id: nextTabId(),
+          kind: 'app',
+          app: 'github',
+          ...(screen ? { section: screen } : {}),
+          repoPath,
+        },
+        OPEN_OPTIONS,
+      );
+    });
+  }, []);
+
   const changeSection = useCallback((tabId: string, section: NavId) => {
     setSession((current) => activateTab(setSection(current, tabId, section), tabId));
   }, []);
@@ -586,6 +609,7 @@ export function useTabSession(activePath: string | null, options: TabSessionOpti
     markWorkspaceReady,
     navigate,
     openGithubScreenApart,
+    openGithubOf,
     changeSection,
     showEditor,
     closeTab,

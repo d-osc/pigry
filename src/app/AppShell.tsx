@@ -322,6 +322,8 @@ interface TabWorkspacePaneProps {
   onUnsavedChange: (count: number) => void;
   /** The file tree's "Open in New Tab" on a folder, given by its place on disk. */
   onOpenFolderInNewTab: (folder: string) => void;
+  /** Github for this tab's repository, from its mark in the Editor: a tab of its own on it. */
+  onOpenGithub: () => void;
   // Github props
   onSectionChange: (section: NavId) => void;
   onOpenGithubScreenApart: (section: NavId) => void;
@@ -457,6 +459,7 @@ function TabWorkspacePane({
   onOpenAiChat,
   onUnsavedChange,
   onOpenFolderInNewTab,
+  onOpenGithub,
   onSectionChange,
   onOpenGithubScreenApart,
   focusCommit,
@@ -521,6 +524,7 @@ function TabWorkspacePane({
                 onOpenAiChat={onOpenAiChat}
                 onUnsavedChange={onUnsavedChange}
                 onOpenFolderInNewTab={onOpenFolderInNewTab}
+                onOpenGithub={onOpenGithub}
               />
             </Suspense>
           </ErrorBoundary>
@@ -655,6 +659,7 @@ function AppShellInner() {
     markWorkspaceReady,
     navigate,
     openGithubScreenApart,
+    openGithubOf,
     changeSection,
     showEditor,
     closeTab,
@@ -1271,6 +1276,9 @@ function AppShellInner() {
                 )
               }
               onOpenFolderInNewTab={newTabIn}
+              onOpenGithub={() => {
+                if (tab.repoPath) openGithubOf(tab.repoPath);
+              }}
               onChatContextChange={setEditorContext}
               onOpenAiChat={dock.show}
               onUnsavedChange={(count) =>
