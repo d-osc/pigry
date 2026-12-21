@@ -3685,6 +3685,10 @@ pub struct SearchOptions {
     pub regex: bool,
 }
 
+/// How many matches one search of the Search view lists at the most — for the application's
+/// command and for the server's.
+pub const SEARCH_MAX_RESULTS: usize = 5000;
+
 /// How much of a line the Search view is given, from its first character: a match beyond it is
 /// not listed, as in VS Code.
 const SEARCH_PREVIEW_CHARS: usize = 1000;

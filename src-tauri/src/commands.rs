@@ -676,9 +676,6 @@ pub async fn search_code(
     git_state::search_worktree_code(&repo_path, &query, 200)
 }
 
-/// How many matches one search of the Search view lists at the most.
-const SEARCH_MAX_RESULTS: usize = 5000;
-
 /// The Search view's search of the worktree: every match on every line of every text file, by
 /// what the query says or as a regular expression, kept to the files asked for — `include` and
 /// `exclude` are `files to include` and `files to exclude`, patterns comma-separated, and
@@ -710,7 +707,7 @@ pub async fn search_worktree(
         use_exclusions.unwrap_or(true),
     );
     tauri::async_runtime::spawn_blocking(move || {
-        git_state::search_worktree(&repo_path, &query, &options, &scope, SEARCH_MAX_RESULTS)
+        git_state::search_worktree(&repo_path, &query, &options, &scope, git_state::SEARCH_MAX_RESULTS)
     })
     .await
     .map_err(|error| error.to_string())?

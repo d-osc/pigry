@@ -250,6 +250,23 @@ fn run(root: &PathBuf, method: &str, params: &Value) -> Result<Value> {
                     string!("query"),
                     200,
                 )?),
+                // The Search view's search: every match on every line, in the files of the scope —
+                // as the application's command asks it.
+                "search_worktree" => value(git_state::search_worktree(
+                    root,
+                    string!("query"),
+                    &git_state::SearchOptions {
+                        case_sensitive: arg::<Option<bool>>(params, "caseSensitive")?.unwrap_or(false),
+                        whole_word: arg::<Option<bool>>(params, "wholeWord")?.unwrap_or(false),
+                        regex: arg::<Option<bool>>(params, "regex")?.unwrap_or(false),
+                    },
+                    &git_state::SearchScope::new(
+                        optional!("include").unwrap_or(""),
+                        optional!("exclude").unwrap_or(""),
+                        arg::<Option<bool>>(params, "useExclusions")?.unwrap_or(true),
+                    ),
+                    git_state::SEARCH_MAX_RESULTS,
+                )?),
                 "get_file_history" => value(git_state::build_file_history(
                     root,
                     string!("path"),
