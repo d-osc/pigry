@@ -221,16 +221,24 @@ test('a new document starts from a blank page, takes a shape, and is kept as a d
   expect((await callsOf(page, 'delete_worktree_folder')).some((call) => call.path === '.pigry/pdf/user/release-checklist.sources')).toBe(true);
 });
 
-test('Edit in PDF Editor in a file viewer opens that PDF in the editor', async ({ page }) => {
+test('a PDF of the Files tree opens in the PDF Editor; previewed to the side, it offers the editor', async ({ page }) => {
   await installBackend(page, { entries: [...demoTree.entries, FILE] });
   // The page is loaded first: the files of the test live in it.
   await openFixture(page);
   await page.evaluate((data) => window.testBackend.file('docs/report.pdf', data), await reportPdf());
-  await visible(page).getByText('report.pdf', { exact: true }).first().click();
+  // A click opens the editor on the file.
+  const report = () => visible(page).getByRole('button', { name: 'report.pdf', exact: true });
+  await report().click();
+  await expect(editorOf(page)).toBeVisible();
+  await expect(pageCounter(page)).toHaveText('Page 1 of 3');
+
+  // Opened to the side, the file is only previewed — with the way to the editor.
+  await page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { name: /– Editor$/ }).click();
+  await report().focus();
+  await page.keyboard.press('Control+Enter');
   await expect(visible(page).locator('.file-viewer--pdf')).toBeVisible();
   await visible(page).getByRole('button', { name: 'Edit in PDF Editor' }).click();
   await expect(editorOf(page)).toBeVisible();
-  await expect(pageCounter(page)).toHaveText('Page 1 of 3');
 });
 
 /** The picture of the in-app guide: a report page with marks over it and the properties of one of them. The places are

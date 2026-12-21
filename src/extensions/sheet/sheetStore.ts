@@ -3,7 +3,7 @@
 import { getFileTree } from '../../lib/tauriClient';
 import { deleteDoc, readDocText, writeDocText } from '../../lib/docFile';
 import { SHEET_DIR, SHEET_EXT, parseWorkbookJson, serializeWorkbook, type NormalizeResult, type Workbook } from './sheet';
-import { pathOf, refFromPath, refKey, resolveRef, sortRefs, type OwnedRef, type Resolved } from '../../lib/ownedFiles';
+import { USER_OWNER, freeSlug, nameSlug, pathOf, refFromPath, refKey, resolveRef, sortRefs, type ImportedFile, type OwnedRef, type Resolved } from '../../lib/ownedFiles';
 
 export const SHEET_CHANGED = 'pigry:sheet-changed';
 export const SHEET_OPEN = 'pigry:open-sheet';
@@ -45,6 +45,16 @@ export async function saveSheet(ref: OwnedRef, wb: Workbook, source: SheetChange
 export async function removeSheet(ref: OwnedRef): Promise<void> {
   await deleteDoc(sheetPath(ref));
   notifySheetChanged({ key: refKey(ref), source: 'editor', deleted: true });
+}
+
+/** A workbook imported from an Excel file of the workspace — what File ▸ Import makes of one: under
+ * the user's folder, named `title`. Gives the key it opens by, and what the import left out. */
+export async function importSheetFile(title: string, bytes: Uint8Array): Promise<ImportedFile> {
+  const { importXlsx } = await import('./sheetXlsx');
+  const { workbook, warnings } = await importXlsx(bytes, title);
+  const ref = { owner: USER_OWNER, slug: freeSlug(await listSheetRefs(), USER_OWNER, nameSlug(title)) };
+  await saveSheet(ref, workbook, 'editor');
+  return { key: refKey(ref), warnings };
 }
 
 /* ---- unsaved editor state: tools flush it before they read a file ---- */

@@ -6,6 +6,9 @@ import { ExternalLink, FilePenLine } from 'lucide-react';
 import { openPathExternal } from '../../lib/tauriClient';
 import { renderMarkdown } from '../../lib/markdown';
 import { requestOpenPdf } from '../../extensions/pdf/pdfStore';
+import { openInApp } from '../../lib/openInApp';
+import { AppIcon } from '../../app/tabs/AppIcon';
+import { appById } from '../../app/tabs/applications';
 import './FileViewers.css';
 
 export type ViewerKind =
@@ -60,6 +63,28 @@ function OpenExternal({ path }: { path: string }) {
     >
       <ExternalLink size={11} strokeWidth={1.5} />
       {status || 'Open in default app'}
+    </button>
+  );
+}
+
+/** The file in the application made for it, as a click in the Files tree opens it — for a
+ * preview opened to the side. */
+function OpenInApp({ path, app }: { path: string; app: 'sheet' | 'docs' | 'slides' }) {
+  const [status, setStatus] = useState('');
+  const label = appById(app).label;
+  return (
+    <button
+      type="button"
+      className="file-viewer__open-ext"
+      onClick={() => {
+        openInApp(path).then(
+          () => setStatus(`Opening in ${label}…`),
+          (error) => setStatus(error instanceof Error ? error.message : String(error)),
+        );
+      }}
+    >
+      <AppIcon app={app} size={11} />
+      {status || `Open in ${label}`}
     </button>
   );
 }
@@ -145,6 +170,7 @@ function DocxViewer({ bin, path }: { bin: BinaryContent; path: string }) {
   }
   return (
     <div className="file-viewer file-viewer--doc">
+      <OpenInApp path={path} app="docs" />
       <div
         className="file-viewer__docx"
         // mammoth output is generated from the file itself
@@ -154,7 +180,7 @@ function DocxViewer({ bin, path }: { bin: BinaryContent; path: string }) {
   );
 }
 
-function XlsxViewer({ bin }: { bin: BinaryContent }) {
+function XlsxViewer({ bin, path }: { bin: BinaryContent; path: string }) {
   const [table, setTable] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
@@ -181,6 +207,7 @@ function XlsxViewer({ bin }: { bin: BinaryContent }) {
   if (error) return <div className="file-viewer__meta">Could not render this workbook: {error}</div>;
   return (
     <div className="file-viewer file-viewer--doc">
+      <OpenInApp path={path} app="sheet" />
       <span className="file-viewer__meta">
         {bin.size ? `${(bin.size / 1024).toFixed(1)} KB` : ''}
       </span>
@@ -193,8 +220,9 @@ function PptxNotice({ path }: { path: string }) {
   return (
     <div className="file-viewer file-viewer--fill">
       <div className="file-viewer__meta">
-        Presentations can't be previewed in-app — open it with PowerPoint.
+        Presentations are not previewed here — Slides opens one, or PowerPoint does.
       </div>
+      <OpenInApp path={path} app="slides" />
       <OpenExternal path={path} />
     </div>
   );
@@ -223,7 +251,7 @@ export function FileViewer({
     case 'docx':
       return <DocxViewer bin={bin} path={path} />;
     case 'xlsx':
-      return <XlsxViewer bin={bin} />;
+      return <XlsxViewer bin={bin} path={path} />;
     case 'pptx':
       return <PptxNotice path={path} />;
     default:

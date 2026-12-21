@@ -32,6 +32,13 @@ export function nameSlug(name: string, extensions: string[] = []): string {
 
 export const refKey = (ref: OwnedRef): string => (ref.owner ? `${ref.owner}/${ref.slug}` : ref.slug);
 
+/** The first slug free in `owner`'s folder from `base`: `base` itself, else `base-2`, `base-3`, … */
+export function freeSlug(refs: readonly OwnedRef[], owner: string, base: string): string {
+  let slug = base;
+  for (let n = 2; refs.some((ref) => ref.owner === owner && ref.slug === slug); n += 1) slug = `${base}-${n}`;
+  return slug;
+}
+
 /** "owner/name" or "name" → parts; owner is null when it was not given. */
 export function parseRefName(name: string, extensions: string[] = []): { owner: string | null; slug: string } {
   const text = name.trim().replace(/\\/g, '/');
@@ -54,6 +61,13 @@ export function refFromPath(dir: string, ext: string, path: string): OwnedRef | 
 }
 
 export type Resolved = { ref: OwnedRef } | { error: string };
+
+/** What an application makes of a file of the workspace it imported: the key its document opens
+ * by, and what the import left out. */
+export interface ImportedFile {
+  key: string;
+  warnings: string[];
+}
 
 /** Finds the file a name refers to. A bare name that exists under several owners
  * prefers the caller's own folder, then reports the ambiguity. */

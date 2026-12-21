@@ -2,8 +2,8 @@
  * Slides editor and the agent's slides tools: change events, "flush unsaved edits" and "open this presentation". */
 import { getFileTree } from '../../lib/tauriClient';
 import { deleteDoc, readDocText, writeDocText } from '../../lib/docFile';
-import { SLIDES_DIR, SLIDES_EXT, parseDeckJson, serializeDeck, type Deck, type NormalizeResult } from './slides';
-import { pathOf, refFromPath, refKey, resolveRef, sortRefs, type OwnedRef, type Resolved } from '../../lib/ownedFiles';
+import { SLIDES_DIR, SLIDES_EXT, addSlide, parseDeckJson, serializeDeck, type Deck, type NormalizeResult } from './slides';
+import { USER_OWNER, freeSlug, nameSlug, pathOf, refFromPath, refKey, resolveRef, sortRefs, type ImportedFile, type OwnedRef, type Resolved } from '../../lib/ownedFiles';
 
 export const SLIDES_CHANGED = 'pigry:slides-changed';
 export const SLIDES_OPEN = 'pigry:open-slides';
@@ -45,6 +45,19 @@ export async function saveDeck(ref: OwnedRef, deck: Deck, source: SlidesChange['
 export async function removeDeck(ref: OwnedRef): Promise<void> {
   await deleteDoc(slidesPath(ref));
   notifySlidesChanged({ key: refKey(ref), source: 'editor', deleted: true });
+}
+
+/** A presentation imported from a PowerPoint file of the workspace — what File ▸ Import makes of
+ * one: under the user's folder, named `title`. Gives the key it opens by, and what the import
+ * left out. */
+export async function importDeckFile(title: string, bytes: Uint8Array): Promise<ImportedFile> {
+  const [{ importPptx }, { hasLocalFont }] = await Promise.all([import('./slidesImport'), import('../docs/docsImport')]);
+  const { deck, warnings } = importPptx(bytes, title, { hasFont: hasLocalFont });
+  if (!deck.slides.length) addSlide(deck, 'title', undefined, { title });
+  const base = nameSlug(title, [SLIDES_EXT]);
+  const ref = { owner: USER_OWNER, slug: freeSlug(await listDeckRefs(), USER_OWNER, base) };
+  await saveDeck(ref, deck, 'editor');
+  return { key: refKey(ref), warnings };
 }
 
 /* ---- unsaved editor state: tools flush it before they read a file ---- */

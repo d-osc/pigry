@@ -30,6 +30,10 @@ import {
 } from '../../lib/tauriClient';
 import { absolutePath, allPaths, baseName, folderWorkspace, isFolderPath, joinPath, parentDir, uniquePastePath } from '../../lib/fileClipboard';
 import { isMac } from '../../lib/platform';
+import { appForFile } from '../../lib/fileApps';
+import { openInApp } from '../../lib/openInApp';
+import { useDisabledMenus } from '../../hooks/useExtensions';
+import { appById } from '../../app/tabs/applications';
 import { CanvasContextMenu, type CanvasMenuEntry } from '../../app/CanvasContextMenu';
 import type { CodeSearchHit, FileTree as FileTreeData } from '../../types/repository';
 import {
@@ -135,6 +139,7 @@ export function ExplorerScreen({
 }: ExplorerScreenProps) {
   const terminalRef = useRef<TerminalPanelHandle>(null);
   const { repository, state, stage, unstage, discard, notify } = useRepository();
+  const disabledMenus = useDisabledMenus();
   const [treeError, setTreeError] = useState<string | null>(null);
   const [treeAttempt, setTreeAttempt] = useState(0);
   const [tree, setTree] = useState<FileTreeData | null>(null);
@@ -400,10 +405,11 @@ export function ExplorerScreen({
     }
     return seen;
   }, [groups]);
-  // Implicit auto-opened first file — shown until the first real tab opens.
+  // Implicit auto-opened first file — shown until the first real tab opens. A file of the
+  // repository's own, not one the applications keep under .pigry, which sort before most.
   const implicitTab =
     !closedAll && unionTabs.length === 0 && tree?.entries.length
-      ? (tree.entries[0] ?? null)
+      ? (tree.entries.find((entry) => !entry.startsWith('.pigry/')) ?? null)
       : null;
 
   // Active file = the focused group's selection when still open, else its last tab.
@@ -425,7 +431,8 @@ export function ExplorerScreen({
     if (!activePath) onEditorStatus?.(null);
   }, [activePath, onEditorStatus]);
 
-  const handleSelectFile = useCallback(
+  /** The file in a tab of the group in front, as any file opens in the editor. */
+  const selectInEditor = useCallback(
     (path: string) => {
       setClosedAll(false);
       setActiveGroup(safeActiveGroup);
@@ -442,6 +449,30 @@ export function ExplorerScreen({
       );
     },
     [safeActiveGroup, implicitTab],
+  );
+
+  // A file an application is made for opens there — PDF, Excel, Word, PowerPoint — unless that
+  // application is switched off; one it cannot take opens in the editor as before.
+  const handleSelectFile = useCallback(
+    (path: string) => {
+      const app = appForFile(path);
+      if (!app || disabledMenus.has(app)) {
+        selectInEditor(path);
+        return;
+      }
+      void openInApp(path).then(
+        (warnings) => {
+          if (warnings.length) notify(`Imported with a few limits: ${warnings.join('; ')}.`);
+        },
+        (failure: unknown) => {
+          const reason = failure instanceof Error ? failure.message : String(failure);
+          const name = path.slice(path.lastIndexOf('/') + 1);
+          notify(`Could not open ${name} in ${appById(app).label}: ${reason}`, 'error');
+          selectInEditor(path);
+        },
+      );
+    },
+    [selectInEditor, disabledMenus, notify],
   );
 
   useEffect(() => {
