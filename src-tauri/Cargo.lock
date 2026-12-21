@@ -3282,6 +3282,7 @@ dependencies = [
  "pdf-extract",
  "portable-pty",
  "raw-window-handle",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",

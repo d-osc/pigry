@@ -1,0 +1,498 @@
+/* The side panel while it searches: VS Code's search view, in Pigry's colours. */
+.search-panel {
+  --search-match-bg: rgba(234, 92, 0, 0.33);
+  --search-removed-bg: rgba(255, 0, 0, 0.22);
+  --search-inserted-bg: rgba(120, 190, 80, 0.22);
+  --search-badge-bg: #616161;
+  --search-badge-fg: #f8f8f8;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-theme='light'] .search-panel {
+  --search-removed-bg: rgba(255, 0, 0, 0.14);
+  --search-inserted-bg: rgba(120, 190, 80, 0.18);
+  --search-badge-bg: #c4c4c4;
+  --search-badge-fg: #333;
+}
+
+/* ---- The search and replace box ---- */
+.search-box {
+  flex-shrink: 0;
+  margin: 8px 12px 6px 2px;
+}
+
+.search-box__main {
+  position: relative;
+}
+
+/* VS Code's toggle: a strip down the left of both rows; its chevron sits between them. */
+.search-box__toggle-replace {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 16px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.search-box__toggle-replace:hover {
+  color: var(--text-primary);
+  background: var(--accent-tint-1);
+}
+
+.search-box__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 18px;
+}
+
+/* The box of an input. In the Replace row it takes what the button leaves (`flex`, below); as the
+ * search box, in a column, its height is its own — `flex` there would make it 0. */
+.search-box__field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 26px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--transition-fast);
+}
+
+.search-box__replace .search-box__field {
+  flex: 1;
+}
+
+.search-box__field:hover {
+  border-color: var(--border-strong);
+}
+
+.search-box__field:focus-within {
+  border-color: var(--accent);
+}
+
+.search-box__field--error {
+  border-color: var(--danger);
+}
+
+.search-box__field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px;
+  background: none;
+  border: none;
+  outline: none;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+}
+
+.search-box__field input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-box__controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding-right: 2px;
+}
+
+/* `Aa`, `ab`, `.*`, `AB`: lit — a frame and the accent — while on, as VS Code's. */
+.search-box__toggle {
+  height: 20px;
+  min-width: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.search-box__toggle:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--accent-tint-1);
+}
+
+.search-box__toggle--on,
+.search-box__toggle--on:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.search-box__replace {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.search-box__replace-all {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 25px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.search-box__replace-all:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--accent-tint-1);
+}
+
+.search-box__replace-all:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* An invalid regular expression: said under the box that holds it. */
+.search-box__message {
+  margin: -2px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+/* ---- `…`: the `files to include` and `files to exclude` rows ---- */
+.search-box__details {
+  position: relative;
+  min-height: 18px;
+  margin-top: 4px;
+}
+
+.search-box__more {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  width: 25px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.search-box__more:hover {
+  color: var(--text-primary);
+  background: var(--accent-tint-1);
+}
+
+.search-box__file-types {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.search-box__file-types label {
+  display: block;
+}
+
+.search-box__file-types h4 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* The placeholder of the file filters shows only while the box has the focus, as VS Code's. */
+.search-box__file-types input::placeholder {
+  color: transparent;
+}
+
+.search-box__file-types input:focus::placeholder {
+  color: var(--text-muted);
+}
+
+/* ---- What was found ---- */
+.search-results {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 22px;
+  outline: none;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+}
+
+.search-results__progress {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 2px;
+  margin-bottom: -2px;
+  background: linear-gradient(to right, transparent, var(--accent), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: search-results-progress 1s linear infinite;
+}
+
+@keyframes search-results-progress {
+  from { background-position: -50% 0; }
+  to { background-position: 150% 0; }
+}
+
+.search-results__message {
+  margin: 0;
+  padding: 3px 22px 8px 14px;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.search-results__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.search-results__link:hover {
+  text-decoration: underline;
+}
+
+.search-results__warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 22px 8px 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.search-results__warning svg {
+  flex-shrink: 0;
+  color: var(--orange, #e0a72f);
+}
+
+/* ---- Rows: folders, files, matches — 22 px each, 8 px further in by level ---- */
+.search-row {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding-right: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: default;
+  user-select: none;
+}
+
+.search-row:hover {
+  background: var(--bg-card);
+}
+
+.search-row--focused,
+.search-row--focused:hover {
+  background: var(--accent-tint-1);
+}
+
+.search-row__twisty {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.search-row__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-row__label b {
+  font-weight: 700;
+}
+
+/* The file's icon, a little apart from its name. */
+.search-row .tree-icon {
+  margin: 0 3px 0 1px;
+}
+
+/* The folder names compressed into one row, with the separator dimmed between them. */
+.search-row__separator {
+  margin: 0 2px;
+  opacity: 0.5;
+}
+
+/* The list mode: the file's folder, dimmed, after its name — and the first to go when the row
+ * is too narrow: the name keeps what it needs. */
+.search-row__description {
+  min-width: 0;
+  flex-shrink: 100;
+  margin-left: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.9em;
+  color: var(--text-muted);
+}
+
+.search-row__badge {
+  flex-shrink: 0;
+  min-width: 18px;
+  height: 18px;
+  margin-left: auto;
+  margin-right: 12px;
+  padding: 0 3px;
+  border-radius: 9px;
+  background: var(--search-badge-bg);
+  color: var(--search-badge-fg);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* A changed file's git status, after how many matches it holds — as VS Code decorates the file. */
+.search-row__status {
+  flex-shrink: 0;
+  margin-right: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+}
+
+/* When the pointer is on the row the count makes room for the actions: the status goes to the end. */
+.search-row:hover .search-row__status,
+.search-row--focused .search-row__status {
+  margin-left: auto;
+}
+
+.search-row__status--M { color: var(--warning, #edb675); }
+.search-row__status--U { color: var(--success, #6dd6ad); }
+.search-row__status--A { color: var(--success, #6dd6ad); }
+.search-row__status--D { color: var(--danger, var(--red)); }
+.search-row__status--R { color: var(--purple, #b59aff); }
+.search-row__status--C { color: var(--danger, var(--red)); }
+
+/* What a row offers — Replace, Replace All, Dismiss — shows when the pointer is on it or it has
+   the focus, where its count was. */
+.search-row__actions {
+  display: none;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  margin-right: 2px;
+}
+
+.search-row:hover .search-row__actions,
+.search-row--focused .search-row__actions {
+  display: flex;
+}
+
+.search-row:hover .search-row__badge,
+.search-row--focused .search-row__badge {
+  display: none;
+}
+
+.search-row__action {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.search-row__action:hover {
+  color: var(--text-primary);
+  background: var(--accent-tint-2);
+}
+
+/* A match: the line around it, in the editor's font, the match itself lit. */
+.search-row__line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.search-row__match {
+  background: var(--search-match-bg);
+}
+
+/* While a replace text is given: what goes, struck through; what comes, after it. */
+.search-row__match--replaced {
+  text-decoration: line-through;
+  background: var(--search-removed-bg);
+}
+
+.search-row__replacement {
+  background: var(--search-inserted-bg);
+}
+
+/* ---- "Replace All", asked before it is done ---- */
+.search-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.search-dialog__card {
+  width: min(440px, 90vw);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+  color: var(--text-primary);
+}
+
+.search-dialog__card h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.search-dialog__card p {
+  margin: 0 0 16px;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.search-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

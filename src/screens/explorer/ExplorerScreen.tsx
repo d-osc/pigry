@@ -6,8 +6,6 @@ import {
   FoldVertical,
   FolderPlus,
   RefreshCw,
-  ReplaceAll,
-  Settings,
   SplitSquareHorizontal,
   X,
 } from 'lucide-react';
@@ -26,25 +24,27 @@ import {
   renameWorktreeFolder,
   copyWorktreePath,
   revealWorktreePath,
-  searchCode,
+  searchWorktree,
 } from '../../lib/tauriClient';
 import { absolutePath, allPaths, baseName, folderWorkspace, isFolderPath, joinPath, parentDir, uniquePastePath } from '../../lib/fileClipboard';
 import { isMac } from '../../lib/platform';
 import { appForFile } from '../../lib/fileApps';
+import { nameSlug } from '../../lib/ownedFiles';
 import { openInApp } from '../../lib/openInApp';
 import { useDisabledMenus } from '../../hooks/useExtensions';
 import { appById } from '../../app/tabs/applications';
 import { CanvasContextMenu, type CanvasMenuEntry } from '../../app/CanvasContextMenu';
-import type { CodeSearchHit, FileTree as FileTreeData } from '../../types/repository';
+import type { FileTree as FileTreeData } from '../../types/repository';
 import {
-  buildSearchRegex,
-  passesPathFilters,
-  replaceAllInContent,
-  scanWorktreeCode,
-  type CodeSearchOptions,
-} from '../../lib/codeSearch';
+  replacementFor,
+  replaceAllDone,
+  replaceMatches,
+  type MatchRow,
+  type SearchOutcome,
+} from '../../lib/searchView';
 import { FileTree } from './FileTree';
 import { EditorPane } from './EditorPane';
+import { SearchView } from './SearchView';
 import {
   dropOnZone,
   dropTab,
@@ -103,6 +103,8 @@ interface ExplorerScreenProps {
   onOpenFolderInNewTab?: (folder: string) => void;
   /** Github for this editor tab's repository, from its mark at the end of the file tabs. */
   onOpenGithub?: () => void;
+  /** "Open Settings" when a search found nothing. */
+  onOpenSettings?: () => void;
 }
 
 function languageTag(path: string): string {
@@ -136,6 +138,7 @@ export function ExplorerScreen({
   onReady,
   onOpenFolderInNewTab,
   onOpenGithub,
+  onOpenSettings,
 }: ExplorerScreenProps) {
   const terminalRef = useRef<TerminalPanelHandle>(null);
   const { repository, state, stage, unstage, discard, notify } = useRepository();
@@ -153,18 +156,25 @@ export function ExplorerScreen({
   // Split ratios as flex-grow units (1 = equal share), one per group.
   const [groupWidths, setGroupWidths] = useState<number[]>([1]);
   const [filter, setFilter] = useState('');
-  const [codeHits, setCodeHits] = useState<CodeSearchHit[] | null>(null);
-  // VS Code Search view options (Aa / ab / .* / AB / include / exclude / gear).
+  /** The Search view: the last search of the workspace, null before one for the query. */
+  const [outcome, setOutcome] = useState<SearchOutcome | null>(null);
+  const [searching, setSearching] = useState(false);
+  /** For longer than a moment, the view offers to cancel it. */
+  const [slow, setSlow] = useState(false);
+  /** Why the query is not a regular expression, when it is meant to be one. */
+  const [regexError, setRegexError] = useState<string | null>(null);
+  /** What the last Replace All did, said where the results were. */
+  const [replaced, setReplaced] = useState<string | null>(null);
+  // VS Code Search view options (Aa / ab / .* / AB / include / exclude).
   const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
   const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [searchRegex, setSearchRegex] = useState(false);
   const [searchPreserveCase, setSearchPreserveCase] = useState(false);
   const [searchInclude, setSearchInclude] = useState('');
   const [searchExclude, setSearchExclude] = useState('');
+  /** "Use Exclude Settings and Ignore Files" of the `files to exclude` row. */
   const [searchUseIgnore, setSearchUseIgnore] = useState(true);
-  const [searchExpanded, setSearchExpanded] = useState(false);
   const [replaceText, setReplaceText] = useState('');
-  const [codeSearchError, setCodeSearchError] = useState<string | null>(null);
   const [revealTarget, setRevealTarget] = useState<{ path: string; line: number; column: number } | null>(null);
   const [dirtyTabs, setDirtyTabs] = useState<Set<string>>(new Set());
   const hasUnsavedFiles = dirtyTabs.size > 0;
@@ -700,141 +710,179 @@ export function ExplorerScreen({
     [],
   );
 
-  // VS Code-style: query of 2+ chars also searches file contents. With any
-  // option active (case/word/regex/include/exclude/gear) the scan runs in the
-  // worktree client-side; the plain literal query keeps the fast backend path.
-  useEffect(() => {
-    const q = filter.trim();
-    const options: CodeSearchOptions = {
-      caseSensitive: searchCaseSensitive,
-      wholeWord: searchWholeWord,
-      regex: searchRegex,
-      include: searchInclude,
-      exclude: searchExclude,
-      useDefaultIgnores: searchUseIgnore,
-    };
-    const advanced =
-      searchCaseSensitive ||
-      searchWholeWord ||
-      searchRegex ||
-      searchInclude.trim() !== '' ||
-      searchExclude.trim() !== '' ||
-      !searchUseIgnore;
-    let cancelled = false;
-    const timer = window.setTimeout(
-      () => {
-        if (q.length < 2) {
-          setCodeHits(null);
-          setCodeSearchError(null);
-          return;
-        }
-        const re = buildSearchRegex(q, options);
-        if (re === null && searchRegex) {
-          setCodeSearchError('Invalid regular expression');
-          setCodeHits([]);
-          return;
-        }
-        setCodeSearchError(null);
-        if (advanced) {
-          const readFile = (path: string) =>
-            readWorktreeFile(path).then((file) =>
-              file.binary || file.tooLarge ? '' : file.content,
-            );
-          scanWorktreeCode(tree?.entries ?? [], readFile, q, options)
-            .then((hits) => {
-              if (!cancelled) setCodeHits(hits);
-            })
-            .catch(() => {
-              if (!cancelled) setCodeHits([]);
-            });
-          return;
-        }
-        searchCode(q)
-          .then((hits) => {
-            if (!cancelled) setCodeHits(hits.filter((hit) => passesPathFilters(hit.path, options)));
-          })
-          .catch(() => {
-            // Search failed — keep the tree visible instead of an empty list.
-            if (!cancelled) setCodeHits(null);
-          });
-      },
-      q.length < 2 ? 0 : 250,
-    );
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [filter, tree, searchCaseSensitive, searchWholeWord, searchRegex, searchInclude, searchExclude, searchUseIgnore]);
-
-  // Replace All: apply the matcher to every file that had hits and write back.
-  const handleReplaceAll = useCallback(async () => {
-    const q = filter.trim();
-    if (!q || !codeHits?.length) return;
-    const options: CodeSearchOptions = {
-      caseSensitive: searchCaseSensitive,
-      wholeWord: searchWholeWord,
-      regex: searchRegex,
-      include: searchInclude,
-      exclude: searchExclude,
-      useDefaultIgnores: searchUseIgnore,
-    };
-    const re = buildSearchRegex(q, options);
-    if (!re) {
-      notify('Invalid regular expression', 'error');
+  // The Search view's search: as you type, a moment after the last change, as VS Code searches.
+  const searchRun = useRef(0);
+  /** The git status letter of each changed file, for the rows of the Search view. */
+  const searchStatus = useMemo(
+    () => new Map((tree?.changed ?? []).flatMap((file): [string, string][] => (file.status ? [[file.path, file.status]] : []))),
+    [tree],
+  );
+  const startSearch = useCallback(() => {
+    const query = filter.trim();
+    const run = ++searchRun.current;
+    setReplaced(null);
+    if (!query) {
+      setOutcome(null);
+      setRegexError(null);
+      setSearching(false);
+      setSlow(false);
       return;
     }
-    const paths = [...new Set(codeHits.map((hit) => hit.path))];
-    let filesChanged = 0;
-    let total = 0;
-    try {
-      for (const path of paths) {
-        const file = await readWorktreeFile(path);
-        if (file.binary || file.tooLarge) continue;
-        const result = replaceAllInContent(file.content, re, replaceText, {
-          preserveCase: searchPreserveCase,
-          isRegex: searchRegex,
-        });
-        if (result.count > 0) {
-          await writeWorktreeFile(path, result.content);
-          filesChanged += 1;
-          total += result.count;
-        }
+    if (searchRegex) {
+      // As VS Code checks it before it searches.
+      try {
+        new RegExp(query, 'u');
+      } catch (failure) {
+        setRegexError(failure instanceof Error ? failure.message : String(failure));
+        setOutcome(null);
+        setSearching(false);
+        setSlow(false);
+        return;
       }
-    } catch {
-      notify('Replace failed — some files could not be written', 'error');
-      return;
     }
-    if (total > 0) {
-      getFileTree()
-        .then(setTree)
-        .catch(() => {});
-      notify(
-        `Replaced ${total} occurrence${total === 1 ? '' : 's'} in ${filesChanged} file${filesChanged === 1 ? '' : 's'}`,
-        'success',
-      );
-    } else {
-      notify('Nothing to replace', 'error');
+    setRegexError(null);
+    setSearching(true);
+    setSlow(false);
+    const slowTimer = window.setTimeout(() => {
+      if (searchRun.current === run) setSlow(true);
+    }, 2000);
+    // What the search is limited to is left out before anything is read — by the backend — so
+    // that its limit is of what was asked for. The applications' own data under .pigry is never
+    // searched.
+    searchWorktree(
+      query,
+      { caseSensitive: searchCaseSensitive, wholeWord: searchWholeWord, regex: searchRegex },
+      { include: searchInclude, exclude: searchExclude, useExclusions: searchUseIgnore },
+    )
+      .then((found) => {
+        if (searchRun.current !== run) return;
+        setOutcome({ lines: found.lines, limitHit: found.limitHit });
+      })
+      .catch((failure: unknown) => {
+        if (searchRun.current !== run) return;
+        setRegexError(failure instanceof Error ? failure.message : String(failure));
+        setOutcome(null);
+      })
+      .finally(() => {
+        window.clearTimeout(slowTimer);
+        if (searchRun.current === run) {
+          setSearching(false);
+          setSlow(false);
+        }
+      });
+  }, [filter, searchRegex, searchCaseSensitive, searchWholeWord, searchInclude, searchExclude, searchUseIgnore]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(startSearch, 300);
+    return () => window.clearTimeout(timer);
+  }, [startSearch]);
+
+  // A search still running when the tab goes is not kept up with.
+  useEffect(() => () => { searchRun.current += 1; }, []);
+
+  /** "Cancel Search": what is running is dropped, and the search box has the focus again. */
+  const cancelSearch = useCallback(() => {
+    searchRun.current += 1;
+    setSearching(false);
+    setSlow(false);
+    filterInputRef.current?.focus();
+  }, []);
+
+  /** "Clear Search Results": the results and the query go. */
+  const clearSearch = useCallback(() => {
+    searchRun.current += 1;
+    setOutcome(null);
+    setReplaced(null);
+    setRegexError(null);
+    setSearching(false);
+    setSlow(false);
+    setFilter('');
+    filterInputRef.current?.focus();
+  }, []);
+
+  /** Replaces these matches where they are in their files. Gives how many were, in how many files. */
+  const replaceInFiles = useCallback(
+    async (matches: MatchRow[]) => {
+      const options = { caseSensitive: searchCaseSensitive, wholeWord: searchWholeWord, regex: searchRegex };
+      const byFile = new Map<string, MatchRow[]>();
+      for (const match of matches) byFile.set(match.path, [...(byFile.get(match.path) ?? []), match]);
+      let count = 0;
+      let files = 0;
+      try {
+        for (const [path, ofFile] of byFile) {
+          const file = await readWorktreeFile(path);
+          if (file.binary || file.tooLarge) continue;
+          const result = replaceMatches(
+            file.content,
+            ofFile,
+            (match) => replacementFor(match, options, filter, replaceText, searchPreserveCase),
+          );
+          if (result.count === 0) continue;
+          await writeWorktreeFile(path, result.content);
+          count += result.count;
+          files += 1;
+        }
+      } catch (failure) {
+        notify(`Replace failed: ${failure instanceof Error ? failure.message : String(failure)}`, 'error');
+      }
+      if (count > 0) getFileTree().then(setTree).catch(() => {});
+      return { count, files };
+    },
+    [filter, notify, replaceText, searchCaseSensitive, searchPreserveCase, searchRegex, searchWholeWord],
+  );
+
+  /** Replace All, once agreed to: every match of the list is replaced, and the list goes. */
+  const replaceAll = useCallback(
+    async (matches: MatchRow[]) => {
+      const { count, files } = await replaceInFiles(matches);
+      if (count === 0) {
+        notify('Nothing to replace', 'error');
+        return;
+      }
+      setOutcome(null);
+      setReplaced(replaceAllDone(count, files, replaceText));
+    },
+    [notify, replaceInFiles, replaceText],
+  );
+
+  /** "Open in editor": the results as a document of the Editor, each under its file. */
+  const openResultsInEditor = useCallback(() => {
+    const query = filter.trim();
+    const flags = [searchCaseSensitive && 'Case Sensitive', searchWholeWord && 'Match Whole Word', searchRegex && 'Use Regular Expression']
+      .filter(Boolean)
+      .join(', ');
+    const lines = [
+      `# Query: ${query}`,
+      `# Flags: ${flags || 'None'}`,
+      `# Including: ${searchInclude.trim()}`,
+      `# Excluding: ${searchExclude.trim()}`,
+      '',
+    ];
+    for (const line of outcome?.lines ?? []) {
+      lines.push(`${line.path} (${line.ranges.length} ${line.ranges.length === 1 ? 'match' : 'matches'})`);
+      for (const [start, end] of line.ranges) {
+        lines.push(`${line.line}:${line.offset + start}  ${line.text.slice(0, start)}${line.text.slice(start, end)}${line.text.slice(end)}`);
+      }
+      lines.push('');
     }
-  }, [filter, codeHits, replaceText, searchCaseSensitive, searchWholeWord, searchRegex, searchPreserveCase, searchInclude, searchExclude, searchUseIgnore, notify]);
+    const path = `.pigry/search/${nameSlug(query || 'search')}.txt`;
+    writeWorktreeFile(path, lines.join('\n'))
+      .then(() => handleSelectFile(path))
+      .catch((failure: unknown) => notify(failure instanceof Error ? failure.message : String(failure), 'error'));
+  }, [filter, handleSelectFile, notify, outcome, searchCaseSensitive, searchExclude, searchInclude, searchRegex, searchWholeWord]);
 
-  const groupedHits = useMemo(() => {
-    if (!codeHits) return [];
-    const map = new Map<string, CodeSearchHit[]>();
-    for (const hit of codeHits) {
-      const list = map.get(hit.path) ?? [];
-      list.push(hit);
-      map.set(hit.path, list);
-    }
-    return [...map.entries()];
-  }, [codeHits]);
+  /** "Search with AI": the Copilot is asked, in the shell's chat, for what the query means — not
+   * only what it says. */
+  const searchWithAi = useCallback(() => {
+    const query = filter.trim();
+    handleAskAgent(
+      `Search this workspace for code that matches "${query}" by meaning, not only by its exact text: other names for the same idea, related code and near-duplicates. Give each candidate's path and line, and a line on why it fits.`,
+      null,
+    );
+  }, [filter, handleAskAgent]);
 
-  const openSearchHit = useCallback((hit: CodeSearchHit) => {
-    setRevealTarget({ path: hit.path, line: hit.line, column: hit.column });
-    handleSelectFile(hit.path);
-  }, [handleSelectFile]);
-
-  // Explorer search box can be focused from the Quick Open palette
-  // ("Search for Text") — the shell switches to this tab first.
+  // The Files tree is searched from the Quick Open palette ("Search for Text") — the shell
+  // switches to this tab first.
   useEffect(() => {
     const onFocusSearch = (event: Event) => {
       if (!activeRef.current) return;
@@ -1193,12 +1241,60 @@ export function ExplorerScreen({
     [notify],
   );
 
-  // Search view with "files to include" set to the folder, like VS Code's Find in Folder.
+  // The search's "files to include" is set to the folder, like VS Code's Find in Folder; the
+  // Search view opens its details for it.
   const findInFolder = useCallback((folder: string) => {
-    setSearchExpanded(true);
     setSearchInclude(folder ? `${folder}/**` : '');
     filterInputRef.current?.focus();
   }, []);
+
+  /** The tab the Search view's last preview opened, while it is still only that: a further
+   * preview takes its place, so that clicking through results does not open a tab by each. */
+  const previewTab = useRef<string | null>(null);
+  const groupsNow = useRef(groups);
+  const dirtyNow = useRef(dirtyTabs);
+  useEffect(() => {
+    groupsNow.current = groups;
+    dirtyNow.current = dirtyTabs;
+  }, [groups, dirtyTabs]);
+
+  /** A file opened to stay: no preview of the Search view may take its place. */
+  const openPinned = useCallback(
+    (path: string) => {
+      previewTab.current = null;
+      handleSelectFile(path);
+    },
+    [handleSelectFile],
+  );
+
+  const openMatch = useCallback(
+    (match: MatchRow, how: 'preview' | 'pinned' | 'side') => {
+      const { path } = match;
+      setRevealTarget({ path, line: match.line, column: match.column });
+      if (how === 'side') {
+        handleOpenToSide(path);
+        return;
+      }
+      if (how === 'pinned') {
+        openPinned(path);
+        return;
+      }
+      // A click previews, as in VS Code: the file takes the place of the last one previewed while
+      // that is still in front and was not changed — else it opens as any file.
+      const preview = previewTab.current;
+      const group = groupsNow.current[Math.min(activeGroup, groupsNow.current.length - 1)];
+      if (preview && preview !== path && group?.active === preview && !dirtyNow.current.has(preview)) {
+        const tabs = group.tabs.map((tab) => (tab === preview ? path : tab));
+        setGroups((current) => current.map((other) => (other !== group ? other : { ...other, tabs, active: path })));
+      } else if (!groupsNow.current.some((other) => other.tabs.includes(path))) {
+        previewTab.current = path;
+        handleSelectFile(path);
+      } else {
+        handleSelectFile(path);
+      }
+    },
+    [activeGroup, handleOpenToSide, handleSelectFile, openPinned],
+  );
 
   /** The entries of the right-click menu, in VS Code's order and with its shortcuts; on a folder
    * also Pigry's Open in New Tab. */
@@ -1307,282 +1403,139 @@ export function ExplorerScreen({
       <div className="explorer-screen__body">
         {filesOpen ? (
         <aside ref={treeRef} className="explorer-screen__tree" style={{ width: treeWidth }} onKeyDown={handleTreeKeyDown}>
-          <div className="explorer-tree-head">
-            <span>Files</span>
-            <div className="explorer-tree-head__actions">
-              <button
-                type="button"
-                aria-label="New file"
-                title="New file (in the selected folder)"
-                onClick={() => void handleCreateFile(false)}
-              >
-                <FilePlus2 size={13} strokeWidth={1.25} />
-              </button>
-              <button
-                type="button"
-                aria-label="New folder"
-                title="New folder (with .gitkeep)"
-                onClick={() => void handleCreateFile(true)}
-              >
-                <FolderPlus size={13} strokeWidth={1.25} />
-              </button>
-              <button
-                type="button"
-                aria-label="Refresh"
-                title="Refresh file tree"
-                onClick={() => {
-                  void getFileTree()
-                    .then(setTree)
-                    .catch(() => {});
-                }}
-              >
-                <RefreshCw size={13} strokeWidth={1.25} />
-              </button>
-              <button
-                type="button"
-                aria-label="Collapse all folders"
-                title="Collapse all folders"
-                onClick={handleCollapseAll}
-              >
-                <FoldVertical size={13} strokeWidth={1.25} />
-              </button>
-              <button
-                type="button"
-                aria-label="Collapse FILES panel"
-                title="Hide FILES panel"
-                onClick={() => setFilesOpen(false)}
-              >
-                <ChevronLeft size={13} strokeWidth={1.25} />
-              </button>
-            </div>
-          </div>
-          <div className="search-view">
-            <div className="search-view__row">
-              <button
-                type="button"
-                className="search-view__chevron"
-                aria-label={searchExpanded ? 'Hide replace and file filters' : 'Show replace and file filters'}
-                title={searchExpanded ? 'Hide Replace' : 'Toggle Replace'}
-                onClick={() => setSearchExpanded((value) => !value)}
-              >
-                <ChevronRight
-                  size={14}
-                  strokeWidth={1.5}
-                  className={`search-view__chevron-icon${searchExpanded ? ' search-view__chevron-icon--open' : ''}`}
-                />
-              </button>
-              <input
-                ref={filterInputRef}
-                placeholder="Search"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                aria-label="Search files"
-                spellCheck={false}
-              />
-              <button
-                type="button"
-                className={`search-view__toggle${searchCaseSensitive ? ' search-view__toggle--on' : ''}`}
-                title="Match Case"
-                aria-label="Match case"
-                aria-pressed={searchCaseSensitive}
-                onClick={() => setSearchCaseSensitive((value) => !value)}
-              >
-                Aa
-              </button>
-              <button
-                type="button"
-                className={`search-view__toggle${searchWholeWord ? ' search-view__toggle--on' : ''}`}
-                title="Match Whole Word"
-                aria-label="Match whole word"
-                aria-pressed={searchWholeWord}
-                onClick={() => setSearchWholeWord((value) => !value)}
-              >
-                ab
-              </button>
-              <button
-                type="button"
-                className={`search-view__toggle${searchRegex ? ' search-view__toggle--on' : ''}`}
-                title="Use Regular Expression"
-                aria-label="Use regular expression"
-                aria-pressed={searchRegex}
-                onClick={() => setSearchRegex((value) => !value)}
-              >
-                .*
-              </button>
-              {filter && (
+          <SearchView
+            active={active}
+            inputRef={filterInputRef}
+            query={filter}
+            onQueryChange={setFilter}
+            options={{ caseSensitive: searchCaseSensitive, wholeWord: searchWholeWord, regex: searchRegex }}
+            onOptionChange={(patch) => {
+              if (patch.caseSensitive !== undefined) setSearchCaseSensitive(patch.caseSensitive);
+              if (patch.wholeWord !== undefined) setSearchWholeWord(patch.wholeWord);
+              if (patch.regex !== undefined) setSearchRegex(patch.regex);
+            }}
+            replace={replaceText}
+            onReplaceChange={setReplaceText}
+            preserveCase={searchPreserveCase}
+            onPreserveCaseChange={setSearchPreserveCase}
+            include={searchInclude}
+            exclude={searchExclude}
+            onScopeChange={(patch) => {
+              if (patch.include !== undefined) setSearchInclude(patch.include);
+              if (patch.exclude !== undefined) setSearchExclude(patch.exclude);
+            }}
+            useExcludeSettings={searchUseIgnore}
+            onUseExcludeSettingsChange={setSearchUseIgnore}
+            outcome={outcome}
+            statusOf={(path) => searchStatus.get(path)}
+            searching={searching}
+            slow={slow}
+            regexError={regexError}
+            replaced={replaced}
+            onRefresh={startSearch}
+            onCancel={cancelSearch}
+            onClear={clearSearch}
+            onOpenMatch={openMatch}
+            onReplace={replaceInFiles}
+            onReplaceAll={replaceAll}
+            onOpenInEditor={openResultsInEditor}
+            onOpenSettings={() => onOpenSettings?.()}
+            onSearchWithAi={searchWithAi}
+            filesActions={
+              <>
                 <button
                   type="button"
-                  className="search-view__clear"
-                  aria-label="Clear search"
+                  aria-label="New file"
+                  title="New file (in the selected folder)"
+                  onClick={() => void handleCreateFile(false)}
+                >
+                  <FilePlus2 size={13} strokeWidth={1.25} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="New folder"
+                  title="New folder (with .gitkeep)"
+                  onClick={() => void handleCreateFile(true)}
+                >
+                  <FolderPlus size={13} strokeWidth={1.25} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Refresh"
+                  title="Refresh file tree"
                   onClick={() => {
-                    setFilter('');
-                    filterInputRef.current?.focus();
+                    void getFileTree()
+                      .then(setTree)
+                      .catch(() => {});
                   }}
                 >
-                  <X size={14} strokeWidth={1.5} />
+                  <RefreshCw size={13} strokeWidth={1.25} />
                 </button>
+                <button
+                  type="button"
+                  aria-label="Collapse all folders"
+                  title="Collapse all folders"
+                  onClick={handleCollapseAll}
+                >
+                  <FoldVertical size={13} strokeWidth={1.25} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Collapse FILES panel"
+                  title="Hide FILES panel"
+                  onClick={() => setFilesOpen(false)}
+                >
+                  <ChevronLeft size={13} strokeWidth={1.25} />
+                </button>
+              </>
+            }
+          >
+            {treeError && <div className="explorer-tree__error" role="alert">{treeError}<button className="outline-button" onClick={() => setTreeAttempt((n) => n + 1)}>Try again</button></div>}
+            {ignoredDirectoryErrors.map(error => <div className="explorer-tree__error" role="alert" key={error}>{error}<button className="outline-button" onClick={() => setTreeAttempt((n) => n + 1)}>Try again</button></div>)}
+            <FileTree
+              tree={explorerTree}
+              selectedPath={activePath}
+              onSelect={openPinned}
+              repoName={repository?.name}
+              branch={repository?.currentBranch}
+              expanded={expandedFolders}
+              onToggleFolder={handleToggleFolder}
+              onItemContextMenu={openContextMenu}
+              renamingPath={renamingPath}
+              onRenameSubmit={(path, name) => {
+                const isFolder = isFolderPath(treeEntries, path);
+                const renamedTo = name && name !== baseName(path) ? joinPath(parentDir(path), name) : path;
+                void handleRename(path, name, isFolder ? 'folder' : 'file').then(() => {
+                  if (openAfterRename.current === path) {
+                    openAfterRename.current = null;
+                    openPinned(renamedTo);
+                  }
+                });
+              }}
+              onRenameCancel={() => {
+                if (openAfterRename.current) openPinned(openAfterRename.current);
+                openAfterRename.current = null;
+                setRenamingPath(null);
+              }}
+              onMove={(sourcePath, targetFolder) => void handleMove(sourcePath, targetFolder)}
+              revealPath={activePath}
+            />
+            <div className="explorer-tree-foot">
+              <span>
+                {tree ? `${tree.entries.length} files · ${folderCount} folders` : ''}
+              </span>
+              {tree && tree.changed.length > 0 && (
+                <span className="explorer-tree-foot--modified">
+                  {tree.changed.length} working changes
+                </span>
+              )}
+              {tree && tree.unpushedPaths.length > 0 && (
+                <span className="explorer-tree-foot--unpushed" title="Files touched by commits that have not been pushed">
+                  ↑ {tree.unpushedPaths.length} unpushed
+                </span>
               )}
             </div>
-            {searchExpanded && (
-              <div className="search-view__extra">
-                <div className="search-view__row">
-                  <input
-                    placeholder="Replace"
-                    value={replaceText}
-                    onChange={(event) => setReplaceText(event.target.value)}
-                    aria-label="Replace"
-                    spellCheck={false}
-                  />
-                  <button
-                    type="button"
-                    className={`search-view__toggle${searchPreserveCase ? ' search-view__toggle--on' : ''}`}
-                    title="Preserve Case"
-                    aria-label="Preserve case"
-                    aria-pressed={searchPreserveCase}
-                    onClick={() => setSearchPreserveCase((value) => !value)}
-                  >
-                    AB
-                  </button>
-                  <button
-                    type="button"
-                    className="search-view__toggle search-view__toggle--primary"
-                    title="Replace All"
-                    aria-label="Replace all"
-                    disabled={!filter.trim() || !codeHits?.length}
-                    onClick={() => void handleReplaceAll()}
-                  >
-                    <ReplaceAll size={14} strokeWidth={1.5} />
-                  </button>
-                </div>
-                <input
-                  className="search-view__files"
-                  placeholder="files to include"
-                  value={searchInclude}
-                  onChange={(event) => setSearchInclude(event.target.value)}
-                  aria-label="Files to include"
-                  spellCheck={false}
-                />
-                <div className="search-view__row">
-                  <input
-                    placeholder="files to exclude"
-                    value={searchExclude}
-                    onChange={(event) => setSearchExclude(event.target.value)}
-                    aria-label="Files to exclude"
-                    spellCheck={false}
-                  />
-                  <button
-                    type="button"
-                    className={`search-view__toggle${searchUseIgnore ? ' search-view__toggle--on' : ''}`}
-                    title="Use Default Ignore Rules (node_modules, dist, target…)"
-                    aria-label="Use default ignore rules"
-                    aria-pressed={searchUseIgnore}
-                    onClick={() => setSearchUseIgnore((value) => !value)}
-                  >
-                    <Settings size={14} strokeWidth={1.5} />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          {codeHits ? (
-            <div className="code-results">
-              {codeSearchError && <p className="code-results__error">{codeSearchError}</p>}
-              <p className="code-results__summary">
-                {codeHits.length} result{codeHits.length === 1 ? '' : 's'} in{' '}
-                {groupedHits.length} file{groupedHits.length === 1 ? '' : 's'}
-              </p>
-              {codeHits.length === 0 && (
-                <p className="code-results__empty">No matches found in file contents.</p>
-              )}
-              {groupedHits.map(([path, hits]) => (
-                <section key={path} className="code-results__file">
-                  <p className="code-results__path" title={path}>
-                    {path}
-                    <span className="code-results__count">{hits.length}</span>
-                  </p>
-                  {hits.map((hit) => {
-                    const hitRe = buildSearchRegex(filter, {
-                      caseSensitive: searchCaseSensitive,
-                      wholeWord: searchWholeWord,
-                      regex: searchRegex,
-                    });
-                    const lineMatch = hitRe ? hitRe.exec(hit.text) : null;
-                    const at = lineMatch ? lineMatch.index : -1;
-                    const matchedLen = lineMatch ? lineMatch[0].length : filter.trim().length;
-                    const head = at > 0 ? hit.text.slice(Math.max(0, at - 20), at) : '';
-                    const start = at > 0 ? Math.max(0, at - 20) : 0;
-                    const match = hit.text.slice(start, at + matchedLen);
-                    const tail = hit.text.slice(at + matchedLen, at + matchedLen + 60);
-                    return (
-                      <button
-                        key={`${hit.line}-${hit.column}`}
-                        type="button"
-                        className="code-results__line"
-                        onClick={() => openSearchHit(hit)}
-                        title={`${path}:${hit.line}`}
-                      >
-                        <span className="code-results__ln">{hit.line}</span>
-                        <code>
-                          {head}
-                          <mark>{match}</mark>
-                          {tail}
-                        </code>
-                      </button>
-                    );
-                  })}
-                </section>
-              ))}
-            </div>
-          ) : (
-          <>
-          {treeError && <div className="code-results__error" role="alert">{treeError}<button className="outline-button" onClick={() => setTreeAttempt((n) => n + 1)}>Try again</button></div>}
-          {ignoredDirectoryErrors.map(error => <div className="code-results__error" role="alert" key={error}>{error}<button className="outline-button" onClick={() => setTreeAttempt((n) => n + 1)}>Try again</button></div>)}
-          <FileTree
-            tree={explorerTree}
-            selectedPath={activePath}
-            onSelect={handleSelectFile}
-            filter={filter.trim().toLowerCase()}
-            repoName={repository?.name}
-            branch={repository?.currentBranch}
-            expanded={expandedFolders}
-            onToggleFolder={handleToggleFolder}
-            onItemContextMenu={openContextMenu}
-            renamingPath={renamingPath}
-            onRenameSubmit={(path, name) => {
-              const isFolder = isFolderPath(treeEntries, path);
-              const renamedTo = name && name !== baseName(path) ? joinPath(parentDir(path), name) : path;
-              void handleRename(path, name, isFolder ? 'folder' : 'file').then(() => {
-                if (openAfterRename.current === path) {
-                  openAfterRename.current = null;
-                  handleSelectFile(renamedTo);
-                }
-              });
-            }}
-            onRenameCancel={() => {
-              if (openAfterRename.current) handleSelectFile(openAfterRename.current);
-              openAfterRename.current = null;
-              setRenamingPath(null);
-            }}
-            onMove={(sourcePath, targetFolder) => void handleMove(sourcePath, targetFolder)}
-            revealPath={activePath}
-          />
-          </>
-          )}
-          <div className="explorer-tree-foot">
-            <span>
-              {tree ? `${tree.entries.length} files · ${folderCount} folders` : ''}
-            </span>
-            {tree && tree.changed.length > 0 && (
-              <span className="explorer-tree-foot--modified">
-                {tree.changed.length} working changes
-              </span>
-            )}
-            {tree && tree.unpushedPaths.length > 0 && (
-              <span className="explorer-tree-foot--unpushed" title="Files touched by commits that have not been pushed">
-                ↑ {tree.unpushedPaths.length} unpushed
-              </span>
-            )}
-          </div>
+          </SearchView>
         </aside>
         ) : (
           <button

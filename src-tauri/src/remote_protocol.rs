@@ -58,6 +58,7 @@ pub fn is_workspace_command(method: &str) -> bool {
             | "copy_worktree_path"
             | "rename_worktree_folder"
             | "search_code"
+            | "search_worktree"
             | "get_file_history"
             | "read_file_at_commit"
             | "restore_file_from_commit"

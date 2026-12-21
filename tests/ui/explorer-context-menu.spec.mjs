@@ -157,9 +157,12 @@ test('Copy Path and Copy Relative Path, Reveal and Find in Folder', async ({ pag
   await page.getByRole('menuitem', { name: /^Reveal in/ }).click();
   expect((await ops(page, 'reveal_worktree_path'))[0].path).toBe('README.md');
 
+  // As VS Code's Find in Folder: the Search view's `files to include` is the folder, its rows
+  // open for it, and the search box has the focus.
   await row(page, 'src').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /^Find in Folder/ }).click();
-  await expect(page.getByRole('textbox', { name: 'Files to include' })).toHaveValue('src/**');
+  await expect(page.getByRole('textbox', { name: 'files to include' })).toHaveValue('src/**');
+  await expect(page.getByRole('textbox', { name: 'Search: Type Search Term and press Enter to search' })).toBeFocused();
 });
 
 test('Copy then Paste puts a copy in the folder, and pasting beside the original names it "copy"', async ({ page }) => {

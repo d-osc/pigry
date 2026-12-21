@@ -3649,8 +3649,287 @@ pub fn search_worktree_code(
     Ok(hits)
 }
 
+/// A line of the worktree in which a search matched, as the Search view lists it: every match
+/// on the line is one row, with the line to show it in.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchLine {
+    pub path: String,
+    /// 1-based line number.
+    pub line: u32,
+    /// The line without its leading and trailing blanks — its first `SEARCH_PREVIEW_CHARS`
+    /// characters when it is longer.
+    pub text: String,
+    /// 1-based column of the line at which `text` starts.
+    pub offset: u32,
+    /// The matches on the line, in order: `[start, end)` in the UTF-16 units of `text`, as a
+    /// JavaScript string counts them.
+    pub ranges: Vec<(u32, u32)>,
+}
+
+/// What a search of the worktree found.
+#[derive(Serialize, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchOutcome {
+    pub lines: Vec<SearchLine>,
+    /// A match was found beyond the limit: the list is a subset of all the matches.
+    pub limit_hit: bool,
+}
+
+/// How a query is matched: as a regular expression or for what it says, and whether upper case is
+/// told from lower case — and whether the query has to be a whole word (literal queries only).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SearchOptions {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+}
+
+/// How much of a line the Search view is given, from its first character: a match beyond it is
+/// not listed, as in VS Code.
+const SEARCH_PREVIEW_CHARS: usize = 1000;
+/// Files larger than this are not searched.
+const SEARCH_MAX_FILE_BYTES: u64 = 4_000_000;
+/// How much of a file is read to tell whether it is binary, as ripgrep tells it from the start
+/// of a file.
+const SEARCH_BINARY_SNIFF_BYTES: usize = 8 * 1024;
+
+fn search_pattern(query: &str, options: &SearchOptions) -> Result<regex::bytes::Regex> {
+    let mut source = String::new();
+    if !options.case_sensitive {
+        source.push_str("(?i)");
+    }
+    if options.regex {
+        source.push_str(query);
+    } else {
+        source.push_str(&regex::escape(query));
+        if options.whole_word {
+            source = format!(r"\b(?:{source})\b");
+        }
+    }
+    regex::bytes::Regex::new(&source).map_err(|error| error.to_string())
+}
+
+/// A byte offset in `text`, in the UTF-16 units a JavaScript string is made of.
+fn utf16_offset(text: &str, byte: usize) -> u32 {
+    if text.is_ascii() {
+        byte as u32
+    } else {
+        text[..byte].encode_utf16().count() as u32
+    }
+}
+
+/// Folders left out while the search's exclusions are in use: VS Code's own defaults, and those
+/// of this application's tools.
+const DEFAULT_EXCLUDED_PARTS: [&str; 8] =
+    ["node_modules", ".git", "dist", "dist-ssr", "target", ".serena", ".zcode-notes", ".zcode"];
+
+/// The files a search is limited to: the patterns of `files to include` and of `files to exclude`,
+/// and whether the usual exclusions apply — the folders above, and what the repository ignores.
+/// Without them every file on disk is searched, as when VS Code searches again in all files.
+#[derive(Debug, Clone)]
+pub struct SearchScope {
+    pub include: Vec<String>,
+    pub exclude: Vec<String>,
+    pub use_exclusions: bool,
+}
+
+impl Default for SearchScope {
+    /// Nothing is left out but what is usually left out.
+    fn default() -> Self {
+        SearchScope { include: Vec::new(), exclude: Vec::new(), use_exclusions: true }
+    }
+}
+
+fn split_patterns(value: &str) -> Vec<String> {
+    value.split(',').map(str::trim).filter(|part| !part.is_empty()).map(str::to_string).collect()
+}
+
+impl SearchScope {
+    /// The scope as it is typed in the Search view: patterns, comma-separated.
+    pub fn new(include: &str, exclude: &str, use_exclusions: bool) -> Self {
+        SearchScope { include: split_patterns(include), exclude: split_patterns(exclude), use_exclusions }
+    }
+}
+
+/// A file pattern as VS Code takes it — `*` within a folder, `**` across folders, `?` one
+/// character — compiled, ready to be tried against many paths. One that cannot be is not made.
+struct FilePattern {
+    regex: regex::Regex,
+    /// The pattern has a `/` in it: it is for the path from the root, not for a name anywhere.
+    whole_path: bool,
+}
+
+impl FilePattern {
+    fn new(pattern: &str) -> Option<Self> {
+        let pattern = pattern.strip_prefix("./").unwrap_or(pattern);
+        let letters: Vec<char> = pattern.chars().collect();
+        let mut source = String::from("(?i)^");
+        let mut at = 0;
+        while at < letters.len() {
+            let letter = letters[at];
+            if letter == '*' {
+                if letters.get(at + 1) == Some(&'*') {
+                    if letters.get(at + 2) == Some(&'/') {
+                        // `**/` is any number of folders — or none.
+                        source.push_str("(?:.*/)?");
+                        at += 3;
+                        continue;
+                    }
+                    source.push_str(".*");
+                    at += 2;
+                    continue;
+                }
+                source.push_str("[^/]*");
+            } else if letter == '?' {
+                source.push_str("[^/]");
+            } else if "\\^$.|+()[]{}".contains(letter) {
+                source.push('\\');
+                source.push(letter);
+            } else {
+                source.push(letter);
+            }
+            at += 1;
+        }
+        source.push('$');
+        Some(FilePattern { regex: regex::Regex::new(&source).ok()?, whole_path: pattern.contains('/') })
+    }
+
+    /// Whether the path is of the pattern: for a folder's name, so is everything under it.
+    fn matches(&self, path: &str) -> bool {
+        self.regex.is_match(path) || (!self.whole_path && path.split('/').any(|part| self.regex.is_match(part)))
+    }
+}
+
+/// What a file holds, as text — or nothing for what is not searched: missing, too large, or
+/// binary, which is told from its first bytes.
+fn read_text(full: &Path, max_bytes: u64) -> Option<String> {
+    let mut file = std::fs::File::open(full).ok()?;
+    let size = file.metadata().ok()?.len();
+    if size > max_bytes {
+        return None;
+    }
+    let mut head = vec![0u8; (size as usize).min(SEARCH_BINARY_SNIFF_BYTES)];
+    std::io::Read::read_exact(&mut file, &mut head).ok()?;
+    if head.contains(&0) {
+        return None; // binary
+    }
+    if head.len() == size as usize {
+        return Some(String::from_utf8_lossy(&head).into_owned());
+    }
+    let mut rest = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut rest).ok()?;
+    if rest.contains(&0) {
+        return None; // binary
+    }
+    head.extend(rest);
+    Some(String::from_utf8_lossy(&head).into_owned())
+}
+
+/// Every file under `root` as a path from it, sorted — not through a link, which may lead out of
+/// the worktree or around in a circle, and not under `.git` or `.pigry`.
+fn walk_files(root: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut folders = vec![String::new()];
+    while let Some(at) = folders.pop() {
+        let dir = if at.is_empty() { root.to_path_buf() } else { root.join(&at) };
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        let mut children: Vec<(std::ffi::OsString, bool)> = Vec::new();
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_symlink() {
+                continue;
+            }
+            children.push((entry.file_name(), kind.is_dir()));
+        }
+        for (name, is_dir) in children {
+            let Some(name) = name.to_str() else { continue };
+            if name == ".git" || name == ".pigry" {
+                continue;
+            }
+            let path = if at.is_empty() { name.to_string() } else { format!("{at}/{name}") };
+            if is_dir {
+                folders.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// Searches the worktree for `query` and lists each line with a match, with every match on it,
+/// in the order of the files and their lines: the files of the tree — tracked or not, and not
+/// ignored — or every file on disk when the scope has no exclusions. What the scope leaves out
+/// is left out before anything is read, so that the limit is of what was asked for. The
+/// application's own data under `.pigry` is never searched.
+pub fn search_worktree(
+    repo_path: &Path,
+    query: &str,
+    options: &SearchOptions,
+    scope: &SearchScope,
+    max_results: usize,
+) -> Result<SearchOutcome> {
+    let pattern = search_pattern(query, options)?;
+    let mut outcome = SearchOutcome::default();
+    if query.is_empty() {
+        return Ok(outcome);
+    }
+    let workdir = Repository::discover(repo_path)
+        .ok()
+        .and_then(|repo| repo.workdir().map(Path::to_path_buf))
+        .unwrap_or_else(|| repo_path.to_path_buf());
+    let paths = if scope.use_exclusions { list_tree(repo_path)?.entries } else { walk_files(&workdir) };
+    let include: Vec<FilePattern> = scope.include.iter().filter_map(|pattern| FilePattern::new(pattern)).collect();
+    let exclude: Vec<FilePattern> = scope.exclude.iter().filter_map(|pattern| FilePattern::new(pattern)).collect();
+    let keeps = |path: &str| {
+        !path.starts_with(".pigry/")
+            && !(scope.use_exclusions && path.split('/').any(|part| DEFAULT_EXCLUDED_PARTS.contains(&part)))
+            && (scope.include.is_empty() || include.iter().any(|pattern| pattern.matches(path)))
+            && !exclude.iter().any(|pattern| pattern.matches(path))
+    };
+    let mut found = 0usize;
+    'files: for path in paths.iter().filter(|path| keeps(path.as_str())) {
+        let Some(content) = read_text(&workdir.join(path), SEARCH_MAX_FILE_BYTES) else { continue };
+        for (index, line) in content.lines().enumerate() {
+            let lead = line.len() - line.trim_start().len();
+            let rest = &line[lead..];
+            let trimmed = &rest[..rest.trim_end().len()];
+            let shown: String = trimmed.chars().take(SEARCH_PREVIEW_CHARS).collect();
+            let shown_bytes = shown.len();
+            let mut ranges = Vec::new();
+            for matched in pattern.find_iter(line.as_bytes()) {
+                let (start, end) = (matched.start(), matched.end());
+                // An empty match is no row, and neither is one beyond the shown part of the line.
+                if start == end || start < lead || end > lead + shown_bytes {
+                    continue;
+                }
+                ranges.push((utf16_offset(&shown, start - lead), utf16_offset(&shown, end - lead)));
+            }
+            if ranges.is_empty() {
+                continue;
+            }
+            if found >= max_results {
+                // The list is at its limit, and here is a match more: what it holds is a subset.
+                outcome.limit_hit = true;
+                break 'files;
+            }
+            found += ranges.len();
+            outcome.lines.push(SearchLine {
+                path: path.clone(),
+                line: index as u32 + 1,
+                text: shown,
+                offset: lead as u32 + 1,
+                ranges,
+            });
+        }
+    }
+    Ok(outcome)
+}
+
 // ---------------------------------------------------------------------------
-// Blame annotations — per-line commit attribution
+// Blame annotations - per-line commit attribution
 // ---------------------------------------------------------------------------
 
 #[derive(Serialize)]

@@ -1734,3 +1734,150 @@ fn private_project_data_survives_checkout_and_is_separate_per_worktree() {
     fs::remove_dir_all(dir).unwrap();
     fs::remove_dir_all(other).unwrap();
 }
+
+#[test]
+fn search_worktree_lists_every_match_on_its_line_with_the_place_of_each() {
+    let dir = scratch_repo("search-worktree");
+    write(&dir, "src/app.ts", "const token = 1;\n// TOKEN token tokentype\n  padded token  \nno match here\n");
+    write(&dir, "notes.txt", "héllo wörld token\n");
+    write(&dir, "binary.bin", "token\0token");
+    commit_all(&dir, "files to search");
+    let plain = SearchOptions::default();
+    let everywhere = SearchScope::default();
+
+    let found = search_worktree(&dir, "token", &plain, &everywhere, 100).unwrap();
+    assert!(!found.limit_hit);
+    let listed: Vec<(String, u32, String, u32, Vec<(u32, u32)>)> = found
+        .lines
+        .iter()
+        .map(|line| (line.path.clone(), line.line, line.text.clone(), line.offset, line.ranges.clone()))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            // The line without its blanks, starting at the column where they end; the match in
+            // UTF-16 units, as a JavaScript string counts them (é and ö are one each).
+            ("notes.txt".into(), 1, "héllo wörld token".into(), 1, vec![(12, 17)]),
+            ("src/app.ts".into(), 1, "const token = 1;".into(), 1, vec![(6, 11)]),
+            // Every match on the line, in order: three rows of the Search view.
+            ("src/app.ts".into(), 2, "// TOKEN token tokentype".into(), 1, vec![(3, 8), (9, 14), (15, 20)]),
+            ("src/app.ts".into(), 3, "padded token".into(), 3, vec![(7, 12)]),
+        ]
+    );
+
+    // Upper case told from lower case; the query for a whole word; the query as a regular
+    // expression — and one that is not one, refused.
+    let case = SearchOptions { case_sensitive: true, ..SearchOptions::default() };
+    let upper = search_worktree(&dir, "TOKEN", &case, &everywhere, 100).unwrap();
+    assert_eq!(upper.lines.len(), 1);
+    assert_eq!(upper.lines[0].ranges, vec![(3, 8)]);
+    let word = SearchOptions { whole_word: true, ..SearchOptions::default() };
+    // `tokentype` is not the word: the three other lines are the ones with it.
+    assert_eq!(search_worktree(&dir, "token", &word, &everywhere, 100).unwrap().lines.len(), 4);
+    let pattern = SearchOptions { regex: true, ..SearchOptions::default() };
+    let by_pattern = search_worktree(&dir, r"tok\w+type", &pattern, &everywhere, 100).unwrap();
+    assert_eq!(by_pattern.lines.len(), 1);
+    assert_eq!(by_pattern.lines[0].ranges, vec![(15, 24)]);
+    assert!(search_worktree(&dir, r"tok(", &pattern, &everywhere, 100).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn search_worktree_stops_at_its_limit_and_leaves_out_what_is_beyond_the_shown_part_of_a_line() {
+    let dir = scratch_repo("search-worktree-limit");
+    write(&dir, "one.txt", "token token token\n");
+    write(&dir, "two.txt", "token\n");
+    write(&dir, "long.txt", &format!("{} token", "a".repeat(1200)));
+    let plain = SearchOptions::default();
+    let everywhere = SearchScope::default();
+
+    // The line that reaches the limit is listed whole; the first match after it ends the list.
+    let limited = search_worktree(&dir, "token", &plain, &everywhere, 2).unwrap();
+    assert!(limited.limit_hit);
+    assert_eq!(limited.lines.iter().map(|line| line.path.as_str()).collect::<Vec<_>>(), vec!["one.txt"]);
+    assert_eq!(limited.lines[0].ranges.len(), 3);
+
+    // A limit that is exactly reached, with nothing beyond, is not a limit: the list is all.
+    fs::write(dir.join("two.txt"), "nothing here\n").unwrap();
+    let exact = search_worktree(&dir, "token", &plain, &everywhere, 3).unwrap();
+    assert!(!exact.limit_hit);
+    assert_eq!(exact.lines.len(), 1);
+
+    // A match past the first 1 000 characters of its line is not shown, so it is not listed.
+    let all = search_worktree(&dir, "token", &plain, &everywhere, 100).unwrap();
+    assert!(!all.limit_hit);
+    assert_eq!(all.lines.iter().map(|line| line.path.as_str()).collect::<Vec<_>>(), vec!["one.txt"]);
+
+    // Nothing asked for, nothing found.
+    assert_eq!(search_worktree(&dir, "", &plain, &everywhere, 100).unwrap(), SearchOutcome::default());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn search_worktree_keeps_to_the_files_asked_for_and_to_the_exclusions() {
+    let dir = scratch_repo("search-worktree-scope");
+    write(&dir, "src/app.ts", "token\n");
+    write(&dir, "src/util.ts", "token\n");
+    write(&dir, "lib/index.js", "token\n");
+    write(&dir, "vendor/dep.ts", "token\n");
+    write(&dir, "dist/bundle.js", "token\n");
+    write(&dir, ".pigry/notes.txt", "token\n");
+    commit_all(&dir, "scoped");
+    let plain = SearchOptions::default();
+    let found = |include: &str, exclude: &str, exclusions: bool| {
+        search_worktree(&dir, "token", &plain, &SearchScope::new(include, exclude, exclusions), 100)
+            .unwrap()
+            .lines
+            .into_iter()
+            .map(|line| line.path)
+            .collect::<Vec<_>>()
+    };
+
+    // With the exclusions — as it is unless said otherwise — the folders usually left out are left
+    // out, and so is the application's own data.
+    assert_eq!(found("", "", true), vec!["lib/index.js", "src/app.ts", "src/util.ts", "vendor/dep.ts"]);
+    // `files to include`: an extension anywhere; a folder's path; both at once.
+    assert_eq!(found("*.ts", "", true), vec!["src/app.ts", "src/util.ts", "vendor/dep.ts"]);
+    assert_eq!(found("src/**", "", true), vec!["src/app.ts", "src/util.ts"]);
+    assert_eq!(found("*.ts, lib/**", "", true), vec!["lib/index.js", "src/app.ts", "src/util.ts", "vendor/dep.ts"]);
+    // `files to exclude`.
+    assert_eq!(found("", "src/**", true), vec!["lib/index.js", "vendor/dep.ts"]);
+    assert_eq!(found("*.ts", "vendor", true), vec!["src/app.ts", "src/util.ts"]);
+    // A pattern no file is of leaves nothing.
+    assert!(found("*.zzz", "", true).is_empty());
+
+    // What the repository ignores is searched only without the exclusions — and then the folders
+    // usually left out, and every other file on disk, are searched too.
+    fs::write(dir.join(".gitignore"), "vendor/\nignored/\n").unwrap();
+    write(&dir, "ignored/secret.txt", "token\n");
+    assert_eq!(found("", "", true), vec!["lib/index.js", "src/app.ts", "src/util.ts", "vendor/dep.ts"]);
+    assert_eq!(
+        found("", "", false),
+        vec!["dist/bundle.js", "ignored/secret.txt", "lib/index.js", "src/app.ts", "src/util.ts", "vendor/dep.ts"]
+    );
+
+    // A limit is of what was asked for: what the other files hold does not use it up.
+    let limited = search_worktree(&dir, "token", &plain, &SearchScope::new("src/**", "", false), 2).unwrap();
+    assert!(!limited.limit_hit);
+    assert_eq!(limited.lines.len(), 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn file_patterns_match_as_vs_code_takes_them() {
+    let is = |path: &str, pattern: &str| FilePattern::new(pattern).is_some_and(|pattern| pattern.matches(path));
+    // A name's extension, anywhere.
+    assert!(is("app.ts", "*.ts") && is("src/app.ts", "*.ts") && is("SRC/App.TS", "*.ts"));
+    assert!(!is("src/app.tsx", "*.ts"));
+    // `**/` is any number of folders — or none.
+    assert!(is("a/b/c.ts", "**/*.ts") && is("c.ts", "**/*.ts") && is("a/b/c.ts", "**/c.ts"));
+    // A folder's path.
+    assert!(is("src/app/deep/x.ts", "src/**") && is("src/x/y.ts", "src/**/*.ts") && is("src/a.ts", "src/**/*.ts"));
+    assert!(!is("other/x/y.ts", "src/**/*.ts"));
+    // `?` is one character, within a folder.
+    assert!(is("src/a.ts", "src/?.ts") && !is("src/ab.ts", "src/?.ts") && !is("src/x/y.ts", "src/?.ts"));
+    // A folder's name: everything under it.
+    assert!(is("src/app/deep/x.ts", "src") && is("src", "src"));
+    // `./` before a pattern is as nothing; a dot is a dot.
+    assert!(is("src/a.ts", "./src/*.ts") && !is("srcxa.ts", "src/*.ts"));
+}

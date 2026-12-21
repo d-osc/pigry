@@ -324,6 +324,8 @@ interface TabWorkspacePaneProps {
   onOpenFolderInNewTab: (folder: string) => void;
   /** Github for this tab's repository, from its mark in the Editor: a tab of its own on it. */
   onOpenGithub: () => void;
+  /** "Open Settings" when the Search view found nothing. */
+  onOpenSettings?: () => void;
   // Github props
   onSectionChange: (section: NavId) => void;
   onOpenGithubScreenApart: (section: NavId) => void;
@@ -460,6 +462,7 @@ function TabWorkspacePane({
   onUnsavedChange,
   onOpenFolderInNewTab,
   onOpenGithub,
+  onOpenSettings,
   onSectionChange,
   onOpenGithubScreenApart,
   focusCommit,
@@ -525,6 +528,7 @@ function TabWorkspacePane({
                 onUnsavedChange={onUnsavedChange}
                 onOpenFolderInNewTab={onOpenFolderInNewTab}
                 onOpenGithub={onOpenGithub}
+                onOpenSettings={onOpenSettings}
               />
             </Suspense>
           </ErrorBoundary>
@@ -1292,6 +1296,7 @@ function AppShellInner() {
               graphNonce={graphNonce}
               onStartRebase={setRebaseBase}
               onOpenRepoSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => openSettings()}
             />
           </RepositoryProvider>
         </section>

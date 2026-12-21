@@ -676,6 +676,46 @@ pub async fn search_code(
     git_state::search_worktree_code(&repo_path, &query, 200)
 }
 
+/// How many matches one search of the Search view lists at the most.
+const SEARCH_MAX_RESULTS: usize = 5000;
+
+/// The Search view's search of the worktree: every match on every line of every text file, by
+/// what the query says or as a regular expression, kept to the files asked for — `include` and
+/// `exclude` are `files to include` and `files to exclude`, patterns comma-separated, and
+/// `use_exclusions` is "Use Exclude Settings and Ignore Files", in use unless said otherwise.
+/// Run off the main thread: a large repository takes a moment.
+#[tauri::command]
+pub async fn search_worktree(
+    state: State<'_, Mutex<AppState>>,
+    query: String,
+    case_sensitive: Option<bool>,
+    whole_word: Option<bool>,
+    regex: Option<bool>,
+    include: Option<String>,
+    exclude: Option<String>,
+    use_exclusions: Option<bool>,
+) -> Result<git_state::SearchOutcome, String> {
+    let repo_path = {
+        let state = state.lock().map_err(|e| e.to_string())?;
+        repo_path_str(&state)?.to_path_buf()
+    };
+    let options = git_state::SearchOptions {
+        case_sensitive: case_sensitive.unwrap_or(false),
+        whole_word: whole_word.unwrap_or(false),
+        regex: regex.unwrap_or(false),
+    };
+    let scope = git_state::SearchScope::new(
+        include.as_deref().unwrap_or(""),
+        exclude.as_deref().unwrap_or(""),
+        use_exclusions.unwrap_or(true),
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        git_state::search_worktree(&repo_path, &query, &options, &scope, SEARCH_MAX_RESULTS)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub async fn gh_auth_status(
     state: State<'_, Mutex<AppState>>,

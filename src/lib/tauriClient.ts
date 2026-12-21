@@ -3,6 +3,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { memoryScope } from './teamStore';
 import type { LaunchRequest } from '../app/launch';
 import type { PrDraftContext } from './prDescription';
+import { fileInScope, type SearchLine, type SearchOutcome } from './searchView';
 import type {
   AppStatePayload,
   CodeSearchHit,
@@ -794,6 +795,41 @@ export async function ghAuthStatus(): Promise<GhAuthStatus> {
 export async function searchCode(query: string): Promise<CodeSearchHit[]> {
   if (!isTauri()) return demoSearchCode(query);
   return invoke('search_code', { query });
+}
+
+/** The Search view's search of the worktree: every match on every line of every text file, with
+ * the place of each on its line, in the files of the scope — `files to include` and `files to
+ * exclude` as they are typed, and whether the usual exclusions are in use. What the scope leaves
+ * out is left out before anything is read, so that the limit is of what was asked for. */
+export async function searchWorktree(
+  query: string,
+  options: { caseSensitive: boolean; wholeWord: boolean; regex: boolean },
+  scope: { include: string; exclude: string; useExclusions: boolean },
+): Promise<SearchOutcome> {
+  if (!isTauri()) return demoSearchOutcome(query, scope);
+  return invoke('search_worktree', {
+    query,
+    caseSensitive: options.caseSensitive,
+    wholeWord: options.wholeWord,
+    regex: options.regex,
+    include: scope.include,
+    exclude: scope.exclude,
+    useExclusions: scope.useExclusions,
+  });
+}
+
+/** The browser preview's search: what the demo workspace holds, each line with what it matched. */
+function demoSearchOutcome(query: string, scope: { include: string; exclude: string }): SearchOutcome {
+  const needle = query.trim().toLowerCase();
+  const lines: SearchLine[] = demoSearchCode(query).filter((hit) => fileInScope(hit.path, scope)).map((hit) => {
+    const text = hit.text;
+    const ranges: [number, number][] = [];
+    for (let at = text.toLowerCase().indexOf(needle); at !== -1 && needle; at = text.toLowerCase().indexOf(needle, at + needle.length)) {
+      ranges.push([at, at + needle.length]);
+    }
+    return { path: hit.path, line: hit.line, text, offset: 1, ranges };
+  });
+  return { lines, limitHit: false };
 }
 
 export async function terminalRun(command: string, cwd: string): Promise<TerminalOutput> {

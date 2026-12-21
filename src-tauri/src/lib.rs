@@ -285,6 +285,7 @@ pub fn run() {
             commands::zcode_plan_subscription,
             commands::ai_chat,
             commands::search_code,
+            commands::search_worktree,
             commands::read_worktree_file,
             commands::read_binary_file,
             commands::open_path_external,

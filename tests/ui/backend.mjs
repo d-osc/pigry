@@ -106,6 +106,11 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
       // The pages of the Browser application, by id: the address their webview is at and whether it is shown.
       pages: new Map(),
       file: (path, data) => { if (data === undefined) return disk.get(path); disk.set(path, data); },
+      // A text file of the working tree, with what it holds: the Search view searches these.
+      text: (path, content) => { written.set(path, content); },
+      // How many matches one search lists at the most — the backend's own limit, which no test
+      // reaches: a test sets a number to see what the Search view says when the list is a subset.
+      searchLimit: null,
     };
     // As the runtime delivers an event: to every listener when no window is named, otherwise to
     // the listeners of that window — and to those listening for everything, in whichever window
@@ -404,6 +409,47 @@ export async function installBackend(page, { entries, extraRepos = [], incoming 
             }
             return null;
           case 'get_repo_stats': return stats;
+          case 'search_worktree': {
+            // As the backend does: every match on every line of the text files a test put in the tree,
+            // in the files of the scope — and no more than `searchLimit` matches when a test set it.
+            const query = String(args.query);
+            let pattern;
+            try {
+              const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const source = args.regex ? query : args.wholeWord ? `\\b(?:${escaped})\\b` : escaped;
+              pattern = new RegExp(source, `${args.caseSensitive ? '' : 'i'}g`);
+            } catch { throw `Invalid regular expression: ${query}`; }
+            // The file patterns are read as the application reads them without a backend (the page
+            // serves the module): the same as the backend's.
+            const { fileInScope } = await import('/src/lib/searchView.ts');
+            const scope = { include: String(args.include ?? ''), exclude: String(args.exclude ?? '') };
+            const lines = [];
+            let found = 0;
+            let limitHit = false;
+            const files = [...written.entries()]
+              .filter(([path, content]) => typeof content === 'string' && !path.startsWith('.pigry/') && fileInScope(path, scope))
+              .sort(([a], [b]) => a.localeCompare(b));
+            search: for (const [path, content] of files) {
+              for (const [index, raw] of content.split('\n').entries()) {
+                const line = raw.replace(/\r$/, '');
+                const lead = line.length - line.trimStart().length;
+                const shown = line.trim().slice(0, 1000);
+                const ranges = [];
+                for (const matched of line.matchAll(pattern)) {
+                  if (matched[0] && matched.index >= lead && matched.index + matched[0].length <= lead + shown.length) {
+                    ranges.push([matched.index - lead, matched.index + matched[0].length - lead]);
+                  }
+                }
+                if (ranges.length === 0) continue;
+                // As the backend: the line that reaches the limit is listed whole; a match beyond it
+                // says the list is a subset.
+                if (found >= (control.searchLimit ?? Infinity)) { limitHit = true; break search; }
+                found += ranges.length;
+                lines.push({ path, line: index + 1, text: shown, offset: lead + 1, ranges });
+              }
+            }
+            return { lines, limitHit };
+          }
           case 'get_commit_file_diff': case 'get_file_diff': return { original: 'before\n', modified: 'after\n', binary: false, tooLarge: false, language: 'plaintext' };
           case 'verify_commit_sig': return 'unsigned';
           case 'gh_auth_status': return { loggedIn: true, account: 'validation' };

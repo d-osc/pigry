@@ -52,7 +52,7 @@ interface FileTreeProps {
 }
 
 /** Font Awesome glyph for a file or folder row; see lib/fileTreeIcons for the mapping. */
-function FileTreeIcon({ name, folder = false, open = false }: { name: string; folder?: boolean; open?: boolean }) {
+export function FileTreeIcon({ name, folder = false, open = false }: { name: string; folder?: boolean; open?: boolean }) {
   const { icon, style, tint } = folder ? folderIcon(name, open) : fileIcon(name);
   return (
     <span className={`tree-icon tree-icon--${tint}`} aria-hidden="true">
